@@ -160,7 +160,8 @@ fn program_hash(path: &std::path::Path) -> String {
 fn test_leaf_simple_bootloader_program_hash_snapshot() {
     // Source code for this compiled privacy bootloader can be found at:
     // repo: https://github.com/starkware-industries/starkware
-    // commit: b9c5fc560e1916064997570ef4d25c8ea629fd65
+    // commit: a5f1151576fbf3bfade21700b43207f3b3d72a63
+    // (see PR starkware#41588).
     // Built (with debug info) via the standard BUILD target, then stripped of debug info to keep
     // the checked-in file small, from the starkware repo root:
     //   bazel build
@@ -171,7 +172,7 @@ fn test_leaf_simple_bootloader_program_hash_snapshot() {
     // json" \
     //     > leaf_simple_bootloader_compiled.json
     let expected = expect_test::expect![
-        "182007537687310579697542984331198756973092309284201401073437552481857403195"
+        "1983990821903397432602791520480909936223155809191010484230611756046015554703"
     ];
     expected.assert_eq(&program_hash(&std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
         "../cairo-program-runner-lib/resources/compiled_programs/bootloaders/\

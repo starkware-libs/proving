@@ -25,7 +25,6 @@
     "blake_compress_opcode",
     "call_opcode_abs",
     "call_opcode_rel_imm",
-    "generic_opcode",
     "jnz_opcode_non_taken",
     "jnz_opcode_taken",
     "jump_opcode_abs",
@@ -119,24 +118,24 @@
       "config": "default",
       "trace_log_size": 20,
       "preprocessed_root": [
-        "0xdba04ac3",
-        "0x0d83453b",
-        "0x31af91a9",
-        "0xd0b20acd",
-        "0x490e6fbf",
-        "0x09ac8fad",
-        "0x9a55f847",
-        "0xb853f5f4"
+        "0xb58d5dcb",
+        "0x610f1b5e",
+        "0x793c06f8",
+        "0xbf5e0aa4",
+        "0x2dbed59f",
+        "0x3a4811a8",
+        "0x66b0f1c3",
+        "0x9e870efc"
       ],
       "circuit_hash": [
-        "0x2b400432",
-        "0xee516f8a",
-        "0xf0093233",
-        "0xcdb72b58",
-        "0x61214094",
-        "0x2e546afb",
-        "0xe9251376",
-        "0xe2681089"
+        "0x5afd6908",
+        "0xcb86ed1e",
+        "0x4dd172c2",
+        "0x186c34f0",
+        "0x9d178823",
+        "0xb67168c3",
+        "0x86310c3a",
+        "0xaed9ee4c"
       ],
       "zk_blinding": false
     }

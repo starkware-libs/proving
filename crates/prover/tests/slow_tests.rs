@@ -157,7 +157,7 @@ pub mod builtin_tests {
     /// *unsorted* preprocessed query positions that the Merkle verifier must
     /// sort.
     ///
-    /// `channel_salt = 16` with `n_queries = 1000` is a seed where the folded positions
+    /// `channel_salt = 20` with `n_queries = 1000` is a seed where the folded positions
     /// come out unsorted.
     #[test]
     fn test_prove_verify_large_trace_canonical_small() {
@@ -170,7 +170,7 @@ pub mod builtin_tests {
             channel_hash: ChannelHash::Blake2s,
             fri_params: FriParams::new(10, 0, 1, 1000, 1),
             preprocessed_trace: PreProcessedTraceVariant::CanonicalSmall,
-            channel_salt: 16,
+            channel_salt: 20,
             store_polynomials_coefficients: false,
             include_all_preprocessed_columns: false,
             opt_n_id_to_big_components: None,
@@ -422,6 +422,11 @@ fn test_prove_verify_all_opcode_components() {
         run_and_adapt(&compiled_program, ProgramType::Json, LayoutName::all_cairo_stwo, None)
             .unwrap();
     for (opcode, n_instances) in &input.state_transitions.casm_states_by_opcode.counts() {
+        // TODO(Leo): remove in the next PRs once the adapter no longer emits `generic_opcode`.
+        if opcode == "generic_opcode" {
+            assert_eq!(*n_instances, 0);
+            continue;
+        }
         assert!(*n_instances > 0, "{opcode} isn't used in E2E full-Cairo opcode test");
     }
     let prover_params = ProverParameters {
