@@ -6,9 +6,6 @@ pub const BOOTLOADER_PREPARE_SIMPLE_BOOTLOADER_OUTPUT_SEGMENT: &str =
 output_builtin_state = output_builtin.get_state()
 output_builtin.new_state(base=ids.simple_bootloader_output_start)";
 
-pub const BOOTLOADER_PREPARE_SIMPLE_BOOTLOADER_INPUT: &str =
-    "simple_bootloader_input = bootloader_input";
-
 pub const BOOTLOADER_READ_SIMPLE_BOOTLOADER_INPUT: &str =
     "from starkware.cairo.bootloaders.simple_bootloader.objects import SimpleBootloaderInput
 simple_bootloader_input = SimpleBootloaderInput.Schema().load(program_input)";
@@ -31,46 +28,19 @@ pub const DUMP_PRIVACY_SIMPLE_BOOTLOADER_OUTPUT_PREIMAGE: &str =
 
 pub const DUMP_INNER_TASK_FACT_TOPOLOGY: &str = "DUMP_INNER_TASK_FACT_TOPOLOGY";
 
-pub const BOOTLOADER_READ_UNPACKER_BOOTLOADER_INPUT: &str =
-    "BOOTLOADER_READ_UNPACKER_BOOTLOADER_INPUT";
+pub const BOOTLOADER_LOAD_TASK: &str = "BOOTLOADER_LOAD_TASK";
+
+pub const BOOTLOADER_CALL_TASK: &str = "BOOTLOADER_CALL_TASK";
+
+pub const BOOTLOADER_EXIT_TASK: &str = "BOOTLOADER_EXIT_TASK";
 
 pub const BOOTLOADER_RESTORE_BOOTLOADER_OUTPUT: &str = "# Restore the bootloader's output builtin \
                                                         state.
 output_builtin.set_state(output_builtin_state)";
 
-pub const BOOTLOADER_LOAD_BOOTLOADER_CONFIG: &str = "from starkware.cairo.bootloaders.bootloader.\
-                                                     objects import BootloaderConfig
+pub const FOLD_TREE_BOOTLOADER_LOAD_INPUT: &str = "FOLD_TREE_BOOTLOADER_LOAD_INPUT";
 
-bootloader_config: BootloaderConfig = bootloader_input.bootloader_config
-
-ids.bootloader_config = segments.gen_arg(
-    [
-        len(bootloader_config.supported_simple_bootloader_hash_list),
-        bootloader_config.supported_simple_bootloader_hash_list,
-        len(bootloader_config.supported_cairo_verifier_program_hashes),
-        bootloader_config.supported_cairo_verifier_program_hashes,
-        bootloader_config.circuit_applicative_bootloader_program_hash,
-        bootloader_config.circuit_applicative_config_commitment,
-    ],
-)";
-
-pub const BOOTLOADER_ENTER_PACKED_OUTPUT_SCOPE: &str = "from starkware.cairo.bootloaders.\
-                                                        bootloader.objects import PackedOutput
-
-task_id = len(packed_outputs) - ids.n_subtasks
-packed_output: PackedOutput = packed_outputs[task_id]
-
-vm_enter_scope(new_scope_locals=dict(packed_output=packed_output))";
-
-pub const BOOTLOADER_IMPORT_PACKED_OUTPUT_SCHEMAS: &str = "from starkware.cairo.bootloaders.\
-                                                           bootloader.objects import (
-    CompositePackedOutput,
-    PlainPackedOutput,
-)";
-
-// Appears as nondet %{ isinstance(packed_output, PlainPackedOutput) %} in the code.
-pub const BOOTLOADER_IS_PLAIN_PACKED_OUTPUT: &str =
-    "memory[ap] = to_felt_or_relocatable(isinstance(packed_output, PlainPackedOutput))";
+pub const FOLD_TREE_UNPACKER_SETUP: &str = "FOLD_TREE_UNPACKER_SETUP";
 
 pub const BOOTLOADER_PROGRAM_HASH: &str =
     "memory[ap] = to_felt_or_relocatable(task.program_hash_function)";
@@ -82,37 +52,7 @@ assert memory[ids.output_ptr + 1] == compute_program_hash_chain(
     program=task.get_program(),
     use_poseidon=bool(ids.use_poseidon)), 'Computed hash does not match input.'";
 
-pub const BOOTLOADER_SAVE_OUTPUT_POINTER: &str = "output_start = ids.output_ptr";
-
-pub const BOOTLOADER_SAVE_PACKED_OUTPUTS: &str = "packed_outputs = bootloader_input.packed_outputs";
-
-pub const BOOTLOADER_COMPUTE_FACT_TOPOLOGIES: &str = "from typing import List
-
-from starkware.cairo.bootloaders.bootloader.utils import compute_fact_topologies
-from starkware.cairo.bootloaders.fact_topology import FactTopology
-from starkware.cairo.bootloaders.simple_bootloader.utils import (
-    configure_fact_topologies,
-    write_to_fact_topologies_file,
-)
-
-# Compute the fact topologies of the plain packed outputs based on packed_outputs and
-# fact_topologies of the inner tasks.
-plain_fact_topologies: List[FactTopology] = compute_fact_topologies(
-    packed_outputs=packed_outputs, fact_topologies=fact_topologies,
-)
-
-# Configure the memory pages in the output builtin, based on plain_fact_topologies.
-configure_fact_topologies(
-    fact_topologies=plain_fact_topologies, output_start=output_start,
-    output_builtin=output_builtin,
-)
-
-# Dump fact topologies to a json file.
-if bootloader_input.fact_topologies_path is not None:
-    write_to_fact_topologies_file(
-        fact_topologies_path=bootloader_input.fact_topologies_path,
-        fact_topologies=plain_fact_topologies,
-    )";
+pub const BOOTLOADER_COMPUTE_FACT_TOPOLOGIES: &str = "BOOTLOADER_COMPUTE_FACT_TOPOLOGIES";
 
 pub const BOOTLOADER_SIMPLE_BOOTLOADER_COMPUTE_FACT_TOPOLOGIES: &str = "# Dump fact topologies to \
                                                                         a json file.
@@ -136,17 +76,6 @@ if simple_bootloader_input.fact_topologies_path is not None:
         fact_topologies_path=simple_bootloader_input.fact_topologies_path,
         fact_topologies=fact_topologies,
     )";
-
-pub const BOOTLOADER_GUESS_PRE_IMAGE_OF_SUBTASKS_OUTPUT_HASH: &str = "data = packed_output.\
-                                                                      elements_for_hash()
-ids.nested_subtasks_output_len = len(data)
-ids.nested_subtasks_output = segments.gen_arg(data)";
-
-pub const BOOTLOADER_SET_PACKED_OUTPUT_TO_SUBTASKS: &str =
-    "packed_outputs = packed_output.subtasks";
-
-pub const BOOTLOADER_ASSERT_IS_COMPOSITE_PACKED_OUTPUT: &str =
-    "assert isinstance(packed_output, CompositePackedOutput)";
 
 pub const SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION: &str =
     "SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION";

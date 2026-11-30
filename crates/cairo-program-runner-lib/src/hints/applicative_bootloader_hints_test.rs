@@ -71,13 +71,7 @@ fn test_prepare_aggregator_simple_bootloader_output_segment() {
                 "tasks": [task],
                 "fact_topologies_path": null,
                 "single_page": false,
-                "bootloader_config": {
-                    "supported_simple_bootloader_hash_list": ["0x1", "0x2"],
-                    "circuit_applicative_bootloader_program_hash": "0x3",
-                    "circuit_applicative_config_commitment": "0x4",
-                    "supported_cairo_verifier_program_hashes": ["0x5"],
-                },
-                "packed_outputs": [],
+                "fact_topologies": [{"tree_structure": [1, 0], "page_sizes": [1]}],
                 "aggregator_task": task,
             })
             .to_string(),

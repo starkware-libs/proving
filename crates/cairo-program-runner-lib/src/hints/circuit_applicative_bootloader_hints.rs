@@ -23,22 +23,15 @@ use super::fact_topologies::{
     FactTopology, GPS_FACT_TOPOLOGY, add_consecutive_output_pages, write_to_fact_topologies_file,
 };
 use super::types::{CircuitApplicativeBootloaderInput, MockCircuitVerifierInput, PackedNode};
-use super::utils::get_program_input_value;
+use super::utils::{get_program_input_value, load_circuit_hashes_segment, load_words_segment};
 use super::{SimpleBootloaderInput, vars};
 
-/// Scope variable holding the current node of the `PackedNode` tree.
-const NODE: &str = "node";
-
-/// Loads a list of u32 words into a fresh memory segment and returns its base.
-fn load_words_segment(
-    vm: &mut VirtualMachine,
-    words: &[u32],
-) -> Result<MaybeRelocatable, HintError> {
-    let base = vm.add_memory_segment();
-    let data: Vec<MaybeRelocatable> =
-        words.iter().map(|w| MaybeRelocatable::from(FieldElement252::from(*w))).collect();
-    vm.load_data(base, &data).map_err(HintError::Memory)?;
-    Ok(MaybeRelocatable::from(base))
+/// Enters a scope holding `node` as the fold tree's current node, which the `CIRCUIT_UNPACK_*`
+/// hints read; the walk's `CIRCUIT_UNPACK_EXIT_SCOPE` balances it.
+pub(super) fn enter_node_scope(exec_scopes: &mut ExecutionScopes, node: PackedNode) {
+    let scope: HashMap<String, Box<dyn Any>> =
+        HashMap::from([(vars::NODE.to_string(), Box::new(node) as Box<dyn Any>)]);
+    exec_scopes.enter_scope(scope);
 }
 
 /// Implements hint: %{ LOAD_CIRCUIT_APPLICATIVE_BOOTLOADER_INPUT %}
@@ -124,15 +117,6 @@ pub fn circuit_applicative_setup_verifier_run(
     Ok(())
 }
 
-/// Loads the flattened circuit hash list into a fresh memory segment, returning its base.
-fn load_circuit_hashes_segment(
-    vm: &mut VirtualMachine,
-    circuit_hashes: &[[u32; N_DIGEST_WORDS]],
-) -> Result<MaybeRelocatable, HintError> {
-    let flat: Vec<u32> = circuit_hashes.iter().flatten().copied().collect();
-    load_words_segment(vm, &flat)
-}
-
 /// Implements hint: %{ CIRCUIT_APPLICATIVE_SETUP_UNPACK %}
 ///
 /// The hint is used to:
@@ -173,17 +157,13 @@ pub fn circuit_applicative_setup_unpack(
     .map_err(HintError::Memory)?;
     insert_value_from_var_name("config", config_base, vm, ids_data, ap_tracking)?;
 
-    // The unpacker's node hints (CIRCUIT_UNPACK_*) read the current node from this scope; enter
-    // a fresh scope so the bootloader's final CIRCUIT_UNPACK_EXIT_SCOPE balances it.
-    let scope: HashMap<String, Box<dyn Any>> =
-        HashMap::from([(NODE.to_string(), Box::new(packed_output) as Box<dyn Any>)]);
-    exec_scopes.enter_scope(scope);
+    enter_node_scope(exec_scopes, packed_output);
 
     Ok(())
 }
 
 fn get_node(exec_scopes: &ExecutionScopes) -> Result<&PackedNode, HintError> {
-    exec_scopes.get_ref::<PackedNode>(NODE)
+    exec_scopes.get_ref::<PackedNode>(vars::NODE)
 }
 
 /// The subtasks list of a `Composite` node.
@@ -255,9 +235,7 @@ fn enter_subtask_scope(exec_scopes: &mut ExecutionScopes, index: usize) -> Resul
             HintError::CustomHint(format!("Packed node has no subtask {index}.").into())
         })?
         .clone();
-    let scope: HashMap<String, Box<dyn Any>> =
-        HashMap::from([(NODE.to_string(), Box::new(subtask) as Box<dyn Any>)]);
-    exec_scopes.enter_scope(scope);
+    enter_node_scope(exec_scopes, subtask);
     Ok(())
 }
 
@@ -494,7 +472,7 @@ mod tests {
 
     fn scopes_with_node(node: PackedNode) -> ExecutionScopes {
         let mut exec_scopes = ExecutionScopes::new();
-        exec_scopes.insert_value(NODE, node);
+        exec_scopes.insert_value(vars::NODE, node);
         exec_scopes
     }
 

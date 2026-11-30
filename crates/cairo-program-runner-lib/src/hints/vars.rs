@@ -7,14 +7,14 @@ pub const PROGRAM_OBJECT: &str = "program_object";
 /// Deserialized bootloader input.
 pub const BOOTLOADER_INPUT: &str = "bootloader_input";
 
+/// Deserialized fold tree bootloader input.
+pub const FOLD_TREE_BOOTLOADER_INPUT: &str = "fold_tree_bootloader_input";
+
 /// Saved state of the output builtin.
 pub const OUTPUT_BUILTIN_STATE: &str = "output_builtin_state";
 
 /// Saved state of the output builtin for an applicative bootloader run.
 pub const APPLICATIVE_OUTPUT_BUILTIN_STATE: &str = "applicative_output_builtin_state";
-
-/// Output builtin segment start.
-pub const OUTPUT_START: &str = "output_start";
 
 /// Deserialized simple bootloader input.
 pub const SIMPLE_BOOTLOADER_INPUT: &str = "simple_bootloader_input";
@@ -23,11 +23,8 @@ pub const SIMPLE_BOOTLOADER_INPUT: &str = "simple_bootloader_input";
 pub const APPLICATIVE_BOOTLOADER_INPUT: &str = "applicative_bootloader_input";
 pub const CIRCUIT_APPLICATIVE_BOOTLOADER_INPUT: &str = "circuit_applicative_bootloader_input";
 
-/// Packed outputs.
-pub const PACKED_OUTPUTS: &str = "packed_outputs";
-
-/// Packed output for the current task.
-pub const PACKED_OUTPUT: &str = "packed_output";
+/// The current node (a `PackedNode`) of the fold tree being unpacked.
+pub const NODE: &str = "node";
 
 /// Fact topologies.
 pub const FACT_TOPOLOGIES: &str = "fact_topologies";

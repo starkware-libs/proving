@@ -288,8 +288,7 @@ pub fn write_return_builtins_hint(
     let n_builtins: FieldElement252 = exec_scopes.get(vars::N_BUILTINS)?;
 
     // builtins = task.get_program().builtins
-    let program = get_program_from_task(task)?;
-    let builtins = &program.builtins;
+    let builtins = task.get_builtins();
 
     // write_return_builtins(
     //     memory=memory, return_builtins_addr=ids.return_builtin_ptrs.address_,
@@ -305,7 +304,7 @@ pub fn write_return_builtins_hint(
     write_return_builtins(
         vm,
         return_builtins_addr,
-        builtins,
+        &builtins,
         used_builtins_addr,
         pre_execution_builtins_addr,
         task,
@@ -375,9 +374,25 @@ pub fn setup_subtask_for_execution(
     ids_data: &HashMap<String, HintReference>,
     ap_tracking: &ApTracking,
 ) -> Result<HintExtension, HintError> {
+    // output_ptr=ids.pre_execution_builtin_ptrs.output
+    let pre_execution_builtin_ptrs_addr =
+        get_relocatable_from_var_name(vars::PRE_EXECUTION_BUILTIN_PTRS, vm, ids_data, ap_tracking)?;
+    // The output field is the first one in the BuiltinData struct
+    let output_ptr = vm.get_relocatable((pre_execution_builtin_ptrs_addr + 0)?)?;
+    setup_subtask_with_output(hint_processor, vm, exec_scopes, output_ptr)
+}
+
+/// Sets the current task up for execution, as [`setup_subtask_for_execution`] describes, with the
+/// task's output starting at `output_ptr`.
+pub fn setup_subtask_with_output(
+    hint_processor: &mut BootloaderHintProcessor<'_>,
+    vm: &mut VirtualMachine,
+    exec_scopes: &mut ExecutionScopes,
+    output_ptr: Relocatable,
+) -> Result<HintExtension, HintError> {
     let task: Rc<Task> = exec_scopes.get(vars::TASK)?;
 
-    let n_builtins: FieldElement252 = get_program_from_task(&task)?.builtins.len().into();
+    let n_builtins: FieldElement252 = task.n_builtins().into();
     exec_scopes.insert_value(vars::N_BUILTINS, n_builtins);
 
     let mut new_task_locals = HashMap::new();
@@ -467,10 +482,6 @@ pub fn setup_subtask_for_execution(
     //     task=task,
     //     output_builtin=output_builtin,
     //     output_ptr=ids.pre_execution_builtin_ptrs.output)
-    let pre_execution_builtin_ptrs_addr =
-        get_relocatable_from_var_name(vars::PRE_EXECUTION_BUILTIN_PTRS, vm, ids_data, ap_tracking)?;
-    // The output field is the first one in the BuiltinData struct
-    let output_ptr = vm.get_relocatable((pre_execution_builtin_ptrs_addr + 0)?)?;
     let output_runner_data =
         util::prepare_output_runner(&task, vm.get_output_builtin_mut()?, output_ptr)?;
 

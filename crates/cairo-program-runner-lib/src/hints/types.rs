@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::str::FromStr;
 
 use cairo_lang_casm::hints::Hint;
 use cairo_lang_runner::Arg;
@@ -9,16 +8,15 @@ use cairo_lang_utils::unordered_hash_map::UnorderedHashMap;
 use cairo_vm::air_public_input::{MemorySegmentAddresses, PublicMemoryEntry};
 use cairo_vm::cairo_run::CairoRunConfig;
 use cairo_vm::serde::deserialize_program::Identifier;
+use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::errors::program_errors::ProgramError;
 use cairo_vm::types::layout::CairoLayoutParams;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::program::Program;
 use cairo_vm::vm::runners::cairo_pie::{CairoPie, StrippedProgram};
-use leaf_proof_format::N_DIGEST_WORDS;
 pub use leaf_proof_format::PackedNode;
-use num_traits::ToPrimitive;
+use leaf_proof_format::{DigestHex, N_DIGEST_WORDS};
 use serde::de::Error as SerdeError;
-use serde::ser::{SerializeSeq, Serializer};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Number, Value};
 use starknet_types_core::felt::Felt as FieldElement252;
@@ -30,188 +28,18 @@ pub type BootloaderVersion = u64;
 
 pub(crate) type ProgramIdentifiers = HashMap<String, Identifier>;
 
-#[derive(Deserialize, Debug, Clone)]
-pub struct BootloaderConfig {
-    pub supported_simple_bootloader_hash_list: Vec<FieldElement252>,
-    pub circuit_applicative_bootloader_program_hash: FieldElement252,
-    /// The commitment to the circuit applicative bootloader's trusted config (its circuit verifier
-    /// program hash and supported circuit hashes), as the single felt that bootloader outputs.
-    pub circuit_applicative_config_commitment: FieldElement252,
-    pub supported_cairo_verifier_program_hashes: Vec<FieldElement252>,
+/// The fold tree unpacker's trust anchors, as `FoldTreeUnpackerConfig` in `fold_tree_unpack.cairo`:
+/// - `multiverifier_hashes`, `leaf_verifier_hashes`: the circuit hashes of fold nodes and leaves,
+///   in the packed tree's [`DigestHex`] encoding.
+/// - `root_circuit_hash`: the root's, which is proven with Poseidon252, as a felt252.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FoldTreeUnpackerConfig {
+    pub multiverifier_hashes: Vec<DigestHex>,
+    pub leaf_verifier_hashes: Vec<DigestHex>,
+    pub root_circuit_hash: FieldElement252,
 }
 
 pub const BOOTLOADER_CONFIG_SIZE: usize = 1;
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
-/// Represents a composite packed output, which consists of a set of outputs,
-/// subtasks (which could be plain or composite themselves), and associated fact topologies of the
-/// plain subtasks.
-pub struct CompositePackedOutput {
-    #[serde(serialize_with = "felt_decimal_vec::serialize")]
-    pub outputs: Vec<FieldElement252>,
-    pub subtasks: Vec<PackedOutput>,
-    pub fact_topologies: Vec<FactTopology>,
-}
-
-impl CompositePackedOutput {
-    pub fn elements_for_hash(&self) -> &Vec<FieldElement252> {
-        &self.outputs
-    }
-
-    /// Generates a vector of `FactTopology` objects for plain subtasks, taking into account
-    /// the given `circuit_applicative_bootloader_program_hash`.
-    ///
-    /// # Arguments
-    ///
-    /// * `circuit_applicative_bootloader_program_hash` - The hash used to verify if the subtask
-    ///   matches the expected bootloader program.
-    ///
-    /// # Returns
-    ///
-    /// Returns a `Result` containing a vector of `FactTopology` objects if successful,
-    /// or an error message in case of any inconsistency or failure.
-    ///
-    /// # Errors
-    ///
-    /// * Returns an error if `outputs` is empty, meaning there are no tasks to process.
-    /// * Returns an error if the number of subtasks does not match the expected count.
-    /// * Returns an error if a subtask size or program hash is missing from `outputs`.
-    /// * Returns an error if the subtask type is unsupported.
-    /// * Returns an error if the sum of subtask sizes does not match the length of `outputs`.
-    pub fn get_plain_fact_topologies(
-        &self,
-        circuit_applicative_bootloader_program_hash: FieldElement252,
-    ) -> Result<Vec<FactTopology>, String> {
-        let mut subtasks_fact_topologies = Vec::new();
-
-        // Retrieve the number of tasks, ensuring that `outputs` is not empty
-        let n_tasks = self.outputs.first().ok_or("Outputs list is empty")?;
-
-        // Validate that the number of subtasks matches the number of tasks
-        if self.subtasks.len()
-            != n_tasks.to_usize().ok_or("Failed to convert number of tasks to usize")?
-        {
-            return Err(format!(
-                "Number of subtasks does not match the number of tasks in outputs. Expected: {} \
-                 in outputs, got: {} in subtasks.",
-                n_tasks,
-                self.subtasks.len()
-            ));
-        }
-
-        // The modified aggregator program hash and the config commitment, which the bootloader
-        // strips from a circuit applicative bootloader task's output.
-        let circuit_applicative_output_prefix_size = 2;
-        let mut curr_subtask_offset = 1;
-
-        for (index, subtask) in self.subtasks.iter().enumerate() {
-            // Retrieve subtask size and program hash from outputs
-            let subtask_size =
-                self.outputs.get(curr_subtask_offset).ok_or("Subtask size not found in outputs")?;
-            let program_hash = self
-                .outputs
-                .get(curr_subtask_offset + 1)
-                .ok_or("Program hash not found in outputs")?;
-
-            // Handle subtask if it is of type `PackedOutput::Plain`
-            if let PackedOutput::Plain = subtask {
-                // If the program hash matches the circuit applicative bootloader hash, adjust the
-                // page sizes.
-                if *program_hash == circuit_applicative_bootloader_program_hash {
-                    let mut page_sizes = self.fact_topologies[index].page_sizes.clone();
-                    if let Some(first_page_size) = page_sizes.get_mut(0) {
-                        *first_page_size -= circuit_applicative_output_prefix_size;
-                    }
-                    subtasks_fact_topologies.push(FactTopology {
-                        page_sizes,
-                        tree_structure: self.fact_topologies[index].tree_structure.clone(),
-                    });
-                } else {
-                    // Otherwise, add the fact topology directly
-                    subtasks_fact_topologies.push(self.fact_topologies[index].clone());
-                }
-            }
-            // Handle subtask recursively if it is of type `PackedOutput::Composite`
-            else if let PackedOutput::Composite(composite) = subtask {
-                subtasks_fact_topologies.extend(
-                    composite
-                        .get_plain_fact_topologies(circuit_applicative_bootloader_program_hash)?,
-                );
-            } else {
-                return Err("Unsupported subtask type".to_string());
-            }
-
-            // Increment the subtask offset based on the subtask size
-            curr_subtask_offset += subtask_size
-                .to_bigint()
-                .to_usize()
-                .ok_or("Failed to convert subtask size to usize")?;
-        }
-
-        // Validate that the total offset matches the length of outputs
-        if curr_subtask_offset != self.outputs.len() {
-            return Err(format!(
-                "The sum of the subtask sizes does not match the size of the outputs. Expected: \
-                 {}, got: {}.",
-                self.outputs.len(),
-                curr_subtask_offset
-            ));
-        }
-
-        Ok(subtasks_fact_topologies)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "type")]
-pub enum PackedOutput {
-    #[serde(rename = "PlainPackedOutput")]
-    Plain,
-    #[serde(rename = "CompositePackedOutput")]
-    Composite(CompositePackedOutput),
-}
-
-// Helper struct to handle deserialization
-#[derive(Deserialize)]
-struct PackedOutputHelper {
-    #[serde(rename = "type")]
-    output_type: String,
-    outputs: Option<Vec<Number>>,
-    subtasks: Option<Vec<PackedOutput>>,
-    fact_topologies: Option<Vec<FactTopology>>,
-}
-
-impl<'de> Deserialize<'de> for PackedOutput {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let helper = PackedOutputHelper::deserialize(deserializer)?;
-
-        match helper.output_type.as_str() {
-            "CompositePackedOutput" => {
-                // Ensure we have all the fields needed for CompositePackedOutput
-                let outputs = helper
-                    .outputs
-                    .ok_or_else(|| D::Error::missing_field("outputs"))?
-                    .into_iter()
-                    .map(|x| FieldElement252::from_str(x.to_string().as_str()).unwrap())
-                    .collect();
-                let subtasks =
-                    helper.subtasks.ok_or_else(|| D::Error::missing_field("subtasks"))?;
-                let fact_topologies = helper
-                    .fact_topologies
-                    .ok_or_else(|| D::Error::missing_field("fact_topologies"))?;
-                Ok(PackedOutput::Composite(CompositePackedOutput {
-                    outputs,
-                    subtasks,
-                    fact_topologies,
-                }))
-            }
-            "PlainPackedOutput" => Ok(PackedOutput::Plain),
-            _ => Err(D::Error::custom(format!("Unsupported type: {}", helper.output_type))),
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::large_enum_variant)]
@@ -253,6 +81,29 @@ impl Task {
             Task::Cairo1Program(cairo1_executable) => {
                 cairo1_executable.program.get_stripped_program()
             }
+        }
+    }
+
+    /// Returns the task's builtins, without copying the program's data as [`Task::get_program`]
+    /// does.
+    pub fn get_builtins(&self) -> Vec<BuiltinName> {
+        match self {
+            Task::Cairo0Program(cairo0_executable) => {
+                cairo0_executable.program.iter_builtins().copied().collect()
+            }
+            Task::Pie(cairo_pie) => cairo_pie.metadata.program.builtins.clone(),
+            Task::Cairo1Program(cairo1_executable) => {
+                cairo1_executable.program.iter_builtins().copied().collect()
+            }
+        }
+    }
+
+    /// Returns the number of the task's builtins.
+    pub fn n_builtins(&self) -> usize {
+        match self {
+            Task::Cairo0Program(cairo0_executable) => cairo0_executable.program.builtins_len(),
+            Task::Pie(cairo_pie) => cairo_pie.metadata.program.builtins.len(),
+            Task::Cairo1Program(cairo1_executable) => cairo1_executable.program.builtins_len(),
         }
     }
 }
@@ -427,12 +278,23 @@ pub struct AggregatorWrapperInput {
     pub fact_topologies_path: Option<PathBuf>,
 }
 
+/// The bootloader's input: the simple bootloader input of its one task, the fold tree bootloader
+/// (whose input is a [`FoldTreeBootloaderInput`]), and the fact topologies of the fold tree's leaf
+/// tasks, in leaf order.
 #[derive(Debug, Clone, Deserialize)]
 pub struct BootloaderInput {
     #[serde(flatten)]
     pub simple_bootloader_input: SimpleBootloaderInput,
-    pub bootloader_config: BootloaderConfig,
-    pub packed_outputs: Vec<PackedOutput>,
+    pub fact_topologies: Vec<FactTopology>,
+}
+
+/// The fold tree bootloader's input: its one task, the circuit verifier over a fold tree's root
+/// proof, the unpacker's trust anchors and that tree.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct FoldTreeBootloaderInput {
+    pub verifier_task: TaskSpec,
+    pub unpacker_config: FoldTreeUnpackerConfig,
+    pub packed_tree: PackedNode,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -637,81 +499,42 @@ pub struct PedersenMerkleInput {
     pub new_leaf: FieldElement252,
 }
 
-/// Serde helper that serializes `Vec<FieldElement252>` as a JSON array of decimal-digit strings
-/// (e.g. `["10", "42", ...]`, not `[10, 42, ...]`).
-///
-/// Three constraints force this shape:
-///   1. `FieldElement252` values can reach ~2^252, far beyond JSON's safe-integer range of ±2^53.
-///      Emitting them as bare JSON numbers risks silent float64 coercion in any consumer that
-///      parses JSON numbers as IEEE-754 (the spec default and what most cross-language toolchains
-///      assume). Wrapping the digits in quotes turns them into a JSON string, which every parser
-///      preserves losslessly.
-///   2. The Python consumer (a `marshmallow.fields.Integer` field on the GPS scheduler side)
-///      deserializes the strings back into Python's arbitrary-precision `int`, so no precision is
-///      lost on the round-trip.
-///   3. Decimal specifically (not hex) because `marshmallow.fields.Integer` only parses base-10
-///      strings by default — hex would require a custom field on the Python side.
-///
-/// Used by `CompositePackedOutput.outputs` here, and by `RecursiveJobData.outputs` in
-/// `stwo_run_and_prove_recursive_tree`.
-pub mod felt_decimal_vec {
-    use super::*;
-
-    pub fn serialize<S>(values: &[FieldElement252], serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        let mut seq = serializer.serialize_seq(Some(values.len()))?;
-        for value in values {
-            seq.serialize_element(&value.to_string())?;
-        }
-        seq.end()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[derive(Serialize)]
-    struct Wrapper {
-        #[serde(serialize_with = "felt_decimal_vec::serialize")]
-        xs: Vec<FieldElement252>,
-    }
-
+    /// The fold tree bootloader's input as the Python side dumps it, felts and digest words as hex
+    /// strings.
     #[test]
-    fn felt_decimal_vec_serializer_emits_decimal_strings() {
-        // The values below span the boundaries the module's doc-comment calls out: small ints,
-        // past JSON's ±2^53 safe-integer range (u64::MAX), past u64 into multi-limb territory
-        // (2^64), and the field's actual ceiling (FieldElement252::MAX ≈ 2^252).
-        let two_to_64 = FieldElement252::from_hex_unchecked("0x10000000000000000");
-        let felt_max = FieldElement252::MAX;
-        let wrapper = Wrapper {
-            xs: vec![
-                FieldElement252::from(0u64),
-                FieldElement252::from(1u64),
-                FieldElement252::from(u64::MAX),
-                two_to_64,
-                felt_max,
-            ],
-        };
-        let json = serde_json::to_value(&wrapper).expect("serialize Wrapper");
-        let xs = json["xs"].as_array().expect("xs is array");
-        assert_eq!(xs.len(), 5);
-        // The core invariant: every element is a JSON *string*, not a number. This is what dodges
-        // float64 coercion in downstream JSON parsers.
-        for v in xs {
-            assert!(v.is_string(), "expected JSON string, got {v:?}");
-        }
-        assert_eq!(xs[0], serde_json::json!("0"));
-        assert_eq!(xs[1], serde_json::json!("1"));
-        assert_eq!(xs[2], serde_json::json!(u64::MAX.to_string()));
-        assert_eq!(xs[3], serde_json::json!("18446744073709551616"));
-        // For FieldElement252::MAX, assert against `to_string()` so the test isn't brittle to a
-        // future field-of-definition change, then sanity-check the digit count to lock in
-        // the "≈2^252" promise from the doc (the Stark prime minus 1 is a 76-digit decimal
-        // number).
-        assert_eq!(xs[4], serde_json::json!(felt_max.to_string()));
-        assert_eq!(felt_max.to_string().len(), 76);
+    fn test_fold_tree_bootloader_input_json() {
+        let json = serde_json::json!({
+            "verifier_task": {
+                "type": "RunProgramTask",
+                "path": concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/resources/compiled_programs/test_programs/fibonacci_compiled.json"
+                ),
+                "program_hash_function": "poseidon",
+            },
+            "unpacker_config": {
+                "multiverifier_hashes": [["0x1", "0x2", "0x3", "0x4", "0x5", "0x6", "0x7", "0x8"]],
+                "leaf_verifier_hashes": [],
+                "root_circuit_hash": "0x2a",
+            },
+            "packed_tree": {"Composite": {
+                "circuit_hash": ["0x00000001", "0x00000002", "0x00000003", "0x00000004", "0x00000005", "0x00000006", "0x00000007", "0x00000008"],
+                "subtasks": [{"Plain": {"output_preimage": ["0x7", "0xb"]}}],
+            }},
+        });
+        let input: FoldTreeBootloaderInput = serde_json::from_value(json).unwrap();
+        assert_eq!(input.verifier_task.program_hash_function, HashFunc::Poseidon);
+        let config = &input.unpacker_config;
+        assert_eq!(config.multiverifier_hashes, [DigestHex(std::array::from_fn(|i| i as u32 + 1))]);
+        assert!(config.leaf_verifier_hashes.is_empty());
+        assert_eq!(config.root_circuit_hash, FieldElement252::from(42));
+        assert_eq!(
+            input.packed_tree.leaf_preimages().unwrap(),
+            [&[FieldElement252::from(7), FieldElement252::from(11)][..]]
+        );
     }
 }

@@ -21,7 +21,6 @@ use super::applicative_bootloader_hints::{
     finalize_fact_topologies_and_pages, prepare_aggregator_simple_bootloader_output_segment,
     prepare_root_task_unpacker_bootloader_output_segment, restore_applicative_output_state,
 };
-use super::bootloader_hints::load_unpacker_bootloader_input;
 use super::builtin_usage_hints::{
     builtin_usage_5_to_ap, builtin_usage_add_other_segment, builtin_usage_add_signature,
     builtin_usage_set_pages_and_fact_topology, flexible_builtin_usage_from_input,
@@ -64,13 +63,11 @@ use super::simple_output_hints::{len_output_to_ap, load_simple_output_input, wri
 use super::vector_commitment::set_bit_from_index;
 use crate::hints::applicative_bootloader_hints::aggregator_program_hash_function_to_ap;
 use crate::hints::bootloader_hints::{
-    assert_is_composite_packed_output, assert_program_address,
-    compute_and_configure_fact_topologies, compute_and_configure_fact_topologies_simple,
-    enter_packed_output_scope, guess_pre_image_of_subtasks_output_hash,
-    import_packed_output_schemas, is_plain_packed_output, load_bootloader_config,
-    load_simple_bootloader_input, prepare_simple_bootloader_input,
-    prepare_simple_bootloader_output_segment, restore_bootloader_output, save_output_pointer,
-    save_packed_outputs, set_packed_output_to_subtasks,
+    assert_program_address, compute_and_configure_fact_topologies,
+    compute_and_configure_fact_topologies_simple, exit_bootloader_task, load_bootloader_task,
+    load_fold_tree_bootloader_input, load_simple_bootloader_input,
+    prepare_simple_bootloader_output_segment, restore_bootloader_output,
+    setup_bootloader_task_for_execution, setup_fold_tree_unpack,
 };
 use crate::hints::codes::*;
 use crate::hints::execute_task_hints::{
@@ -119,9 +116,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
 
         match hint_data.code.as_str() {
             BOOTLOADER_RESTORE_BOOTLOADER_OUTPUT => restore_bootloader_output(vm, exec_scopes),
-            BOOTLOADER_PREPARE_SIMPLE_BOOTLOADER_INPUT => {
-                prepare_simple_bootloader_input(exec_scopes)
-            }
             BOOTLOADER_READ_SIMPLE_BOOTLOADER_INPUT => load_simple_bootloader_input(exec_scopes),
             LOAD_PRIVACY_SIMPLE_BOOTLOADER_INPUT => {
                 load_privacy_simple_bootloader_input(exec_scopes)
@@ -144,34 +138,22 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
                     ap_tracking,
                 )
             }
-            BOOTLOADER_READ_UNPACKER_BOOTLOADER_INPUT => {
-                load_unpacker_bootloader_input(exec_scopes)
+            BOOTLOADER_LOAD_TASK => load_bootloader_task(vm, exec_scopes, ids_data, ap_tracking),
+            FOLD_TREE_BOOTLOADER_LOAD_INPUT => {
+                load_fold_tree_bootloader_input(vm, exec_scopes, ids_data, ap_tracking)
             }
-            BOOTLOADER_LOAD_BOOTLOADER_CONFIG => {
-                load_bootloader_config(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            BOOTLOADER_ENTER_PACKED_OUTPUT_SCOPE => {
-                enter_packed_output_scope(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            BOOTLOADER_SAVE_OUTPUT_POINTER => {
-                save_output_pointer(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            BOOTLOADER_SAVE_PACKED_OUTPUTS => save_packed_outputs(exec_scopes),
-            BOOTLOADER_GUESS_PRE_IMAGE_OF_SUBTASKS_OUTPUT_HASH => {
-                guess_pre_image_of_subtasks_output_hash(vm, exec_scopes, ids_data, ap_tracking)
+            FOLD_TREE_UNPACKER_SETUP => {
+                setup_fold_tree_unpack(vm, exec_scopes, ids_data, ap_tracking)
             }
             BOOTLOADER_PREPARE_SIMPLE_BOOTLOADER_OUTPUT_SEGMENT => {
                 prepare_simple_bootloader_output_segment(vm, exec_scopes, ids_data, ap_tracking)
             }
             BOOTLOADER_COMPUTE_FACT_TOPOLOGIES => {
-                compute_and_configure_fact_topologies(vm, exec_scopes)
+                compute_and_configure_fact_topologies(vm, exec_scopes, ids_data, ap_tracking)
             }
             BOOTLOADER_SIMPLE_BOOTLOADER_COMPUTE_FACT_TOPOLOGIES => {
                 compute_and_configure_fact_topologies_simple(vm, exec_scopes)
             }
-            BOOTLOADER_SET_PACKED_OUTPUT_TO_SUBTASKS => set_packed_output_to_subtasks(exec_scopes),
-            BOOTLOADER_IMPORT_PACKED_OUTPUT_SCHEMAS => import_packed_output_schemas(),
-            BOOTLOADER_IS_PLAIN_PACKED_OUTPUT => is_plain_packed_output(vm, exec_scopes),
             BOOTLOADER_PROGRAM_HASH => program_hash_function_to_ap(vm, exec_scopes),
             BOOTLOADER_VALIDATE_HASH => bootloader_validate_hash(
                 vm,
@@ -179,9 +161,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
                 &hint_data.ids_data,
                 &hint_data.ap_tracking,
             ),
-            BOOTLOADER_ASSERT_IS_COMPOSITE_PACKED_OUTPUT => {
-                assert_is_composite_packed_output(exec_scopes)
-            }
             SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION => {
                 setup_run_simple_bootloader_before_task_execution(
                     vm,
@@ -536,6 +515,16 @@ impl HintProcessorLogic for BootloaderHintProcessor<'_> {
                 );
             }
             EXECUTE_TASK_EXIT_SCOPE => return execute_task_exit_scope(self, exec_scopes),
+            BOOTLOADER_CALL_TASK => {
+                return setup_bootloader_task_for_execution(
+                    self,
+                    vm,
+                    exec_scopes,
+                    &hint_data_dc.ids_data,
+                    &hint_data_dc.ap_tracking,
+                );
+            }
+            BOOTLOADER_EXIT_TASK => return exit_bootloader_task(self, vm, exec_scopes),
             _ => {}
         }
 
