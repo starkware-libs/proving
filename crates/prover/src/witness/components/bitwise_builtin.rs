@@ -67,6 +67,7 @@ struct SubComponentInputs {
 #[allow(unused_variables)]
 #[allow(clippy::double_parens)]
 #[allow(non_snake_case)]
+#[allow(clippy::large_unopt_stack_frames)]
 fn write_trace_simd(
     log_size: u32,
     bitwise_builtin_segment_start: u32,

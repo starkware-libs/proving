@@ -12,8 +12,8 @@ on:
     inputs: *crate_group_input
 
 env:
-  STABLE_VERSION: "1.94.0"
-  NIGHTLY_VERSION: "nightly-2026-01-15"
+  STABLE_VERSION: "1.95.0"
+  NIGHTLY_VERSION: "nightly-2026-11-30"
 
 jobs:
   js-typecheck:

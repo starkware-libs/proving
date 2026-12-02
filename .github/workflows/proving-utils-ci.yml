@@ -1,8 +1,7 @@
 name: proving-utils CI
 
 env:
-  STABLE_VERSION: "1.94.0"
-  NIGHTLY_VERSION: "nightly-2026-01-15"
+  NIGHTLY_VERSION: "nightly-2026-11-30"
 
 on:
   workflow_call:
@@ -22,7 +21,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
         with:
-          toolchain: ${{ env.STABLE_VERSION }}
+          toolchain: ${{ env.NIGHTLY_VERSION }}
           profile: minimal
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4

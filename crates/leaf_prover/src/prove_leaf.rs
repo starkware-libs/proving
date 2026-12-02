@@ -119,8 +119,11 @@ pub fn prove_leaf(
     // cell. Concatenate the low `N_WORDS_PER_OUTPUT_CELL` words of each cell into the 8-word
     // digest.
     let mut digest_words = [0u32; N_OUTPUTS * N_WORDS_PER_OUTPUT_CELL];
-    for (chunk, cell) in
-        digest_words.chunks_exact_mut(N_WORDS_PER_OUTPUT_CELL).zip(program_output_u256s.iter())
+    for (chunk, cell) in digest_words
+        .as_chunks_mut::<N_WORDS_PER_OUTPUT_CELL>()
+        .0
+        .iter_mut()
+        .zip(program_output_u256s.iter())
     {
         chunk.copy_from_slice(&cell[..N_WORDS_PER_OUTPUT_CELL]);
     }

@@ -193,8 +193,8 @@ mod tests {
             assert_ne!(lambda, SecureField::zero());
 
             // Assert the new polynomial is in the FFT space.
-            for i in 0..4 {
-                let basefield_column = g.columns[i].clone();
+            for column in &g.columns {
+                let basefield_column = column.clone();
                 let eval = CpuCircleEvaluation::new(domain, basefield_column);
                 let coeffs = eval.interpolate().coeffs;
                 assert!(CpuCirclePoly::new(coeffs).is_in_fft_space(domain_log_half_size));

@@ -133,13 +133,10 @@ pub fn format_cairo_code(code_text: String) -> String {
     fs::write(code_path, code_text).unwrap();
 
     let shell = Shell::new().unwrap();
-    let mut stdout = cmd!(
-        shell,
-        "scarb --manifest-path {manifest_path} fmt -e stdout {code_path}"
-    )
-    .ignore_status() // "scarb fmt" returns error code if the input file wasn't already formatted
-    .read()
-    .unwrap();
+    let mut stdout = cmd!(shell, "scarb --manifest-path {manifest_path} fmt -e stdout {code_path}")
+        .ignore_status() // "scarb fmt" returns error code if the input file wasn't already formatted
+        .read()
+        .unwrap();
 
     if !stdout.ends_with('\n') {
         stdout.push('\n');

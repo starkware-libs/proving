@@ -62,6 +62,7 @@ impl AddInputs for ClaimGenerator {
 #[allow(unused_variables)]
 #[allow(clippy::double_parens)]
 #[allow(non_snake_case)]
+#[allow(clippy::large_unopt_stack_frames)]
 fn write_trace_simd(
     preprocessed_trace: &PreProcessedTrace,
     mults: Vec<Vec<PackedM31>>,

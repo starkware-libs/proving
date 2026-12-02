@@ -677,7 +677,7 @@ macro_rules! impl_air_var {
             where $($s$(< $( $lt ),+ >)?: AirVar),+
         {
             fn as_felts_mut(&mut self) -> Vec<&mut FeltExpr> {
-                let mut res = vec!();
+                let mut res = vec![];
                 #[allow(non_snake_case)]
                 let ($($s),+) = self;
                 $(res.extend($s.as_felts_mut());)+

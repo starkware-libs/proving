@@ -690,8 +690,8 @@ impl VeryPackedSecureColumnByCoords {
     ///
     /// `vec_index` must be a valid index.
     pub unsafe fn set_packed(&mut self, vec_index: usize, value: VeryPackedSecureField) {
-        for i in 0..N_VERY_PACKED_ELEMS {
-            let PackedQM31([PackedCM31([a, b]), PackedCM31([c, d])]) = value.0[i];
+        for (i, &PackedQM31([PackedCM31([a, b]), PackedCM31([c, d])])) in value.0.iter().enumerate()
+        {
             self.columns[0].data.get_unchecked_mut(vec_index).0[i] = a;
             self.columns[1].data.get_unchecked_mut(vec_index).0[i] = b;
             self.columns[2].data.get_unchecked_mut(vec_index).0[i] = c;
