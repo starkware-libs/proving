@@ -93,7 +93,13 @@ RUST_GROUPS: dict[str, Group] = {
             Crate("crates/stark_verifier_examples", "circuits-stark-verifier-examples", stable_check=False),
             Crate("crates/unpacker", "circuits-unpacker"),
         ],
-        extra_paths=[".github/workflows/stwo-circuits-ci.yml"],
+        extra_paths=[
+            ".github/workflows/stwo-circuits-ci.yml",
+            # The privacy fixtures of the circuit tests (`test_data/privacy`,
+            # `test_data/multiverifier`) are proofs of this program, so a new build of it must
+            # re-run them.
+            "compiled_cairo_programs/privacy_simple_bootloader_compiled.json",
+        ],
     ),
     "proving_utils": Group(
         crates=[

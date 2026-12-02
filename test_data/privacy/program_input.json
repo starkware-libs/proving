@@ -2,7 +2,7 @@
     "tasks": [
         {
             "type": "CairoPiePath",
-            "path": "./privacy_tx_cairo_pie.zip",
+            "path": "./crates/privacy_prove/test_data/privacy_tx_cairo_pie.zip",
             "program_hash_function": "blake"
         }
     ],

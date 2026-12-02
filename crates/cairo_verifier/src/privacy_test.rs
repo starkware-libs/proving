@@ -79,10 +79,10 @@ fn test_verify_privacy() {
 
 #[test]
 fn test_verify_privacy_with_recursion() {
-    // The proof file was generated from the proving-utils repo using:
+    // Regenerate `test_data/privacy/proof.bin` from the repo root with:
     // cargo run -r --bin stwo-run-and-prove -- \
     //     --prover_params_json ./test_data/privacy/prover_params.json \
-    //     --program ./test_data/privacy/privacy_simple_bootloader_compiled.json \
+    //     --program ./compiled_cairo_programs/privacy_simple_bootloader_compiled.json \
     //     --program_input ./test_data/privacy/program_input.json \
     //     --proof_path ./test_data/privacy/proof.bin --proof-format extended-binary
     let proof_path = get_proof_file_path("privacy");
