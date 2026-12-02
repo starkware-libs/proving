@@ -98,11 +98,7 @@ wasm-bindgen-test = "0.3.43"
 getrandom_v2 = { package = "getrandom", version = "0.2", features = ["js"] }
 getrandom_v3 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 bzip2 = { version = "0.5.0", default-features = false, features = ["libbz2-rs-sys"] }
-cairo-vm = { version = "3.2.0", features = [
-    "extensive_hints",
-    "mod_builtin",
-    "clap",
-], default-features = false }
+cairo-vm = { version = "4.0.0", features = ["clap"], default-features = false }
 clap = { version = "4.3.10", features = ["derive"] }
 env_logger = { version = "0.11.5", default-features = false }
 log = "0.4.21"
@@ -140,11 +136,11 @@ regex = "1.11.1"
 starknet-crypto = "=0.8.1"
 thiserror-no-std = "2.0.2"
 zstd = "0.13"
-cairo-lang-executable = "2.22.0-rc.0"
-cairo-lang-runner = "2.22.0-rc.0"
-cairo-lang-casm = "2.22.0-rc.0"
-cairo-lang-execute-utils = "2.22.0-rc.0"
-cairo-lang-utils = "2.22.0-rc.0"
+cairo-lang-executable = "2.23.0-rc.0"
+cairo-lang-runner = "2.23.0-rc.0"
+cairo-lang-casm = "2.23.0-rc.0"
+cairo-lang-execute-utils = "2.23.0-rc.0"
+cairo-lang-utils = "2.23.0-rc.0"
 
 convert_case = "0.8.0"
 genco = "0.18"

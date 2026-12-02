@@ -5,7 +5,7 @@ use cairo_vm::hint_processor::hint_processor_definition::{HintExtension, HintRef
 use cairo_vm::serde::deserialize_program::ApTracking;
 use cairo_vm::types::exec_scope::ExecutionScopes;
 use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
-use cairo_vm::vm::vm_core::VirtualMachine;
+use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
 
 use crate::hints::types::Task;
 use crate::hints::vars;
@@ -94,7 +94,7 @@ pub fn prepare_vm_for_load_program_loading_test(
     Relocatable, // program_header_ptr
     Rc<Task>,
 ) {
-    let mut vm = VirtualMachine::new(false, false);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     vm.set_fp(3);
     vm.segments.add();
     vm.segments.add();

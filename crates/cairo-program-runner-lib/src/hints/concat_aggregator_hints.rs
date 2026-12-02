@@ -132,6 +132,8 @@ pub fn concat_aggregator_get_handle_task_output(
 
 #[cfg(test)]
 mod tests {
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
+
     use super::*;
     use crate::test_utils::fill_ids_data_for_test;
     use crate::{PROGRAM_INPUT, ProgramInput};
@@ -147,9 +149,7 @@ mod tests {
         // and TASKS_OUTPUTS=[[100, 101], [200]].
         let input_json = r#"{"bootloader_output": [111, 2, 3, 100, 101, 2, 200]}"#;
 
-        let trace_enabled = false;
-        let disable_trace_padding = false;
-        let mut vm = VirtualMachine::new(trace_enabled, disable_trace_padding);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         // Segment 0 (program) and segment 1 (execution, where fp lives and `n_tasks` is written).
         vm.segments.add();
         vm.segments.add();

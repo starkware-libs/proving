@@ -40,6 +40,7 @@ mod tests {
     use cairo_vm::Felt252;
     use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::get_maybe_relocatable_from_var_name;
     use cairo_vm::types::relocatable::Relocatable;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use rstest::rstest;
 
     use super::*;
@@ -53,7 +54,7 @@ mod tests {
     #[case(2)]
     #[case(7)]
     fn test_set_bit_from_index(#[case] index: u64) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         vm.set_fp(2);

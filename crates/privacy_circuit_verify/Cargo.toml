@@ -36,11 +36,7 @@ stwo-constraint-framework.workspace = true
 
 [dev-dependencies]
 circuit-params.workspace = true
-cairo-vm = { workspace = true, features = [
-    "extensive_hints",
-    "mod_builtin",
-    "clap",
-] }
+cairo-vm.workspace = true
 ctor.workspace = true
 mockall.workspace = true
 rstest.workspace = true

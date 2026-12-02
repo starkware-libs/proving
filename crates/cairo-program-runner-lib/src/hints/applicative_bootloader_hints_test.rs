@@ -2,6 +2,7 @@ use cairo_vm::Felt252;
 use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::get_ptr_from_var_name;
 use cairo_vm::types::relocatable::Relocatable;
 use cairo_vm::vm::runners::builtin_runner::OutputBuiltinRunner;
+use cairo_vm::vm::vm_core::VirtualMachineConfig;
 
 use super::*;
 use crate::test_utils::fill_ids_data_for_test;
@@ -9,7 +10,7 @@ use crate::{PROGRAM_INPUT, ProgramInput};
 
 #[test]
 fn test_aggregator_program_hash_function_to_ap() {
-    let mut vm = VirtualMachine::new(false, false);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     vm.add_memory_segment();
     vm.add_memory_segment();
     let mut exec_scopes = ExecutionScopes::new();
@@ -23,7 +24,7 @@ fn test_aggregator_program_hash_function_to_ap() {
 
 #[test]
 fn test_aggregator_program_hash_function_to_ap_requires_scope_variable() {
-    let mut vm = VirtualMachine::new(false, false);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     vm.add_memory_segment();
     vm.add_memory_segment();
     let mut exec_scopes = ExecutionScopes::new();
@@ -32,7 +33,7 @@ fn test_aggregator_program_hash_function_to_ap_requires_scope_variable() {
 
 #[test]
 fn test_prepare_aggregator_simple_bootloader_output_segment() {
-    let mut vm = VirtualMachine::new(false, false);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     vm.add_memory_segment();
     vm.add_memory_segment();
     vm.set_fp(1);

@@ -448,6 +448,7 @@ mod tests {
     use cairo_vm::types::program::Program;
     use cairo_vm::types::relocatable::Relocatable;
     use cairo_vm::vm::runners::builtin_runner::OutputBuiltinRunner;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
 
     use super::*;
     use crate::hints::types::{Cairo0Executable, HashFunc, Task, TaskSpec};
@@ -456,7 +457,7 @@ mod tests {
 
     /// A VM with the program/execution segments and fp/ap set past `n_ids` ids slots.
     fn vm_with_ids(names: &[&str]) -> (VirtualMachine, HashMap<String, HintReference>, ApTracking) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         vm.set_fp(names.len());

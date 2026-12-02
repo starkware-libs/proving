@@ -68,6 +68,7 @@ pub fn divide_queries_ind_by_coset_size_to_fp_offset(
 mod test {
     use cairo_vm::Felt252;
     use cairo_vm::types::relocatable::Relocatable;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use rstest::rstest;
 
     use super::*;
@@ -85,7 +86,7 @@ mod test {
         #[case] coset_size: u64,
         #[case] expected: u64,
     ) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         let ids_data = fill_ids_data_for_test(&["queries", "params"]);
         let ap_tracking = ApTracking::default();
         vm.add_memory_segment();

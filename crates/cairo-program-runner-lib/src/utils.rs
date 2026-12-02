@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use cairo_vm::Felt252;
-use cairo_vm::cairo_run::CairoRunConfig;
+use cairo_vm::cairo_run::Cairo0RunConfig;
 use cairo_vm::types::errors::program_errors::ProgramError;
 use cairo_vm::types::layout::CairoLayoutParams;
 use cairo_vm::types::layout_name::LayoutName;
@@ -81,7 +81,7 @@ pub fn get_program_input_from_path(
 ///
 /// # Returns
 ///
-/// Returns a `CairoRunConfig` instance configured according to the provided parameters.
+/// Returns a `Cairo0RunConfig` instance configured according to the provided parameters.
 ///
 /// # Errors
 ///
@@ -97,7 +97,7 @@ pub fn get_cairo_run_config(
     disable_trace_padding: bool,
     allow_missing_builtins: bool,
     relocate_mem: bool,
-) -> std::io::Result<CairoRunConfig<'static>> {
+) -> std::io::Result<Cairo0RunConfig<'static>> {
     let dynamic_layout_params = match dynamic_params_file {
         Some(file) => {
             assert!(

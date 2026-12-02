@@ -341,8 +341,11 @@ fn process_program_common_logic(
     let program_address: Relocatable = exec_scopes.get(vars::PROGRAM_ADDRESS)?;
     let references = &program.shared_program_data.reference_manager;
 
-    program_hints_collection.hints_ranges.iter().try_for_each(|(pc, hint_range)| {
-        let adjusted_pc = (program_address + pc.offset)?;
+    program_hints_collection.hints_ranges.iter().enumerate().try_for_each(|(pc, hint_range)| {
+        let Some(hint_range) = hint_range else {
+            return Ok(());
+        };
+        let adjusted_pc = (program_address + pc)?;
         let start = hint_range.0;
         let end = start + hint_range.1.get();
         let compiled_hints = program_hints_collection.hints[start..end]
@@ -582,6 +585,7 @@ mod tests {
     use cairo_vm::hint_processor::hint_processor_definition::HintProcessorLogic;
     use cairo_vm::vm::runners::builtin_runner::BuiltinRunner;
     use cairo_vm::vm::runners::cairo_pie::PublicMemoryPage;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use rstest::{fixture, rstest};
 
     use super::*;
@@ -916,7 +920,7 @@ mod tests {
             program_input: None,
         });
 
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
 
         // Allocate space for the pre-execution and return builtin structs (2 x 8 felts).
         // The pre-execution struct starts at (1, 0) and the return struct at (1, 8).
@@ -984,7 +988,7 @@ mod tests {
             program_input: None,
         });
 
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment(); // Segment 0
         vm.add_memory_segment(); // Segment 1
         vm.add_memory_segment(); // Segment 2
@@ -1081,7 +1085,7 @@ mod tests {
         // This test checks that the determine_use_prev_hash hint works correctly.
         // It sets up the VM state to before the hint is called, and checks that
         // the use_prev_hash variable is set correctly after the hint is called in the VM's memory.
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         vm.set_fp(1);

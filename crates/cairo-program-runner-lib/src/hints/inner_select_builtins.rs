@@ -59,6 +59,7 @@ mod tests {
     use cairo_vm::Felt252;
     use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::get_integer_from_var_name;
     use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use rstest::rstest;
 
     use super::*;
@@ -76,7 +77,7 @@ mod tests {
     #[case::no_builtins(Felt::ZERO, true)]
     #[case::no_builtins_and_no_match(Felt::ZERO, false)]
     fn test_select_builtin(#[case] n_builtins: Felt, #[case] should_select_builtin: bool) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
 
         let builtin_value = 10;
         let expected_value = if should_select_builtin { builtin_value } else { builtin_value + 1 };

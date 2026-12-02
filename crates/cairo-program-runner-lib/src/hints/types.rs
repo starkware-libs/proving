@@ -8,13 +8,14 @@ use cairo_lang_runner::Arg;
 use cairo_lang_utils::unordered_hash_map::UnorderedHashMap;
 use cairo_vm::Felt252;
 use cairo_vm::air_public_input::{MemorySegmentAddresses, PublicMemoryEntry};
-use cairo_vm::cairo_run::CairoRunConfig;
+use cairo_vm::cairo_run::Cairo0RunConfig;
 use cairo_vm::serde::deserialize_program::Identifier;
 use cairo_vm::types::errors::program_errors::ProgramError;
 use cairo_vm::types::layout::CairoLayoutParams;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::program::Program;
 use cairo_vm::vm::runners::cairo_pie::{CairoPie, StrippedProgram};
+use cairo_vm::vm::vm_core::DEFAULT_MAX_TRACEBACK_ENTRIES;
 use leaf_proof_format::N_DIGEST_WORDS;
 pub use leaf_proof_format::PackedNode;
 use num_traits::ToPrimitive;
@@ -488,14 +489,14 @@ pub enum RunMode {
 }
 
 impl RunMode {
-    pub fn create_config(self) -> CairoRunConfig<'static> {
+    pub fn create_config(self) -> Cairo0RunConfig<'static> {
         match self {
             RunMode::Proof {
                 layout,
                 dynamic_layout_params,
                 disable_trace_padding,
                 relocate_mem,
-            } => CairoRunConfig {
+            } => Cairo0RunConfig {
                 entrypoint: "main",
                 trace_enabled: true,
                 relocate_mem,
@@ -507,8 +508,9 @@ impl RunMode {
                 disable_trace_padding,
                 allow_missing_builtins: None,
                 dynamic_layout_params,
+                max_traceback_entries: DEFAULT_MAX_TRACEBACK_ENTRIES,
             },
-            RunMode::Validation { layout, allow_missing_builtins } => CairoRunConfig {
+            RunMode::Validation { layout, allow_missing_builtins } => Cairo0RunConfig {
                 entrypoint: "main",
                 trace_enabled: false,
                 relocate_mem: false,
@@ -520,6 +522,7 @@ impl RunMode {
                 disable_trace_padding: false,
                 allow_missing_builtins: Some(allow_missing_builtins),
                 dynamic_layout_params: None,
+                max_traceback_entries: DEFAULT_MAX_TRACEBACK_ENTRIES,
             },
         }
     }

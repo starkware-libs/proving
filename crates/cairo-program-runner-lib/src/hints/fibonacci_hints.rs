@@ -31,7 +31,7 @@ pub fn fibonacci_load_claim_idx(
 mod tests {
     use cairo_vm::Felt252;
     use cairo_vm::types::relocatable::Relocatable;
-    use cairo_vm::vm::vm_core::VirtualMachine;
+    use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
 
     use super::*;
     use crate::{PROGRAM_INPUT, ProgramInput};
@@ -39,7 +39,10 @@ mod tests {
     fn prepare_vm_for_fibonacci_test(
         fibonacci_input: &FibonacciInput,
     ) -> (VirtualMachine, ExecutionScopes) {
-        let mut vm = VirtualMachine::new(false, true);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig {
+            disable_trace_padding: true,
+            ..Default::default()
+        });
         vm.segments.add();
         vm.segments.add();
         vm.set_ap(0);

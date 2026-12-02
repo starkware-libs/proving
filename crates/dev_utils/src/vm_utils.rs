@@ -6,7 +6,7 @@ use cairo_lang_executable::executable::{EntryPointKind, Executable};
 use cairo_lang_runner::{Arg, CairoHintProcessor, build_hints_dict};
 use cairo_lang_utils::bigint::BigUintAsHex;
 use cairo_vm::Felt252;
-use cairo_vm::cairo_run::{CairoRunConfig, cairo_run_program_with_initial_scope};
+use cairo_vm::cairo_run::{Cairo0RunConfig, cairo_run_program_with_initial_scope};
 use cairo_vm::hint_processor::builtin_hint_processor::builtin_hint_processor_definition::BuiltinHintProcessor;
 use cairo_vm::hint_processor::hint_processor_definition::HintProcessor;
 use cairo_vm::types::exec_scope::ExecutionScopes;
@@ -30,7 +30,7 @@ pub fn run_and_adapt(
     layout: LayoutName,
     args: Option<&PathBuf>,
 ) -> Result<ProverInput> {
-    let cairo_run_config = CairoRunConfig {
+    let cairo_run_config = Cairo0RunConfig {
         trace_enabled: true,
         relocate_trace: false,
         layout,

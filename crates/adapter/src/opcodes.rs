@@ -690,10 +690,12 @@ mod mappings_tests {
     use cairo_lang_casm::casm;
     use cairo_vm::hint_processor::builtin_hint_processor::builtin_hint_processor_definition::BuiltinHintProcessor;
     use cairo_vm::relocatable;
+    use cairo_vm::types::layout::CairoLayout;
     use cairo_vm::types::layout_name::LayoutName;
     use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
-    use cairo_vm::vm::runners::cairo_runner::CairoRunner;
+    use cairo_vm::vm::runners::cairo_runner::{CairoRunConfig, CairoRunner, RunnerMode};
     use cairo_vm::vm::trace::trace_entry::RelocatedTraceEntry;
+    use cairo_vm::vm::vm_core::DEFAULT_MAX_TRACEBACK_ENTRIES;
     use stwo::core::fields::m31::M31;
     use stwo_cairo_common::prover_types::cpu::CasmState;
 
@@ -711,9 +713,16 @@ mod mappings_tests {
     fn input_from_plain_casm(casm: Vec<cairo_lang_casm::instructions::Instruction>) -> ProverInput {
         let (program, program_len) = program_from_casm(casm);
 
-        let mut runner =
-            CairoRunner::new(&program, LayoutName::stwo_no_ecop, None, true, true, true)
-                .expect("Runner creation failed");
+        let layout = CairoLayout::new(LayoutName::stwo_no_ecop, None).expect("Invalid layout");
+        let config = CairoRunConfig::new(
+            layout,
+            true,
+            true,
+            RunnerMode::ProofModeCanonical,
+            DEFAULT_MAX_TRACEBACK_ENTRIES,
+        )
+        .expect("Runner config creation failed");
+        let mut runner = CairoRunner::new(&program, &config);
         runner.initialize(true).expect("Initialization failed");
         runner
             .run_until_pc(
@@ -1128,7 +1137,8 @@ mod mappings_tests {
     }
 
     #[test]
-    #[should_panic(expected = "unsupported instruction at pc")]
+    // The VM rejects generic instructions before the adapter sees them.
+    #[should_panic(expected = "GenericInstruction")]
     fn test_generic_opcode_panics() {
         let instructions = casm! {
         [ap]=1, ap++;
