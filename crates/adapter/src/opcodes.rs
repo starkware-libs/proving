@@ -1,5 +1,9 @@
 use std::fmt::Display;
 
+use cairo_vm::types::instruction::{Instruction, Op1Addr, Register};
+use cairo_vm::vm::decoding::decoder::{
+    SupportedInstruction, classify_instruction, decode_instruction,
+};
 use cairo_vm::vm::trace::trace_entry::RelocatedTraceEntry;
 use crypto_bigint::U256;
 use rayon::iter::ParallelIterator;
@@ -10,7 +14,6 @@ use stwo_cairo_common::memory::MEMORY_ADDRESS_BOUND;
 use stwo_cairo_common::prover_types::cpu::CasmState;
 use tracing::{Level, span};
 
-use super::decode::{Instruction, OpcodeExtension};
 use super::memory::{MemoryBuilder, MemoryValue};
 
 // TODO (Stav): Ensure it stays synced with that opcdode AIR's list.
@@ -55,425 +58,100 @@ impl CasmStatesByOpcode {
         assert_state_in_address_space(state);
         let CasmState { ap, fp, pc } = state;
         let encoded_instruction = memory.get_inst(pc.0);
-        let instruction = Instruction::decode(encoded_instruction);
+        let instruction = decode_instruction(encoded_instruction).unwrap_or_else(|err| {
+            panic!("invalid instruction at pc {}: {encoded_instruction:#x}: {err}", pc.0)
+        });
 
-        match instruction {
-            // ret.
-            Instruction {
-                offset0: -2,
-                offset1: -1,
-                offset2: -1,
-                dst_base_fp: true,
-                op0_base_fp: true,
-                op_1_imm: false,
-                op_1_base_fp: true,
-                op_1_base_ap: false,
-                res_add: false,
-                res_mul: false,
-                pc_update_jump: true,
-                pc_update_jump_rel: false,
-                pc_update_jnz: false,
-                ap_update_add: false,
-                ap_update_add_1: false,
-                opcode_call: false,
-                opcode_ret: true,
-                opcode_assert_eq: false,
-                opcode_extension: OpcodeExtension::Stone,
-            } => self.ret_opcode.push(state),
+        let Some(supported_instruction) = classify_instruction(&instruction) else {
+            panic!("unsupported instruction at pc {}: {encoded_instruction:#x}", pc.0)
+        };
+        let Instruction { off0, off1, off2, dst_register, op0_register, op1_addr, .. } =
+            instruction;
 
-            // add ap.
-            Instruction {
-                offset0: -1,
-                offset1: -1,
-                offset2,
-                dst_base_fp: true,
-                op0_base_fp: true,
-                op_1_imm,
-                op_1_base_fp,
-                op_1_base_ap,
-                res_add: false,
-                res_mul: false,
-                pc_update_jump: false,
-                pc_update_jump_rel: false,
-                pc_update_jnz: false,
-                ap_update_add: true,
-                ap_update_add_1: false,
-                opcode_call: false,
-                opcode_ret: false,
-                opcode_assert_eq: false,
-                opcode_extension: OpcodeExtension::Stone,
-            } => {
-                // ap += imm.
-                // ap += [ap/fp + offset2].
-                assert_eq!(
-                    (op_1_imm as u8) + (op_1_base_fp as u8) + (op_1_base_ap as u8),
-                    1,
-                    "add_ap opcode requires exactly one of op_1_imm, op_1_base_fp, op_1_base_ap \
-                     must be true"
-                );
-                assert!(
-                    (!op_1_imm) || offset2 == 1,
-                    "add_ap opcode requires that if op_1_imm is true, offset2 must be 1"
-                );
-                self.add_ap_opcode.push(state);
-            }
-            // jump.
-            Instruction {
-                offset0: -1,
-                offset1,
-                offset2,
-                dst_base_fp: true,
-                op0_base_fp,
-                op_1_imm,
-                op_1_base_fp,
-                op_1_base_ap,
-                res_add: false,
-                res_mul: false,
-                pc_update_jump,
-                pc_update_jump_rel,
-                pc_update_jnz: false,
-                ap_update_add: false,
-                ap_update_add_1: _,
-                opcode_call: false,
-                opcode_ret: false,
-                opcode_assert_eq: false,
-                opcode_extension: OpcodeExtension::Stone,
-            } => {
-                if op_1_imm {
-                    // jump rel imm.
-                    assert!(
-                        pc_update_jump_rel
-                            && !pc_update_jump
-                            && !op_1_base_fp
-                            && !op_1_base_ap
-                            && op0_base_fp
-                            && offset1 == -1
-                            && offset2 == 1
-                    );
-                    self.jump_opcode_rel_imm.push(state);
-                } else if pc_update_jump_rel {
-                    // jump rel [ap/fp + offset2].
-                    assert!(
-                        !pc_update_jump
-                            && (op_1_base_fp || op_1_base_ap)
-                            && op0_base_fp
-                            && offset1 == -1
-                    );
-                    self.jump_opcode_rel.push(state);
-                } else if !op_1_base_fp && !op_1_base_ap {
-                    // jump abs [[ap/fp + offset1] + offset2].
-                    assert!(pc_update_jump);
-                    self.jump_opcode_double_deref.push(state);
-                } else {
-                    // jump abs [ap/fp + offset2].
-                    assert!(
-                        (op_1_base_fp || op_1_base_ap)
-                            && op0_base_fp
-                            && pc_update_jump
-                            && offset1 == -1
-                    );
-                    self.jump_opcode_abs.push(state);
-                }
-            }
+        let CasmStatesByOpcode {
+            add_ap_opcode,
+            add_opcode,
+            add_opcode_small,
+            assert_eq_opcode,
+            assert_eq_opcode_double_deref,
+            assert_eq_opcode_imm,
+            call_opcode_abs,
+            call_opcode_rel_imm,
+            jnz_opcode_non_taken,
+            jnz_opcode_taken,
+            jump_opcode_rel_imm,
+            jump_opcode_rel,
+            jump_opcode_double_deref,
+            jump_opcode_abs,
+            mul_opcode_small,
+            mul_opcode,
+            ret_opcode,
+            blake_compress_opcode,
+            qm_31_add_mul_opcode,
+        } = self;
 
-            // call.
-            Instruction {
-                offset0: 0,
-                offset1: 1,
-                offset2,
-                dst_base_fp: false,
-                op0_base_fp: false,
-                op_1_imm,
-                op_1_base_fp,
-                op_1_base_ap,
-                res_add: false,
-                res_mul: false,
-                pc_update_jump,
-                pc_update_jump_rel,
-                pc_update_jnz: false,
-                ap_update_add: false,
-                ap_update_add_1: false,
-                opcode_call: true,
-                opcode_ret: false,
-                opcode_assert_eq: false,
-                opcode_extension: OpcodeExtension::Stone,
-            } => {
-                if pc_update_jump_rel {
-                    // call rel imm.
-                    assert!(
-                        op_1_imm
-                            && !op_1_base_fp
-                            && !op_1_base_ap
-                            && offset2 == 1
-                            && !pc_update_jump
-                    );
-                    self.call_opcode_rel_imm.push(state);
-                } else {
-                    // call abs [ap/fp + offset2].
-                    assert!((op_1_base_ap ^ op_1_base_fp) && !op_1_imm && pc_update_jump);
-                    self.call_opcode_abs.push(state);
-                }
-            }
+        match supported_instruction {
+            SupportedInstruction::Ret => ret_opcode.push(state),
+            SupportedInstruction::AddAp => add_ap_opcode.push(state),
+            SupportedInstruction::JumpRelImm => jump_opcode_rel_imm.push(state),
+            SupportedInstruction::JumpRel => jump_opcode_rel.push(state),
+            SupportedInstruction::JumpDoubleDeref => jump_opcode_double_deref.push(state),
+            SupportedInstruction::JumpAbs => jump_opcode_abs.push(state),
+            SupportedInstruction::CallRelImm => call_opcode_rel_imm.push(state),
+            SupportedInstruction::CallAbs => call_opcode_abs.push(state),
+            SupportedInstruction::AssertEqImm => assert_eq_opcode_imm.push(state),
+            SupportedInstruction::AssertEqDoubleDeref => assert_eq_opcode_double_deref.push(state),
+            SupportedInstruction::AssertEq => assert_eq_opcode.push(state),
+            SupportedInstruction::Blake => blake_compress_opcode.push(state),
+            SupportedInstruction::QM31AddMul => qm_31_add_mul_opcode.push(state),
 
-            // jnz.
-            Instruction {
-                offset0,
-                offset1: -1,
-                offset2: 1,
-                dst_base_fp,
-                op0_base_fp: true,
-                op_1_imm: true,
-                op_1_base_fp: false,
-                op_1_base_ap: false,
-                res_add: false,
-                res_mul: false,
-                pc_update_jump: false,
-                pc_update_jump_rel: false,
-                pc_update_jnz: true,
-                ap_update_add: false,
-                ap_update_add_1: _,
-                opcode_call: false,
-                opcode_ret: false,
-                opcode_assert_eq: false,
-                opcode_extension: OpcodeExtension::Stone,
-            } => {
-                // jump rel imm if [ap/fp + offset0] != 0.
-                let dst_addr = if dst_base_fp { fp } else { ap };
-                let dst = memory.get(dst_addr.0.checked_add_signed(offset0 as i32).unwrap());
+            // The following instructions are further split according to the values they operate
+            // on.
+            SupportedInstruction::Jnz => {
+                // jump rel imm if [ap/fp + off0] != 0.
+                let dst_addr = register_value(dst_register, ap, fp);
+                let dst = memory.get(dst_addr.0.checked_add_signed(off0 as i32).unwrap());
                 let taken = !dst.is_zero();
                 if taken {
-                    self.jnz_opcode_taken.push(state);
+                    jnz_opcode_taken.push(state);
                 } else {
-                    self.jnz_opcode_non_taken.push(state);
+                    jnz_opcode_non_taken.push(state);
                 }
             }
-
-            // assert equal.
-            Instruction {
-                offset0: _,
-                offset1,
-                offset2,
-                dst_base_fp: _,
-                op0_base_fp,
-                op_1_imm,
-                op_1_base_fp,
-                op_1_base_ap,
-                res_add: false,
-                res_mul: false,
-                pc_update_jump: false,
-                pc_update_jump_rel: false,
-                pc_update_jnz: false,
-                ap_update_add: false,
-                ap_update_add_1: _,
-                opcode_call: false,
-                opcode_ret: false,
-                opcode_assert_eq: true,
-                opcode_extension: OpcodeExtension::Stone,
-            } => {
-                if op_1_imm {
-                    // [ap/fp + offset0] = imm.
-                    assert!(
-                        !op_1_base_fp
-                            && !op_1_base_ap
-                            && offset2 == 1
-                            && op0_base_fp
-                            && offset1 == -1
-                    );
-                    self.assert_eq_opcode_imm.push(state);
-                } else if !op_1_base_fp && !op_1_base_ap {
-                    // [ap/fp + offset0] = [[ap/fp + offset1] + offset2].
-                    self.assert_eq_opcode_double_deref.push(state);
+            SupportedInstruction::Mul => {
+                // [ap/fp + off0] = [ap/fp + off1] * imm.
+                // [ap/fp + off0] = [ap/fp + off1] * [ap/fp + off2].
+                let (op0_addr, op1_base_addr) =
+                    (register_value(op0_register, ap, fp), op1_base(op1_addr, ap, fp, pc));
+                let (op0, op1) = (
+                    memory.get(op0_addr.0.checked_add_signed(off1 as i32).unwrap()),
+                    memory.get(op1_base_addr.0.checked_add_signed(off2 as i32).unwrap()),
+                );
+                if is_small_mul(op0, op1) {
+                    mul_opcode_small.push(state);
                 } else {
-                    // [ap/fp + offset0] = [ap/fp + offset1].
-                    assert!((op_1_base_fp || op_1_base_ap) && offset1 == -1 && op0_base_fp);
-                    self.assert_eq_opcode.push(state);
+                    mul_opcode.push(state);
                 }
             }
-
-            // mul.
-            Instruction {
-                offset0: _,
-                offset1,
-                offset2,
-                dst_base_fp: _,
-                op0_base_fp,
-                op_1_imm,
-                op_1_base_fp,
-                op_1_base_ap,
-                res_add: false,
-                res_mul: true,
-                pc_update_jump: false,
-                pc_update_jump_rel: false,
-                pc_update_jnz: false,
-                ap_update_add: false,
-                ap_update_add_1: _,
-                opcode_call: false,
-                opcode_ret: false,
-                opcode_assert_eq: true,
-                opcode_extension: OpcodeExtension::Stone,
-            } => {
-                let (op0_addr, op_1_addr) = (
-                    if op0_base_fp { fp } else { ap },
-                    if op_1_imm {
-                        pc
-                    } else if op_1_base_fp {
-                        fp
-                    } else {
-                        ap
-                    },
+            SupportedInstruction::Add => {
+                // [ap/fp + off0] = [ap/fp + off1] + imm.
+                // [ap/fp + off0] = [ap/fp + off1] + [ap/fp + off2].
+                let (dst_addr, op0_addr, op1_base_addr) = (
+                    register_value(dst_register, ap, fp),
+                    register_value(op0_register, ap, fp),
+                    op1_base(op1_addr, ap, fp, pc),
                 );
-                let (op0, op_1) = (
-                    memory.get(op0_addr.0.checked_add_signed(offset1 as i32).unwrap()),
-                    memory.get(op_1_addr.0.checked_add_signed(offset2 as i32).unwrap()),
+                let (dst, op0, op1) = (
+                    memory.get(dst_addr.0.checked_add_signed(off0 as i32).unwrap()),
+                    memory.get(op0_addr.0.checked_add_signed(off1 as i32).unwrap()),
+                    memory.get(op1_base_addr.0.checked_add_signed(off2 as i32).unwrap()),
                 );
-
-                // [ap/fp + offset0] = [ap/fp + offset1] * imm.
-                // [ap/fp + offset0] = [ap/fp + offset1] * [ap/fp + offset2].
-                assert_eq!(
-                    (op_1_imm as u8) + (op_1_base_fp as u8) + (op_1_base_ap as u8),
-                    1,
-                    "mul opcode requires exactly one of op_1_imm, op_1_base_fp, op_1_base_ap must \
-                     be true"
-                );
-                assert!(
-                    (!op_1_imm) || offset2 == 1,
-                    "mul opcode requires that if op_1_imm is true, offset2 must be 1"
-                );
-                if is_small_mul(op0, op_1) {
-                    self.mul_opcode_small.push(state);
+                if is_small_add(dst, op0, op1) {
+                    add_opcode_small.push(state);
                 } else {
-                    self.mul_opcode.push(state);
+                    add_opcode.push(state);
                 }
             }
-
-            // add.
-            Instruction {
-                offset0,
-                offset1,
-                offset2,
-                dst_base_fp,
-                op0_base_fp,
-                op_1_imm,
-                op_1_base_fp,
-                op_1_base_ap,
-                res_add: true,
-                res_mul: false,
-                pc_update_jump: false,
-                pc_update_jump_rel: false,
-                pc_update_jnz: false,
-                ap_update_add: false,
-                ap_update_add_1: _,
-                opcode_call: false,
-                opcode_ret: false,
-                opcode_assert_eq: true,
-                opcode_extension: OpcodeExtension::Stone,
-            } => {
-                let (dst_addr, op0_addr, op_1_addr) = (
-                    if dst_base_fp { fp } else { ap },
-                    if op0_base_fp { fp } else { ap },
-                    if op_1_imm {
-                        pc
-                    } else if op_1_base_fp {
-                        fp
-                    } else {
-                        ap
-                    },
-                );
-                let (dst, op0, op_1) = (
-                    memory.get(dst_addr.0.checked_add_signed(offset0 as i32).unwrap()),
-                    memory.get(op0_addr.0.checked_add_signed(offset1 as i32).unwrap()),
-                    memory.get(op_1_addr.0.checked_add_signed(offset2 as i32).unwrap()),
-                );
-
-                // [ap/fp + offset0] = [ap/fp + offset1] + imm.
-                // [ap/fp + offset0] = [ap/fp + offset1] + [ap/fp + offset2].
-                assert_eq!(
-                    (op_1_imm as u8) + (op_1_base_fp as u8) + (op_1_base_ap as u8),
-                    1,
-                    "add opcode requires exactly one of op_1_imm, op_1_base_fp, op_1_base_ap must \
-                     be true"
-                );
-                assert!(
-                    (!op_1_imm) || offset2 == 1,
-                    "add opcode requires that if op_1_imm is true, offset2 must be 1"
-                );
-                if is_small_add(dst, op0, op_1) {
-                    self.add_opcode_small.push(state);
-                } else {
-                    self.add_opcode.push(state);
-                }
-            }
-
-            // Blake.
-            Instruction {
-                offset0: _,
-                offset1: _,
-                offset2: _,
-                dst_base_fp: _,
-                op0_base_fp: _,
-                op_1_imm: false,
-                op_1_base_fp,
-                op_1_base_ap,
-                res_add: false,
-                res_mul: false,
-                pc_update_jump: false,
-                pc_update_jump_rel: false,
-                pc_update_jnz: false,
-                ap_update_add: false,
-                ap_update_add_1: _,
-                opcode_call: false,
-                opcode_ret: false,
-                opcode_assert_eq: false,
-                opcode_extension: OpcodeExtension::Blake | OpcodeExtension::BlakeFinalize,
-            } => {
-                assert!(
-                    op_1_base_fp ^ op_1_base_ap,
-                    "Blake opcode requires exactly one of op_1_base_fp and op_1_base_ap to be true"
-                );
-                self.blake_compress_opcode.push(state);
-            }
-
-            // QM31 add mul.
-            Instruction {
-                offset0: _,
-                offset1: _,
-                offset2,
-                dst_base_fp: _,
-                op0_base_fp: _,
-                op_1_imm,
-                op_1_base_fp,
-                op_1_base_ap,
-                res_add,
-                res_mul,
-                pc_update_jump: false,
-                pc_update_jump_rel: false,
-                pc_update_jnz: false,
-                ap_update_add: false,
-                ap_update_add_1: _,
-                opcode_call: false,
-                opcode_ret: false,
-                opcode_assert_eq: true,
-                opcode_extension: OpcodeExtension::QM31Operation,
-            } => {
-                // [ap/fp + offset0] = [ap/fp + offset1] +/* [ap/fp/pc + offset2]
-                assert_eq!(
-                    (op_1_imm as u8) + (op_1_base_fp as u8) + (op_1_base_ap as u8),
-                    1,
-                    "qm31_add_mul opcode requires exactly one of op_1_imm, op_1_base_fp, \
-                     op_1_base_ap must be true"
-                );
-                assert!(
-                    res_add ^ res_mul,
-                    "qm31_add_mul opcode requires exactly one of res_add, res_mul must be true"
-                );
-                assert!(
-                    (!op_1_imm) || offset2 == 1,
-                    "qm31_add_mul opcode requires that if op_1_imm is true, offset2 must be 1"
-                );
-                self.qm_31_add_mul_opcode.push(state);
-            }
-
-            _ => panic!("unsupported instruction at pc {}: {encoded_instruction:#x}", pc.0),
         }
     }
 
@@ -558,6 +236,25 @@ impl Display for CasmStatesByOpcode {
             writeln!(f, "{name}: {count}, 2 ** {log_count:.2?}")?;
         }
         Ok(())
+    }
+}
+
+/// Returns the value of `register`.
+fn register_value(register: Register, ap: M31, fp: M31) -> M31 {
+    match register {
+        Register::AP => ap,
+        Register::FP => fp,
+    }
+}
+
+/// Returns the base address of op1, which is `[op1_base + off2]`. `Op1Addr::Op0` isn't supported:
+/// its base is the value of op0, not a register.
+fn op1_base(op1_addr: Op1Addr, ap: M31, fp: M31, pc: M31) -> M31 {
+    match op1_addr {
+        Op1Addr::Imm => pc,
+        Op1Addr::FP => fp,
+        Op1Addr::AP => ap,
+        Op1Addr::Op0 => unreachable!("op1_base doesn't support Op1Addr::Op0"),
     }
 }
 
@@ -664,8 +361,8 @@ const SMALL_ADD_NEGATIVE_UPPER_BOUND: U256 =
     U256::from_be_hex("0800000000000011000000000000000000000000000000000000000000000000");
 
 // Returns 'true' if all the operands modulo P are within the range of [-2^29 - 1, 2^29 - 1].
-fn is_small_add(dst: MemoryValue, op0: MemoryValue, op_1: MemoryValue) -> bool {
-    [dst, op0, op_1].iter().all(|val| {
+fn is_small_add(dst: MemoryValue, op0: MemoryValue, op1: MemoryValue) -> bool {
+    [dst, op0, op1].iter().all(|val| {
         let value = u256_from_le_array(val.as_u256());
 
         value <= SMALL_ADD_POSITIVE_UPPER_BOUND
@@ -675,8 +372,8 @@ fn is_small_add(dst: MemoryValue, op0: MemoryValue, op_1: MemoryValue) -> bool {
 
 const SMALL_MUL_MAX_VALUE: u64 = 2u64.pow(36) - 1;
 // Returns 'true' if the multiplication factors are in the range [0, 2^36-1].
-fn is_small_mul(op0: MemoryValue, op_1: MemoryValue) -> bool {
-    [op0, op_1].iter().all(|val| {
+fn is_small_mul(op0: MemoryValue, op1: MemoryValue) -> bool {
+    [op0, op1].iter().all(|val| {
         let value = val.as_u256();
         value[2..8] == [0; 6]
             && (value[0] as u64 + ((value[1] as u64) << 32) <= SMALL_MUL_MAX_VALUE)
@@ -690,9 +387,11 @@ mod mappings_tests {
     use cairo_lang_casm::casm;
     use cairo_vm::hint_processor::builtin_hint_processor::builtin_hint_processor_definition::BuiltinHintProcessor;
     use cairo_vm::relocatable;
+    use cairo_vm::types::instruction::OpcodeExtension;
     use cairo_vm::types::layout::CairoLayout;
     use cairo_vm::types::layout_name::LayoutName;
     use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
+    use cairo_vm::vm::decoding::decoder::decode_instruction;
     use cairo_vm::vm::runners::cairo_runner::{CairoRunConfig, CairoRunner, RunnerMode};
     use cairo_vm::vm::trace::trace_entry::RelocatedTraceEntry;
     use cairo_vm::vm::vm_core::DEFAULT_MAX_TRACEBACK_ENTRIES;
@@ -700,7 +399,6 @@ mod mappings_tests {
     use stwo_cairo_common::prover_types::cpu::CasmState;
 
     use crate::adapter::adapt;
-    use crate::decode::{Instruction, OpcodeExtension};
     use crate::memory::*;
     use crate::opcodes::{CasmStatesByOpcode, StateTransitions, is_small_add};
     use crate::relocator::Relocator;
@@ -1151,6 +849,35 @@ mod mappings_tests {
     }
 
     #[test]
+    #[should_panic(expected = "invalid instruction at pc 1")]
+    fn test_undecodable_instruction_panics() {
+        // Flags: op1_imm and op1_base_fp are both set, which is not a valid op1 source.
+        let encoded_instr = 0b1100 << 48;
+        let x = u128_to_4_limbs(encoded_instr);
+        let mut memory_builder = MemoryBuilder::new(MemoryConfig::default());
+        memory_builder.set(1, MemoryValue::F252([x[0], x[1], x[2], x[3], 0, 0, 0, 0]));
+
+        let trace_entry = relocated_trace_entry!(1, 1, 1);
+        CasmStatesByOpcode::from_iter([trace_entry].into_iter(), &memory_builder);
+    }
+
+    #[test]
+    #[should_panic(expected = "unsupported instruction at pc 1")]
+    fn test_unsupported_instruction_panics() {
+        // Encoding for the instruction `jmp rel [ap - 2] if [ap - 1] != 0`, which decodes but has
+        // no opcode component.
+        // Flags: op0_base_fp, op1_base_ap, pc_update_jnz
+        // Offsets: offset2 = -2, offset1 = -1, offset0 = -1
+        let encoded_instr = 0b1000010010011111111111111001111111111111110111111111111111;
+        let x = u128_to_4_limbs(encoded_instr);
+        let mut memory_builder = MemoryBuilder::new(MemoryConfig::default());
+        memory_builder.set(1, MemoryValue::F252([x[0], x[1], x[2], x[3], 0, 0, 0, 0]));
+
+        let trace_entry = relocated_trace_entry!(1, 1, 1);
+        CasmStatesByOpcode::from_iter([trace_entry].into_iter(), &memory_builder);
+    }
+
+    #[test]
     fn test_ret() {
         let instructions = casm! {
         [ap] = 10, ap++;
@@ -1193,12 +920,12 @@ mod mappings_tests {
         let mut memory_builder = MemoryBuilder::new(MemoryConfig::default());
         memory_builder.set(1, MemoryValue::F252([x[0], x[1], x[2], x[3], 0, 0, 0, 0]));
 
-        let instruction = Instruction::decode(memory_builder.get_inst(1));
+        let instruction = decode_instruction(memory_builder.get_inst(1)).unwrap();
         let trace_entry = relocated_trace_entry!(1, 1, 1);
 
         let states = CasmStatesByOpcode::from_iter([trace_entry].into_iter(), &memory_builder);
 
-        matches!(instruction.opcode_extension, OpcodeExtension::BlakeFinalize);
+        assert_eq!(instruction.opcode_extension, OpcodeExtension::BlakeFinalize);
         assert_eq!(states.blake_compress_opcode.len(), 1);
     }
 
@@ -1210,11 +937,11 @@ mod mappings_tests {
         let mut memory_builder = MemoryBuilder::new(MemoryConfig::default());
         memory_builder.set(1, MemoryValue::F252([x[0], x[1], x[2], x[3], 0, 0, 0, 0]));
 
-        let instruction = Instruction::decode(memory_builder.get_inst(1));
+        let instruction = decode_instruction(memory_builder.get_inst(1)).unwrap();
         let trace_entry = relocated_trace_entry!(1, 1, 1);
         let states = CasmStatesByOpcode::from_iter([trace_entry].into_iter(), &memory_builder);
 
-        matches!(instruction.opcode_extension, OpcodeExtension::QM31Operation);
+        assert_eq!(instruction.opcode_extension, OpcodeExtension::QM31Operation);
         assert_eq!(states.qm_31_add_mul_opcode.len(), 1);
     }
 
