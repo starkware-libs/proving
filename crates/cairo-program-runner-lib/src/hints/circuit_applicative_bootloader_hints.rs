@@ -239,18 +239,16 @@ fn enter_subtask_scope(exec_scopes: &mut ExecutionScopes, index: usize) -> Resul
     Ok(())
 }
 
-/// Shared implementation of the CIRCUIT_UNPACK_SET_*_HASH_INDEX hints: sets
-/// ids.circuit_hash_index to the index, in one of the config's circuit hash lists — its
-/// (len, ptr) fields start at `config_offset` — of the circuit hash the current node carries
-/// (`Composite::circuit_hash`). The list is read from Cairo memory through ids.config (no
-/// hint-scope state), and hashes are matched across all eight words.
-fn set_circuit_hash_index_in_list(
+/// Implements hint: %{ CIRCUIT_UNPACK_SET_SUPPORTED_HASH_INDEX %}
+///
+/// Sets ids.circuit_hash_index to the index of the current node's `Composite::circuit_hash` in
+/// ids.supported_hashes, a pointer to a `SupportedHashes { n_hashes: felt, hashes: BlakeHash* }`.
+/// The hint reads the list from Cairo memory and matches a hash across all eight words.
+pub fn circuit_unpack_set_supported_hash_index(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,
     ids_data: &HashMap<String, HintReference>,
     ap_tracking: &ApTracking,
-    config_offset: usize,
-    list_name: &str,
 ) -> Result<(), HintError> {
     let node_circuit_hash: [u32; N_DIGEST_WORDS] = match get_node(exec_scopes)? {
         PackedNode::Composite { circuit_hash, .. } => circuit_hash.0,
@@ -262,16 +260,12 @@ fn set_circuit_hash_index_in_list(
     };
     let node_circuit_hash_felts = node_circuit_hash.map(FieldElement252::from);
 
-    // ids.config = CircuitUnpackerConfig { n_multiverifier_hashes: felt,
-    // multiverifier_hashes: felt*, n_leaf_verifier_hashes: felt, leaf_verifier_hashes: felt* }.
-    let config_ptr = get_ptr_from_var_name("config", vm, ids_data, ap_tracking)?;
-    let n_circuit_hashes =
-        vm.get_integer((config_ptr + config_offset)?)?.to_usize().ok_or_else(|| {
-            HintError::CustomHint(
-                format!("The {list_name} hashes length does not fit a usize.").into(),
-            )
-        })?;
-    let circuit_hashes_ptr = vm.get_relocatable((config_ptr + (config_offset + 1))?)?;
+    let supported_hashes_ptr =
+        get_ptr_from_var_name("supported_hashes", vm, ids_data, ap_tracking)?;
+    let n_circuit_hashes = vm.get_integer(supported_hashes_ptr)?.to_usize().ok_or_else(|| {
+        HintError::CustomHint("The supported hashes length does not fit a usize.".into())
+    })?;
+    let circuit_hashes_ptr = vm.get_relocatable((supported_hashes_ptr + 1)?)?;
 
     let mut circuit_hash_index = None;
     for index in 0..n_circuit_hashes {
@@ -289,8 +283,8 @@ fn set_circuit_hash_index_in_list(
     let circuit_hash_index = circuit_hash_index.ok_or_else(|| {
         HintError::CustomHint(
             format!(
-                "Packed node circuit hash {node_circuit_hash:?} is not in the supported \
-                 {list_name} hashes list."
+                "Packed node circuit hash {node_circuit_hash:?} is not in the supported hashes \
+                 list."
             )
             .into(),
         )
@@ -302,28 +296,6 @@ fn set_circuit_hash_index_in_list(
         ids_data,
         ap_tracking,
     )
-}
-
-/// Implements hint: %{ CIRCUIT_UNPACK_SET_MULTIVERIFIER_HASH_INDEX %}
-pub fn circuit_unpack_set_multiverifier_hash_index(
-    vm: &mut VirtualMachine,
-    exec_scopes: &mut ExecutionScopes,
-    ids_data: &HashMap<String, HintReference>,
-    ap_tracking: &ApTracking,
-) -> Result<(), HintError> {
-    // Offset 0: the config's first (len, ptr) pair.
-    set_circuit_hash_index_in_list(vm, exec_scopes, ids_data, ap_tracking, 0, "multiverifier")
-}
-
-/// Implements hint: %{ CIRCUIT_UNPACK_SET_LEAF_VERIFIER_HASH_INDEX %}
-pub fn circuit_unpack_set_leaf_verifier_hash_index(
-    vm: &mut VirtualMachine,
-    exec_scopes: &mut ExecutionScopes,
-    ids_data: &HashMap<String, HintReference>,
-    ap_tracking: &ApTracking,
-) -> Result<(), HintError> {
-    // Offset 2: the config's second (len, ptr) pair.
-    set_circuit_hash_index_in_list(vm, exec_scopes, ids_data, ap_tracking, 2, "leaf verifier")
 }
 
 /// Implements hint: %{ CIRCUIT_UNPACK_ENTER_SUBTASK_0 %}
@@ -579,128 +551,63 @@ mod tests {
         assert!(circuit_unpack_enter_subtask_1(&mut exec_scopes).is_err());
     }
 
-    /// Sets up ids.config -> { n_multiverifier_hashes, multiverifier_hashes,
-    /// n_leaf_verifier_hashes, leaf_verifier_hashes } in VM memory.
-    fn load_config(
+    /// Loads a `SupportedHashes { n_hashes, hashes }` holding `hashes` into VM memory and points
+    /// ids.supported_hashes at it.
+    fn load_supported_hashes(
         vm: &mut VirtualMachine,
         ids_data: &HashMap<String, HintReference>,
         ap_tracking: &ApTracking,
-        multiverifier_hashes: &[[u32; N_DIGEST_WORDS]],
-        leaf_verifier_hashes: &[[u32; N_DIGEST_WORDS]],
+        hashes: &[[u32; N_DIGEST_WORDS]],
     ) {
-        let multiverifier_hashes_ptr =
-            load_circuit_hashes_segment(vm, multiverifier_hashes).unwrap();
-        let leaf_verifier_hashes_ptr =
-            load_circuit_hashes_segment(vm, leaf_verifier_hashes).unwrap();
-        let config_base = vm.add_memory_segment();
+        let hashes_ptr = load_circuit_hashes_segment(vm, hashes).unwrap();
+        let supported_hashes_base = vm.add_memory_segment();
         vm.load_data(
-            config_base,
-            &[
-                MaybeRelocatable::from(FieldElement252::from(multiverifier_hashes.len())),
-                multiverifier_hashes_ptr,
-                MaybeRelocatable::from(FieldElement252::from(leaf_verifier_hashes.len())),
-                leaf_verifier_hashes_ptr,
-            ],
+            supported_hashes_base,
+            &[MaybeRelocatable::from(FieldElement252::from(hashes.len())), hashes_ptr],
         )
         .unwrap();
-        insert_value_from_var_name("config", config_base, vm, ids_data, ap_tracking).unwrap();
+        insert_value_from_var_name(
+            "supported_hashes",
+            supported_hashes_base,
+            vm,
+            ids_data,
+            ap_tracking,
+        )
+        .unwrap();
     }
 
     #[test]
-    fn test_set_circuit_hash_index_matches_full_hash() {
-        // Each domain hint searches its own list: the leaf hint finds the leaf node's hash at
-        // index 1 of the leaf list, the multiverifier hint finds the fold node's at index 0.
-        let (mut vm, ids_data, ap_tracking) = vm_with_ids(&["config", "circuit_hash_index"]);
-        load_config(
+    fn test_set_supported_hash_index_matches_full_hash() {
+        // The node's hash is at index 1 of the list.
+        let (mut vm, ids_data, ap_tracking) =
+            vm_with_ids(&["supported_hashes", "circuit_hash_index"]);
+        load_supported_hashes(
             &mut vm,
             &ids_data,
             &ap_tracking,
-            &[sample_digest(10)],
             &[sample_digest(30), sample_digest(20)],
         );
         let mut exec_scopes = scopes_with_node(leaf_node(20));
-        circuit_unpack_set_leaf_verifier_hash_index(
-            &mut vm,
-            &mut exec_scopes,
-            &ids_data,
-            &ap_tracking,
-        )
-        .unwrap();
+        circuit_unpack_set_supported_hash_index(&mut vm, &mut exec_scopes, &ids_data, &ap_tracking)
+            .unwrap();
         assert_eq!(
             get_integer_from_var_name("circuit_hash_index", &vm, &ids_data, &ap_tracking).unwrap(),
             FieldElement252::from(1)
         );
-
-        let (mut vm, ids_data, ap_tracking) = vm_with_ids(&["config", "circuit_hash_index"]);
-        load_config(
-            &mut vm,
-            &ids_data,
-            &ap_tracking,
-            &[sample_digest(10)],
-            &[sample_digest(30), sample_digest(20)],
-        );
-        let mut exec_scopes = scopes_with_node(internal_node(10, leaf_node(20), leaf_node(20)));
-        circuit_unpack_set_multiverifier_hash_index(
-            &mut vm,
-            &mut exec_scopes,
-            &ids_data,
-            &ap_tracking,
-        )
-        .unwrap();
-        assert_eq!(
-            get_integer_from_var_name("circuit_hash_index", &vm, &ids_data, &ap_tracking).unwrap(),
-            FieldElement252::from(0)
-        );
     }
 
     #[test]
-    fn test_set_circuit_hash_index_rejects_unsupported_hash() {
-        let (mut vm, ids_data, ap_tracking) = vm_with_ids(&["config", "circuit_hash_index"]);
-        // The second leaf verifier hash shares its first word with the node's but differs in
-        // the rest; matching is across all eight words, so the lookup must fail.
+    fn test_set_supported_hash_index_rejects_unsupported_hash() {
+        let (mut vm, ids_data, ap_tracking) =
+            vm_with_ids(&["supported_hashes", "circuit_hash_index"]);
+        // The second hash differs from the node's only in its last word. The hint matches a hash
+        // across all eight words, so the lookup must fail.
         let mut almost = sample_digest(20);
         almost[7] += 1;
-        load_config(
-            &mut vm,
-            &ids_data,
-            &ap_tracking,
-            &[sample_digest(10)],
-            &[sample_digest(10), almost],
-        );
+        load_supported_hashes(&mut vm, &ids_data, &ap_tracking, &[sample_digest(10), almost]);
         let mut exec_scopes = scopes_with_node(leaf_node(20));
         assert!(
-            circuit_unpack_set_leaf_verifier_hash_index(
-                &mut vm,
-                &mut exec_scopes,
-                &ids_data,
-                &ap_tracking
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn test_set_circuit_hash_index_respects_domains() {
-        // A hash present only in the other domain's list is not found: the leaf hint must not
-        // match a multiverifier hash, and vice versa.
-        let (mut vm, ids_data, ap_tracking) = vm_with_ids(&["config", "circuit_hash_index"]);
-        load_config(&mut vm, &ids_data, &ap_tracking, &[sample_digest(10)], &[sample_digest(20)]);
-        let mut exec_scopes = scopes_with_node(leaf_node(10));
-        assert!(
-            circuit_unpack_set_leaf_verifier_hash_index(
-                &mut vm,
-                &mut exec_scopes,
-                &ids_data,
-                &ap_tracking
-            )
-            .is_err()
-        );
-
-        let (mut vm, ids_data, ap_tracking) = vm_with_ids(&["config", "circuit_hash_index"]);
-        load_config(&mut vm, &ids_data, &ap_tracking, &[sample_digest(10)], &[sample_digest(20)]);
-        let mut exec_scopes = scopes_with_node(internal_node(20, leaf_node(10), leaf_node(10)));
-        assert!(
-            circuit_unpack_set_multiverifier_hash_index(
+            circuit_unpack_set_supported_hash_index(
                 &mut vm,
                 &mut exec_scopes,
                 &ids_data,
@@ -1020,12 +927,13 @@ mod tests {
     }
 
     #[test]
-    fn test_set_circuit_hash_index_rejects_non_composite_node() {
-        let (mut vm, ids_data, ap_tracking) = vm_with_ids(&["config", "circuit_hash_index"]);
-        load_config(&mut vm, &ids_data, &ap_tracking, &[sample_digest(10)], &[]);
+    fn test_set_supported_hash_index_rejects_non_composite_node() {
+        let (mut vm, ids_data, ap_tracking) =
+            vm_with_ids(&["supported_hashes", "circuit_hash_index"]);
+        load_supported_hashes(&mut vm, &ids_data, &ap_tracking, &[sample_digest(10)]);
         let mut exec_scopes = scopes_with_node(PackedNode::Plain { output_preimage: vec![] });
         assert!(
-            circuit_unpack_set_multiverifier_hash_index(
+            circuit_unpack_set_supported_hash_index(
                 &mut vm,
                 &mut exec_scopes,
                 &ids_data,
