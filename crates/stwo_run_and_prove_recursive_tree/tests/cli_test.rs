@@ -15,8 +15,6 @@ fn test_invalid_program_input_exits_nonzero() {
         .arg(&leaves_path)
         .arg("--proof_path")
         .arg(dir.join("p"))
-        .arg("--program_output")
-        .arg(dir.join("po"))
         .arg("--packed_node_tree_path")
         .arg(dir.join("pout"))
         .arg("--circuit_registry_json")
@@ -49,8 +47,6 @@ fn test_single_leaf_cli_succeeds() {
         .arg(&manifest_path)
         .arg("--proof_path")
         .arg(&root_proof)
-        .arg("--program_output")
-        .arg(dir.join("root_outputs.json"))
         .arg("--packed_node_tree_path")
         .arg(dir.join("root_packed.json"))
         .arg("--circuit_registry_json")
@@ -70,5 +66,4 @@ fn test_single_leaf_cli_succeeds() {
     )
     .expect("packed tree parses");
     assert_eq!(packed["Composite"]["subtasks"].as_array().expect("subtasks array").len(), 1);
-    assert!(dir.join("root_outputs.json").exists(), "root outputs file written");
 }

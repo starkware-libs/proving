@@ -1,7 +1,7 @@
 //! CLI entry point for the recursive circuit-proof tree binary.
 //!
 //! See `lib.rs` for the algorithm. The CLI takes the leaves list, the circuit prover params, and
-//! the three root output paths; the rest of the proving configuration is fixed by the canonical
+//! the two root output paths; the rest of the proving configuration is fixed by the canonical
 //! circuit shape (see `canonical`).
 
 #[global_allocator]
@@ -34,11 +34,6 @@ struct Args {
     /// Output path for the root circuit proof, in the format `--proof_format` selects.
     #[clap(long = "proof_path")]
     proof_path: PathBuf,
-
-    /// Output path for the proven circuit's output values (JSON array of raw `u32` digest words):
-    /// the root node's, or the unpacking verifier's under `--proof_format=applicative_circuit`.
-    #[clap(long = "program_output")]
-    program_output: PathBuf,
 
     /// Output path for the nested `PackedNode` JSON tree of the fold.
     #[clap(long = "packed_node_tree_path")]
@@ -85,21 +80,11 @@ fn run() -> Result<(), RecursiveTreeError> {
     let leaves = load_leaves(&args.program_input)?;
     let registry = CircuitRegistry::from_path(&args.circuit_registry_json)?;
     info!(n_leaves = leaves.len(), "Starting in-binary recursive circuit-proof tree reduction.");
-    let stats = stwo_run_and_prove_recursive_tree(
+    stwo_run_and_prove_recursive_tree(
         leaves,
         &registry,
-        &RootOutputPaths {
-            proof: &args.proof_path,
-            program_output: &args.program_output,
-            packed_node_tree: &args.packed_node_tree_path,
-        },
+        &RootOutputPaths { proof: &args.proof_path, packed_node_tree: &args.packed_node_tree_path },
         args.max_concurrency,
         args.proof_format,
-    )?;
-    info!(
-        n_layers = stats.n_layers,
-        n_pair_reductions = stats.n_pair_reductions,
-        "Recursive tree reduction complete."
-    );
-    Ok(())
+    )
 }

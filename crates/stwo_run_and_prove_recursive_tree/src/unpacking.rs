@@ -145,13 +145,6 @@ pub(crate) fn validate_applicative_inputs<'a>(
     Ok(ApplicativeInputs { unpacking_entry, wrapper })
 }
 
-/// The applicative unpacking verifier's proof in the `leaf_prover` output format, the outer tree's
-/// leaf, and the output digest it proved, the aggregated output's.
-pub(crate) struct UnpackingLeaf {
-    pub(crate) proof: SerializedLeafProof,
-    pub(crate) output_digest: DigestHex,
-}
-
 /// Proves the applicative unpacking verifier over the folded tree:
 /// - `root`: the inner fold's root proof data, in the `Circuit` proof format;
 /// - `packed_node`: its packed tree;
@@ -161,8 +154,8 @@ pub(crate) struct UnpackingLeaf {
 /// - `registry`: the source of the verifier's leaf and multiverifier whitelists;
 /// - `canonical`: supplies the shared circuit config and the target sizes the circuit is padded to.
 ///
-/// Returns the unpacking verifier's proof in the `leaf_prover` output format and the output
-/// digest it proved. The proven circuit must be the registry's unpacking verifier.
+/// Returns the unpacking verifier's proof in the `leaf_prover` output format, the outer tree's
+/// leaf. The proven circuit must be the registry's unpacking verifier.
 pub(crate) fn prove_unpacking_verifier(
     root: NodeProofData,
     packed_node: &PackedNode,
@@ -170,7 +163,7 @@ pub(crate) fn prove_unpacking_verifier(
     inputs: &ApplicativeInputs<'_>,
     registry: &CircuitRegistry,
     canonical: &CanonicalCircuit,
-) -> Result<UnpackingLeaf, RecursiveTreeError> {
+) -> Result<SerializedLeafProof, RecursiveTreeError> {
     let _span = span!(Level::INFO, "prove_unpacking_verifier").entered();
     let ApplicativeInputs { unpacking_entry, wrapper } = inputs;
 
@@ -248,13 +241,10 @@ pub(crate) fn prove_unpacking_verifier(
     let mut proof_bytes = Vec::new();
     proof.serialize(&mut proof_bytes);
     info!("Applicative unpacking verifier proven.");
-    Ok(UnpackingLeaf {
-        proof: SerializedLeafProof {
-            circuit_preprocessed_root: extracted.preprocessed_root,
-            circuit_hash: extracted.circuit_hash,
-            proof: proof_bytes,
-        },
-        output_digest: extracted.output_digest,
+    Ok(SerializedLeafProof {
+        circuit_preprocessed_root: extracted.preprocessed_root,
+        circuit_hash: extracted.circuit_hash,
+        proof: proof_bytes,
     })
 }
 

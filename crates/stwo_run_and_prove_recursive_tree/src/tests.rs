@@ -225,7 +225,7 @@ fn test_cairo_verifier_root_formats_need_a_registry_cairo_verifier_root() {
         let err = stwo_run_and_prove_recursive_tree(
             vec![leaf.clone()],
             &registry,
-            &RootOutputPaths { proof: unused, program_output: unused, packed_node_tree: unused },
+            &RootOutputPaths { proof: unused, packed_node_tree: unused },
             NonZeroUsize::new(1).unwrap(),
             format,
         )
@@ -426,12 +426,14 @@ mod e2e {
     use std::path::{Path, PathBuf};
 
     use blake2::{Blake2s256, Digest};
+    use circuit_cairo_serialize::claim::CairoCircuitClaim;
     use circuit_prover::circuit_hash::preprocessed_circuit_hash;
     use circuits::hash::DIGEST_N_WORDS;
     use leaf_proof_format::{DigestHex, PackedNode};
     use starknet_types_core::felt::Felt as FieldElement252;
     use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
     use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleChannel;
+    use stwo_cairo_serialize::CairoDeserialize;
     use stwo_cairo_utils::file_utils::repo_root;
 
     use super::circuit_registry;
@@ -594,8 +596,9 @@ mod e2e {
         layer.pop().expect("at least one leaf")
     }
 
-    /// Folds the leaves with [`stwo_run_and_prove_recursive_tree`], validating the shape stats,
-    /// root outputs and packed tree against an independent recomputation.
+    /// Folds the leaves with [`stwo_run_and_prove_recursive_tree`] and checks the packed tree
+    /// against an independent recomputation. A root for a Cairo circuit verifier is also verified
+    /// with scarb, and its output digest is checked against the same recomputation.
     fn fold_and_check(
         leaves: &[LeafInput],
         dir: &Path,
@@ -604,27 +607,17 @@ mod e2e {
         max_concurrency: NonZeroUsize,
     ) {
         init_tracing();
-        let n = leaves.len();
-        let stats = stwo_run_and_prove_recursive_tree(
+        stwo_run_and_prove_recursive_tree(
             leaves.to_vec(),
             &circuit_registry(),
             &RootOutputPaths {
                 proof: &dir.join("root.proof"),
-                program_output: &dir.join("root_outputs.json"),
                 packed_node_tree: &dir.join("root_packed.json"),
             },
             max_concurrency,
             root_proof_format,
         )
         .unwrap();
-
-        // A balanced two-to-one tree with odd-carry: depth = ceil(log2 n), reductions = n - 1 —
-        // except a single-leaf tree, which still runs one reduction (the root self-fold).
-        let (expected_layers, expected_reductions) =
-            if n == 1 { (1, 1) } else { (n.next_power_of_two().ilog2() as usize, n - 1) };
-        assert_eq!(stats.n_leaves, n, "leaf count mismatch");
-        assert_eq!(stats.n_layers, expected_layers, "layer count mismatch");
-        assert_eq!(stats.n_pair_reductions, expected_reductions, "reduction count mismatch");
 
         let cairo_verifier_features = match root_proof_format {
             ProofFormat::CairoVerifier => Some("qm31_opcode"),
@@ -647,16 +640,12 @@ mod e2e {
         };
         let expected = expected_root(leaves, fold_circuit_hash, root_circuit_hash);
 
-        // In the applicative format the written outputs are the unpacking verifier's, which the
-        // caller checks.
-        if root_proof_format != ProofFormat::ApplicativeCircuit {
-            let actual_outputs: Vec<u32> = serde_json::from_str(
-                &std::fs::read_to_string(dir.join("root_outputs.json")).unwrap(),
-            )
-            .unwrap();
+        // A root for a Cairo circuit verifier is that verifier's arguments stream, which opens
+        // with the proof's claim, the circuit's output digest.
+        if cairo_verifier_features.is_some() {
             assert_eq!(
-                actual_outputs,
-                expected.output_digest.to_vec(),
+                cairo_verifier_proof_claim(&dir.join("root.proof")),
+                CairoCircuitClaim { output_digest: expected.output_digest.into() },
                 "root output values mismatch"
             );
         }
@@ -853,21 +842,15 @@ mod e2e {
 
         // 4. In the applicative format the fold continues into the unpacking verifier, so
         //    root.proof is that circuit's proof in the `leaf_prover` output format, carrying the
-        //    registry's unpacking-verifier circuit hash, and root_outputs.json is its output, the
-        //    digest of the aggregated output.
+        //    registry's unpacking-verifier circuit hash. Its output is the digest of the aggregated
+        //    output, which step 5 checks by folding the proof as a leaf with that output's
+        //    preimage.
         let unpacking_proof: leaf_proof_format::SerializedLeafProof =
             serde_json::from_str(&std::fs::read_to_string(dir.join("root.proof")).unwrap())
                 .unwrap();
         assert_eq!(
             unpacking_proof.circuit_hash, registry.unpacking_verifiers[0].circuit_hash,
             "the emitted proof is not the registry's unpacking verifier's"
-        );
-        let unpacking_outputs: Vec<u32> =
-            serde_json::from_str(&std::fs::read_to_string(dir.join("root_outputs.json")).unwrap())
-                .unwrap();
-        assert_eq!(
-            unpacking_outputs, expected_final_digest,
-            "the unpacking verifier's outputs differ from the aggregated-output digest"
         );
 
         // 5. Fold the unpacking verifier's proof as the single leaf of a new tree with
@@ -890,6 +873,17 @@ mod e2e {
             ProofFormat::PoseidonCairoVerifier,
             NonZeroUsize::new(1).unwrap(),
         );
+    }
+
+    /// The claim a Cairo-verifier-format root proof opens with (see `CairoCircuitProof`).
+    fn cairo_verifier_proof_claim(root_proof: &Path) -> CairoCircuitClaim {
+        let felts: Vec<FieldElement252> =
+            serde_json::from_str::<Vec<String>>(&std::fs::read_to_string(root_proof).unwrap())
+                .unwrap()
+                .iter()
+                .map(|felt| FieldElement252::from_hex(felt).unwrap())
+                .collect();
+        CairoCircuitClaim::deserialize(&mut felts.iter())
     }
 
     /// Runs the Cairo circuit verifier in `stwo_cairo_verifier/`, built with `features`, on a
