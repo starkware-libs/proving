@@ -30,15 +30,14 @@ fn test_privacy_bootloader_program_hash_snapshot() {
 #[cfg(feature = "slow-tests")]
 pub mod slow_tests {
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use cairo_vm::vm::runners::cairo_pie::CairoPie;
+    use leaf_prover::precomputes::RecursiveProverPrecomputes;
     use privacy_circuit_verify::verify_recursive_circuit;
     use tracing_subscriber::fmt;
 
-    use crate::{
-        prepare_recursive_prover_precomputes, privacy_recursive_prove,
-        privacy_recursive_prove_large,
-    };
+    use crate::{privacy_recursive_prove, privacy_recursive_prove_large};
 
     // TODO(noa): Add a flow test with a PIE that declares only the output builtin, to check that
     // the privacy bootloader's component exercises alone cover every component the circuit needs.
@@ -50,11 +49,14 @@ pub mod slow_tests {
         let pie_path = project_dir.join("test_data/privacy_tx_cairo_pie.zip");
         let pie = CairoPie::read_zip_file(&pie_path).unwrap();
 
-        let precomputes = prepare_recursive_prover_precomputes().unwrap();
+        let precomputes = Arc::new(RecursiveProverPrecomputes::default());
 
-        // Prove and verify
-        let proof_output = privacy_recursive_prove(pie, precomputes).unwrap();
-        verify_recursive_circuit(&proof_output).unwrap();
+        // Prove and verify twice. The first proof fills the precomputes and the second proves
+        // from them.
+        for _ in 0..2 {
+            let proof_output = privacy_recursive_prove(pie.clone(), precomputes.clone()).unwrap();
+            verify_recursive_circuit(&proof_output).unwrap();
+        }
     }
 
     #[test]

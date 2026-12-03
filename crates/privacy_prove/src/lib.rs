@@ -2,7 +2,6 @@ pub mod consts;
 #[cfg(test)]
 mod tests;
 
-use std::cmp::max;
 use std::error::Error;
 use std::fs::read_to_string;
 use std::path::Path;
@@ -16,69 +15,37 @@ use cairo_program_runner_lib::types::{
 use cairo_program_runner_lib::{ProgramInput, Task, TaskSpec, cairo_run_program};
 use cairo_vm::vm::runners::cairo_pie::CairoPie;
 use circuit_cairo_verifier::verify::{
-    CairoVerifierConfig, build_and_fill_cairo_verifier_circuit,
+    NON_QUERY_INFO_LEAK, build_and_fill_cairo_verifier_circuit,
     prepare_cairo_proof_for_circuit_verifier,
 };
 use circuit_common::finalize::pad_context;
-use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_prover::prover::{
-    prepare_circuit_proof_for_circuit_verifier, prove_circuit_with_precompute,
-};
+use circuit_prover::prover::prepare_circuit_proof_for_circuit_verifier;
 use circuit_serialize::serialize::CircuitSerialize;
-use circuit_verifier::verify::CircuitConfig;
 use circuits::utils::bytes_from_le_u32s;
-use circuits_stark_verifier::proof::ProofConfig;
-use itertools::chain;
+use itertools::{Itertools, chain};
 use leaf_proof_format::{DigestHex, SerializedLeafProof};
-use leaf_prover::prove_leaf::prove_leaf;
-use privacy_circuit_verify::{
-    get_cairo_preprocessed_circuit, get_cairo_verifier_config, get_proof_config,
-    get_recursive_circuit_config,
-};
+use leaf_prover::precomputes::RecursiveProverPrecomputes;
+use leaf_prover::prove_leaf::{program_felts, prove_leaf};
+use leaf_prover::verifier_config::leaf_verifier_config;
+use privacy_circuit_verify::utils::ProofHeader;
 use privacy_common::consts::{
     CAIRO_PCS_CONFIG, CIRCUIT_FRI_CONFIG, CIRCUIT_PCS_CONFIG,
-    PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT,
+    PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT, PRIVACY_TRANSACTION_COMPONENTS,
 };
-use privacy_common::utils::{ProofHeader, Version};
+use privacy_common::utils::Version;
 use privacy_common::{
     PrivacyProofOutput, compute_privacy_bootloader_output_hash, get_large_proofs_circuit_registry,
     get_privacy_bootloader_program,
 };
 use serde_json::from_str;
 use starknet_types_core::felt::Felt as FieldElement252;
-use stwo::core::poly::circle::CanonicCoset;
-use stwo::core::utils::MaybeOwned;
-use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
-use stwo::prover::CommitmentTreeProver;
-use stwo::prover::backend::simd::SimdBackend;
-use stwo::prover::mempool::BaseColumnPool;
-use stwo::prover::poly::circle::PolyOps;
-use stwo::prover::poly::twiddles::TwiddleTree;
 use stwo_cairo_adapter::ProverInput;
 use stwo_cairo_adapter::adapter::adapt;
-use stwo_cairo_common::preprocessed_columns::preprocessed_trace::PreProcessedTrace;
-use stwo_cairo_prover::prover::{
-    LiftingSizePolicy, prove_cairo_with_precompute, warm_pedersen_pp_trace,
-};
-use stwo_cairo_prover::witness::preprocessed_trace::gen_trace;
+use stwo_cairo_common::preprocessed_columns::preprocessed_trace::PreProcessedTraceVariant;
 use tempfile::NamedTempFile;
 use tracing::{Level, info, span};
 
-use crate::consts::{
-    CAIRO_PROVER_PARAMS, CAIRO_RUN_CONFIG, CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS,
-};
-
-pub struct RecursiveProverPrecomputes {
-    pub base_column_pool: BaseColumnPool<SimdBackend>,
-    pub twiddles: TwiddleTree<SimdBackend>,
-    pub cairo_preprocessed_trace: Arc<PreProcessedTrace>,
-    pub cairo_preprocessed_tree: CommitmentTreeProver<SimdBackend, Blake2sMerkleChannel>,
-    pub cairo_verifier_config: CairoVerifierConfig,
-    pub circuit_preprocessed_tree: CommitmentTreeProver<SimdBackend, Blake2sMerkleChannel>,
-    pub preprocessed_circuit: PreprocessedCircuit,
-    pub circuit_config: CircuitConfig,
-    pub proof_config: ProofConfig,
-}
+use crate::consts::{CAIRO_PROVER_PARAMS, CAIRO_RUN_CONFIG};
 
 fn compress_proof(proof_bytes: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(zstd::encode_all(proof_bytes, 3)?)
@@ -101,73 +68,6 @@ fn build_privacy_proof_output(
     Ok(PrivacyProofOutput { proof, output_preimage })
 }
 
-pub fn prepare_recursive_prover_precomputes()
--> Result<Arc<RecursiveProverPrecomputes>, Box<dyn Error>> {
-    let _span = span!(Level::INFO, "prepare_privacy_recursiveprover_precomputes").entered();
-
-    let cairo_verifier_config = get_cairo_verifier_config()?;
-    let preprocessed_circuit = get_cairo_preprocessed_circuit(&cairo_verifier_config);
-    let circuit_config =
-        get_recursive_circuit_config(&PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT)?;
-    let proof_config = get_proof_config(&circuit_config);
-
-    info!("Prepare the twiddles");
-    let base_column_pool = BaseColumnPool::<SimdBackend>::new();
-    let LiftingSizePolicy::Fixed(cairo_lifting_log_size) = CAIRO_PROVER_PARAMS.lifting_size_policy
-    else {
-        panic!("Only LiftingSizePolicy::Fixed is supported with a precomputed preprocessed tree");
-    };
-    let circuit_lifting_log_size = CIRCUIT_PCS_CONFIG.trace_lifting_log_size;
-
-    // Precompute twiddles.
-    let max_domain_size = max(cairo_lifting_log_size, circuit_lifting_log_size);
-    let twiddles = SimdBackend::precompute_twiddles(
-        CanonicCoset::new(max_domain_size).circle_domain().half_coset,
-    );
-
-    info!("Prepare the cairo prover preprocessed trace and tree");
-    let cairo_preprocessed_trace =
-        Arc::new(CAIRO_PROVER_PARAMS.preprocessed_trace_variant.to_preprocessed_trace());
-    // Warm the Pedersen points table before gen_trace reads it.
-    warm_pedersen_pp_trace(CAIRO_PROVER_PARAMS.preprocessed_trace_variant);
-    let cairo_preprocessed_trace_polys =
-        SimdBackend::interpolate_columns(gen_trace(cairo_preprocessed_trace.clone()), &twiddles);
-    let cairo_preprocessed_tree = CommitmentTreeProver::<SimdBackend, Blake2sMerkleChannel>::new(
-        cairo_preprocessed_trace_polys,
-        CAIRO_PCS_CONFIG.fri_params.log_blowup_factor,
-        &twiddles,
-        CAIRO_PROVER_PARAMS.store_polynomials_coefficients,
-        cairo_lifting_log_size,
-        &base_column_pool,
-    );
-
-    info!("Prepare the circuit prover preprocessed trace and tree");
-    let circuit_preprocessed_trace =
-        preprocessed_circuit.preprocessed_trace.get_trace::<SimdBackend>();
-    let circuit_preprocessed_trace_polys =
-        SimdBackend::interpolate_columns(circuit_preprocessed_trace, &twiddles);
-    let circuit_preprocessed_tree = CommitmentTreeProver::<SimdBackend, Blake2sMerkleChannel>::new(
-        circuit_preprocessed_trace_polys,
-        CIRCUIT_FRI_CONFIG.params.log_blowup_factor,
-        &twiddles,
-        CIRCUIT_STORE_POLYNOMIALS_COEFFICIENTS,
-        circuit_config.config.preprocessed_lifting_log_size,
-        &base_column_pool,
-    );
-
-    Ok(Arc::new(RecursiveProverPrecomputes {
-        base_column_pool,
-        twiddles,
-        cairo_preprocessed_trace,
-        cairo_preprocessed_tree,
-        cairo_verifier_config,
-        circuit_preprocessed_tree,
-        preprocessed_circuit,
-        circuit_config,
-        proof_config,
-    }))
-}
-
 pub fn privacy_recursive_prove_large(pie: CairoPie) -> Result<PrivacyProofOutput, Box<dyn Error>> {
     // Currently, the large privacy proofs use the same component types as the small privacy
     // proofs, so they can use the same bootloader.
@@ -188,7 +88,8 @@ pub fn privacy_recursive_prove_large(pie: CairoPie) -> Result<PrivacyProofOutput
         &bootloader,
         Some(ProgramInput::Value(Box::new(bootloader_input))),
         &circuit_registry,
-    );
+        None,
+    )?;
     // Read the output preimage
     let output_preimage_content = read_to_string(output_preimage_path)?;
     let output_preimage: Vec<FieldElement252> = from_str(&output_preimage_content)?;
@@ -206,21 +107,27 @@ pub fn privacy_recursive_prove(
     let (prover_input, output_preimage) = run_privacy_bootloader(pie)?;
 
     info!("Generate the cairo proof");
-    let cairo_proof = prove_cairo_with_precompute(
-        &precomputes.base_column_pool,
-        &precomputes.twiddles,
-        precomputes.cairo_preprocessed_trace.clone(),
-        MaybeOwned::Borrowed(&precomputes.cairo_preprocessed_tree),
-        prover_input,
-        CAIRO_PROVER_PARAMS,
-    )?;
+    let cairo_proof = precomputes.cairo_prover().prove_cairo(prover_input, CAIRO_PROVER_PARAMS)?;
     info!("Prepare the cairo proof for the cairo-circuit verifier");
     let (proof, serialized_aux_data) = prepare_cairo_proof_for_circuit_verifier(&cairo_proof);
 
     info!("Build the cairo-circuit verifier context");
     let output_hash = compute_privacy_bootloader_output_hash(&output_preimage);
+    let privacy_bootloader = get_privacy_bootloader_program()?;
+    // Proving the Cairo run above built the preprocessed tree.
+    let cairo_preprocessed_root =
+        precomputes.cairo_prover().preprocessed_tree.get().unwrap().commitment.root();
     let mut context = build_and_fill_cairo_verifier_circuit(
-        &precomputes.cairo_verifier_config,
+        precomputes.get_or_init_cairo_verifier_config(|| {
+            leaf_verifier_config(
+                PreProcessedTraceVariant::CanonicalSmall,
+                &CAIRO_PCS_CONFIG,
+                &PRIVACY_TRANSACTION_COMPONENTS.iter().map(|s| s.to_string()).collect_vec(),
+                Arc::from(program_felts(&privacy_bootloader)),
+                cairo_preprocessed_root.into(),
+                Some(CIRCUIT_FRI_CONFIG.params.n_queries + NON_QUERY_INFO_LEAK),
+            )
+        }),
         proof,
         serialized_aux_data,
         output_hash,
@@ -229,17 +136,16 @@ pub fn privacy_recursive_prove(
         return Err("Circuit is not valid".into());
     };
     pad_context(&mut context);
-    let context_values = context.values();
+    let circuit_prover =
+        precomputes.get_or_init_circuit_prover(&mut context, CIRCUIT_FRI_CONFIG.params);
+    assert_eq!(
+        circuit_prover.pcs_config(),
+        CIRCUIT_PCS_CONFIG,
+        "The padded circuit must prove under the config the privacy verifier expects."
+    );
 
     info!("Prove the cairo-circuit verifier");
-    let circuit_proof = prove_circuit_with_precompute(
-        &precomputes.base_column_pool,
-        &precomputes.twiddles,
-        &precomputes.preprocessed_circuit,
-        MaybeOwned::Borrowed(&precomputes.circuit_preprocessed_tree),
-        context_values,
-        precomputes.circuit_config.config,
-    )?;
+    let circuit_proof = circuit_prover.prove_circuit(context.values())?;
 
     info!("Prepare the circuit proof for the circuit verifier");
     let (proof_qm31s, _public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);

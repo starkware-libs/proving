@@ -1,3 +1,4 @@
+use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,24 +14,19 @@ use circuit_cairo_verifier::verify::{
     prepare_cairo_proof_for_circuit_verifier,
 };
 use circuit_common::finalize::pad_to_targets;
-use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_prover::prover::{
-    BaseColumnPool, prepare_circuit_proof_for_circuit_verifier, prove_circuit_assignment,
-};
+use circuit_prover::prover::prepare_circuit_proof_for_circuit_verifier;
 use circuit_registry::CircuitRegistry;
 use circuit_serialize::serialize::CircuitSerialize;
 use leaf_proof_format::{DigestHex, SerializedLeafProof};
-use stwo::core::fri::FriConfig;
-use stwo::core::pcs::PcsConfig;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
-use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
 use stwo::core::verifier::PREPROCESSED_TRACE_IDX;
 use stwo_cairo_adapter::adapter::adapt;
 use stwo_cairo_common::prover_types::cpu::M31;
-use stwo_cairo_prover::prover::{LiftingSizePolicy, prove_cairo};
+use stwo_cairo_prover::prover::LiftingSizePolicy;
 use stwo_cairo_prover::witness::prelude::Felt252;
 use tracing::info;
 
+use crate::precomputes::RecursiveProverPrecomputes;
 use crate::verifier_config::leaf_verifier_config;
 
 /// File-path front end of [`prove_leaf`]: loads the program, program input and circuit registry
@@ -46,7 +42,7 @@ pub fn prove_leaf_from_files(
     let program_input = get_program_input_from_path(program_input).unwrap();
     let circuit_registry =
         CircuitRegistry::from_path(circuit_registry_json).unwrap_or_else(|err| panic!("{err}"));
-    prove_leaf(&program, program_input, &circuit_registry)
+    prove_leaf(&program, program_input, &circuit_registry, None).unwrap()
 }
 
 /// Proves `program`'s run, verifies that proof with the cairo-verifier circuit, and proves that
@@ -57,7 +53,8 @@ pub fn prove_leaf(
     program: &Program,
     program_input: Option<ProgramInput>,
     circuit_registry: &CircuitRegistry,
-) -> SerializedLeafProof {
+    precomputes: Option<Arc<RecursiveProverPrecomputes>>,
+) -> Result<SerializedLeafProof, Box<dyn Error>> {
     let cairo_prover_parameters = circuit_registry.cairo_prover_params;
     assert!(
         cairo_prover_parameters.include_all_preprocessed_columns,
@@ -73,6 +70,16 @@ pub fn prove_leaf(
          circuit-cairo-verifier only supports verifying proofs where the lifting size is >= the \
          preprocessed trace height"
     );
+
+    // TODO(yairv): Consider freeing the Cairo prover's preprocessed tree and column pool before the
+    // circuit proof when the caller passes no precomputes. This is relevant for a leaf prover that
+    // is spawned in a new process for a single proof and then goes down, such as the `leaf-prover`
+    // binary. The default set made here keeps both through the circuit proof. After the Cairo proof
+    // the pool can hold most of that proof's peak memory. The circuit proof shares the pool but
+    // needs only a small part of it, which it can allocate itself. With the current state of the
+    // code, freeing them and keeping them give about the same peak memory for the process, since
+    // the peak is reached during the Cairo proof on all but near-empty traces.
+    let precomputes = precomputes.unwrap_or_default();
 
     // Execute & prove the input Cairo program.
 
@@ -119,7 +126,18 @@ pub fn prove_leaf(
         chunk.copy_from_slice(&cell[..N_WORDS_PER_OUTPUT_CELL]);
     }
     let output_hash = Blake2sHash::from(digest_words);
-    let proof = prove_cairo::<Blake2sMerkleChannel>(prover_input, cairo_prover_parameters).unwrap();
+    info!("Proving Cairo");
+    // The lifting size of the registry's largest leaf verifier. The Cairo prover rejects a larger
+    // run before it builds or reads its preprocessed tree. Without the limit, a new prover would
+    // build the tree for a size the registry has no verifier for, and then panic on every later
+    // run.
+    let lifting_log_size_limit = circuit_registry.max_leaf_trace_log_size()?
+        + cairo_prover_parameters.fri_params.log_blowup_factor;
+    let proof = precomputes.cairo_prover().prove_cairo_with_lifting_limit(
+        prover_input,
+        cairo_prover_parameters,
+        lifting_log_size_limit,
+    )?;
     info!("Cairo proving done");
 
     let preprocessed_root = proof.extended_stark_proof.proof.commitments[PREPROCESSED_TRACE_IDX];
@@ -143,14 +161,16 @@ pub fn prove_leaf(
         .zk_blinding
         .then_some(circuit_proof_config.fri_params.n_queries + NON_QUERY_INFO_LEAK);
 
-    let verifier_config = leaf_verifier_config(
-        cairo_prover_parameters.preprocessed_trace_variant,
-        &pcs_config,
-        &circuit_registry.cairo_components,
-        Arc::from(program_felts(program)),
-        preprocessed_root.into(),
-        zk_blinding_size,
-    );
+    let verifier_config = precomputes.get_or_init_cairo_verifier_config(|| {
+        leaf_verifier_config(
+            cairo_prover_parameters.preprocessed_trace_variant,
+            &pcs_config,
+            &circuit_registry.cairo_components,
+            Arc::from(program_felts(program)),
+            preprocessed_root.into(),
+            zk_blinding_size,
+        )
+    });
 
     // Verify that the Cairo proof has the expected trace width (if not - this is an
     // indication that the program doesn't use all components).
@@ -167,7 +187,7 @@ pub fn prove_leaf(
     let (proof_for_circuit, serialized_aux_data) = prepare_cairo_proof_for_circuit_verifier(&proof);
 
     let mut context = build_and_fill_cairo_verifier_circuit(
-        &verifier_config,
+        verifier_config,
         proof_for_circuit,
         serialized_aux_data,
         output_hash,
@@ -193,23 +213,11 @@ pub fn prove_leaf(
         verifier_config.proof_config.fri,
     );
     assert!(context.is_circuit_valid(), "The verifier circuit rejected the proof!");
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut context);
 
     // Prove the execution of the verifier circuit.
-
-    // The padded circuit fixes the circuit proof's lifting size.
-    let circuit_prover_pcs_config = PcsConfig::from_fri_config(FriConfig {
-        params: circuit_proof_config.fri_params,
-        trace_log_size: preprocessed_circuit.trace_log_size(),
-    });
-    let base_column_pool = BaseColumnPool::new();
-    let circuit_proof = prove_circuit_assignment(
-        context.values(),
-        &preprocessed_circuit,
-        &base_column_pool,
-        circuit_prover_pcs_config,
-    )
-    .unwrap();
+    let circuit_prover =
+        precomputes.get_or_init_circuit_prover(&mut context, circuit_proof_config.fri_params);
+    let circuit_proof = circuit_prover.prove_circuit(context.values())?;
     info!("Circuit proving done");
     let circuit_preprocessed_root =
         circuit_proof.stark_proof.proof.commitments[PREPROCESSED_TRACE_IDX].0;
@@ -233,14 +241,14 @@ pub fn prove_leaf(
     let mut proof_bytes: Vec<u8> = vec![];
     proof_qm31s.serialize(&mut proof_bytes);
 
-    SerializedLeafProof {
+    Ok(SerializedLeafProof {
         circuit_preprocessed_root: circuit_preprocessed_root.into(),
         circuit_hash,
         proof: proof_bytes,
-    }
+    })
 }
 
-fn program_felts(program: &Program) -> Vec<[M31; MEMORY_VALUES_LIMBS]> {
+pub fn program_felts(program: &Program) -> Vec<[M31; MEMORY_VALUES_LIMBS]> {
     let mut program_felts = vec![];
     for value in program.iter_data() {
         let value = value.get_int().unwrap();

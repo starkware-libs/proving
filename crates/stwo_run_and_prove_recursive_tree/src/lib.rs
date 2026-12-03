@@ -224,7 +224,7 @@ pub fn stwo_run_and_prove_recursive_tree(
         return Err(RecursiveTreeError::NoCairoVerifierRoot);
     }
 
-    let canonical = CanonicalCircuit::build(registry)?;
+    let canonical = CanonicalCircuit::build(registry, root_proof_format)?;
     let proof_config = &canonical.shared_config.proof_config;
     let current_layer: Vec<LayerEntry> = leaves
         .into_iter()

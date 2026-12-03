@@ -11,19 +11,12 @@ use circuits::ivalue::NoValue;
 use circuits::utils::le_u32s_from_bytes;
 use circuits_stark_verifier::order_hash_map::OrderedHashMap;
 use stwo::core::fields::qm31::QM31;
-use stwo::core::fri::{FriConfig, FriParams};
 use stwo::core::pcs::PcsConfig;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
 use stwo_constraint_framework::preprocessed_columns::PreProcessedColumnId;
 
 use crate::circuit_hash::compute_circuit_hash;
-
-/// Builds a default `PcsConfig` that lifts every tree, the preprocessed one included, to
-/// `trace_log_size + log_blowup_factor`.
-pub fn default_circuit_pcs_config(trace_log_size: u32) -> PcsConfig {
-    PcsConfig::from_fri_config(FriConfig { params: FriParams::test_params(), trace_log_size })
-}
 
 // Shared test fixtures: config constants, target padding sizes, and helpers used by the
 // multiverifier test modules (`verify_test` and `backward_compatibility_test`).

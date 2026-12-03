@@ -10,10 +10,7 @@ use applicative_unpacking_verifier::unpacking_verifier::{
     UnpackingCircuitParams, build_applicative_unpacking_verifier_circuit,
 };
 use circuit_common::finalize::pad_to_targets;
-use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_prover::prover::{
-    prepare_circuit_proof_for_circuit_verifier, prove_circuit_assignment,
-};
+use circuit_prover::prover::{CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 use circuit_registry::{CircuitRegistry, UnpackingVerifier};
 use circuit_serialize::serialize::CircuitSerialize;
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
@@ -23,6 +20,7 @@ use itertools::chain;
 use leaf_proof_format::{DigestHex, PackedNode, SerializedLeafProof};
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::fields::qm31::QM31;
+use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
 use tracing::{Level, info, span};
 
 use crate::RecursiveTreeError;
@@ -215,14 +213,22 @@ pub(crate) fn prove_unpacking_verifier(
 
     // Prove the circuit, padded to the canonical component sizes.
     pad_to_targets(&mut context, &canonical.target_sizes);
-    let preprocessed = PreprocessedCircuit::preprocess_circuit(&mut context);
-    let circuit_proof = prove_circuit_assignment(
-        context.values(),
-        &preprocessed,
-        &canonical.base_column_pool,
+
+    let prover = CircuitProver::<Blake2sMerkleChannel>::with_caches(
+        &mut context,
+        canonical.shared_config.pcs_config.fri_params,
+        canonical.prover.caches().clone(),
+    );
+    // Holds by the padding above. Without the check, another config would show only in the circuit
+    // hash, after the proof is made.
+    assert_eq!(
+        prover.pcs_config(),
         canonical.shared_config.pcs_config,
-    )
-    .map_err(|e| RecursiveTreeError::UnpackingVerifierProving(format!("{e:?}")))?;
+        "The unpacking verifier, padded to the canonical sizes, must prove under the shared config"
+    );
+    let circuit_proof = prover
+        .prove_circuit(context.values())
+        .map_err(|e| RecursiveTreeError::UnpackingVerifierProving(format!("{e:?}")))?;
 
     // A circuit hash other than the registry's means this binary and the registry disagree on the
     // unpacking verifier. One way is a wrapper leaf from another program than the

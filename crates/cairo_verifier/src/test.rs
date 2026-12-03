@@ -25,7 +25,7 @@ use stwo_cairo_common::preprocessed_columns::preprocessed_trace::{
 };
 use stwo_cairo_dev_utils::utils::get_compiled_cairo_program_path;
 use stwo_cairo_dev_utils::vm_utils::{ProgramType, run_and_adapt};
-use stwo_cairo_prover::prover::{ChannelHash, LiftingSizePolicy, ProverParameters, prove_cairo};
+use stwo_cairo_prover::prover::{CairoProver, ChannelHash, LiftingSizePolicy, ProverParameters};
 
 use crate::all_components::all_components;
 use crate::statement::{AUX_DATA_FIXED_LEN, CairoStatement, MEMORY_VALUES_LIMBS};
@@ -118,7 +118,8 @@ fn all_opcode_components_context() -> FinalizedContext<QM31> {
             opt_n_id_to_big_components: None,
             lifting_size_policy: LiftingSizePolicy::Fixed(trace_log_size + low_blowup_factor),
         };
-        let cairo_proof = prove_cairo::<Blake2sMerkleChannel>(input, prover_params).unwrap();
+        let prover = CairoProver::<Blake2sMerkleChannel>::default();
+        let cairo_proof = prover.prove_cairo(input, prover_params).unwrap();
 
         let proof_file =
             OpenOptions::new().create(true).write(true).truncate(true).open(&proof_path).unwrap();

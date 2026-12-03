@@ -104,18 +104,19 @@ fn check_circuit_verifier_configs() {
 #[cfg(feature = "slow-tests")]
 pub mod slow_tests {
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use cairo_vm::vm::runners::cairo_pie::CairoPie;
     use circuit_params::assert_committed_registry_is_up_to_date;
+    use leaf_prover::precomputes::RecursiveProverPrecomputes;
     use privacy_common::consts::{
-        MAX_RECURSIVE_PROOF_UNCOMPRESSED_BYTES, RECURSIVE_PROOF_UNCOMPRESSED_BYTES,
+        MAX_RECURSIVE_PROOF_UNCOMPRESSED_BYTES, PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT,
+        RECURSIVE_PROOF_UNCOMPRESSED_BYTES,
     };
-    use privacy_prove::{prepare_recursive_prover_precomputes, privacy_recursive_prove};
+    use privacy_prove::privacy_recursive_prove;
     use tracing_subscriber::fmt;
 
-    use crate::{
-        PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT, get_proof_config, get_recursive_circuit_config,
-    };
+    use crate::{get_proof_config, get_recursive_circuit_config};
 
     #[test]
     fn check_recursive_circuit_proof_deserializes() {
@@ -124,7 +125,7 @@ pub mod slow_tests {
         let project_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let pie_path = project_dir.join("../privacy_prove/test_data/privacy_tx_cairo_pie.zip");
         let pie = CairoPie::read_zip_file(&pie_path).unwrap();
-        let precomputes = prepare_recursive_prover_precomputes().unwrap();
+        let precomputes = Arc::new(RecursiveProverPrecomputes::default());
         let proof_output = privacy_recursive_prove(pie, precomputes).unwrap();
 
         let proof_config = get_proof_config(
@@ -150,7 +151,7 @@ pub mod slow_tests {
         let project_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let pie_path = project_dir.join("../privacy_prove/test_data/privacy_tx_cairo_pie.zip");
         let pie = CairoPie::read_zip_file(&pie_path).unwrap();
-        let precomputes = prepare_recursive_prover_precomputes().unwrap();
+        let precomputes = Arc::new(RecursiveProverPrecomputes::default());
         let proof_output = privacy_recursive_prove(pie, precomputes).unwrap();
 
         let (_header, compressed_proof) = crate::split_proof_header(&proof_output.proof).unwrap();

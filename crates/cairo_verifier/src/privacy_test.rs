@@ -4,11 +4,7 @@ use cairo_air::CairoProof;
 use cairo_air::utils::binary_deserialize_from_file;
 use circuit_common::finalize::pad_context;
 use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_prover::prover::{
-    BaseColumnPool, SimdBackend, prepare_circuit_proof_for_circuit_verifier,
-    prove_circuit_assignment,
-};
-use circuit_prover::test_utils::default_circuit_pcs_config;
+use circuit_prover::prover::{CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 use circuit_serialize::serialize::CircuitSerialize;
 use circuit_verifier::circuit_proof::CircuitProof;
 use circuit_verifier::statement::circuit_verifier_proof_config;
@@ -22,7 +18,7 @@ use privacy_common::privacy_components;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::fri::FriParams;
 use stwo::core::pcs::PcsConfig;
-use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
+use stwo::core::vcs_lifted::blake2_merkle::{Blake2sMerkleChannel, Blake2sMerkleHasher};
 
 use crate::test_utils::{privacy_cairo_verifier_config, verify_cairo_with_component_set};
 use crate::utils::{get_proof_file_path, get_test_data_dir};
@@ -100,18 +96,13 @@ fn test_verify_privacy_with_recursion() {
         "The preprocessed root in the config is not the same as the one in the proof"
     );
     let mut novalue_context = build_cairo_verifier_circuit(&const_config);
-    let preprocessed = PreprocessedCircuit::preprocess_circuit(&mut novalue_context);
 
     let mut context = verify_cairo_with_component_set(&cairo_proof, privacy_components()).unwrap();
     pad_context(&mut context);
     context.validate_circuit();
-    let circuit_proof = prove_circuit_assignment(
-        context.values(),
-        &preprocessed,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed.trace_log_size()),
-    )
-    .unwrap();
+    let prover =
+        CircuitProver::<Blake2sMerkleChannel>::new(&mut novalue_context, FriParams::test_params());
+    let circuit_proof = prover.prove_circuit(context.values()).unwrap();
 
     let preprocessed_root: HashValue<QM31> =
         circuit_proof.stark_proof.proof.commitments.0[0].into();
@@ -121,7 +112,7 @@ fn test_verify_privacy_with_recursion() {
     // compression are applied. Assert it matches the committed fixture.
     let circuit_config = CircuitConfig {
         config: circuit_proof.pcs_config,
-        preprocessed_column_log_sizes: preprocessed.preprocessed_trace.log_sizes(),
+        preprocessed_column_log_sizes: prover.preprocessed_circuit().preprocessed_trace.log_sizes(),
     };
     let (proof, public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
     let mut proof_bytes = Vec::new();
@@ -149,7 +140,8 @@ fn test_privacy_recursion_with_preprocessed_context() {
     let const_config =
         privacy_cairo_verifier_config(&privacy_components(), cairo_proof_log_blowup_factor, None);
     let mut novalue_context = build_cairo_verifier_circuit(&const_config);
-    let preprocessed = PreprocessedCircuit::preprocess_circuit(&mut novalue_context);
+    let prover =
+        CircuitProver::<Blake2sMerkleChannel>::new(&mut novalue_context, FriParams::test_params());
 
     // Verify the privacy proof to get a Context<QM31> with real values.
     let proof_path = get_proof_file_path("privacy");
@@ -161,35 +153,31 @@ fn test_privacy_recursion_with_preprocessed_context() {
     // Prove via the assignment flow: finalize separately, then prove with pre-computed
     // preprocessed data.
     pad_context(&mut assignment_context);
-    let assignment_proof = prove_circuit_assignment(
-        assignment_context.values(),
-        &preprocessed,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed.trace_log_size()),
-    )
-    .unwrap();
+    let assignment_proof = prover.prove_circuit(assignment_context.values()).unwrap();
 
     // Prove via the full flow for comparison.
     let mut full_prove_context =
         verify_cairo_with_component_set(&cairo_proof, privacy_components()).unwrap();
-    let full_preprocessed = PreprocessedCircuit::preprocess_circuit(&mut full_prove_context);
-    let full_proof = prove_circuit_assignment(
-        full_prove_context.values(),
-        &full_preprocessed,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(full_preprocessed.trace_log_size()),
-    )
-    .unwrap();
+
+    // A prover of its own, because the circuit might be different.
+    let full_prover = CircuitProver::<Blake2sMerkleChannel>::new(
+        &mut full_prove_context,
+        FriParams::test_params(),
+    );
+    let full_proof = full_prover.prove_circuit(full_prove_context.values()).unwrap();
 
     // Verify both circuit proofs and compare the resulting verifier contexts.
     // TODO(Gali): Add verify fixed circuit
     let preprocessed_root: HashValue<QM31> =
         assignment_proof.stark_proof.proof.commitments.0[0].into();
-    let assignment_verifier_context =
-        verify_circuit_proof(&preprocessed, assignment_proof, preprocessed_root.clone());
+    let assignment_verifier_context = verify_circuit_proof(
+        prover.preprocessed_circuit(),
+        assignment_proof,
+        preprocessed_root.clone(),
+    );
 
     let full_verifier_context =
-        verify_circuit_proof(&full_preprocessed, full_proof, preprocessed_root);
+        verify_circuit_proof(full_prover.preprocessed_circuit(), full_proof, preprocessed_root);
 
     // Compare the verifier contexts.
     compare_contexts_topology(&assignment_verifier_context, &full_verifier_context);

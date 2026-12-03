@@ -35,15 +35,10 @@ stwo-cairo-common.workspace = true
 
 # stwo circuits
 circuit-cairo-verifier.workspace = true
-circuits-stark-verifier.workspace = true
 circuit-serialize.workspace = true
 circuit-prover.workspace = true
 circuit-common.workspace = true
-circuit-verifier.workspace = true
 circuits.workspace = true
-
-# stwo
-stwo = { workspace = true, features = ["parallel"] }
 
 [dev-dependencies]
 expect-test.workspace = true

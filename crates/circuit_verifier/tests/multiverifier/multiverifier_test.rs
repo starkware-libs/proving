@@ -9,9 +9,7 @@ use circuit_cairo_verifier::utils::get_proof_file_path;
 use circuit_cairo_verifier::verify::build_cairo_verifier_circuit;
 use circuit_common::finalize::{ComponentSizes, compute_padded_sizes, pad_to_targets};
 use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_prover::prover::{
-    prepare_circuit_proof_for_circuit_verifier, prove_circuit_assignment,
-};
+use circuit_prover::prover::{CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 use circuit_serialize::deserialize::deserialize_proof_with_config;
 use circuit_serialize::serialize::CircuitSerialize;
 use circuit_verifier::multiverifier::{
@@ -29,8 +27,6 @@ use privacy_common::privacy_components;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::pcs::PcsConfig;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
-use stwo::prover::backend::simd::SimdBackend;
-use stwo::prover::mempool::BaseColumnPool;
 
 use crate::multiverifier_test_utils::{
     CIRCUIT_N_PREPROCESSED_COLUMNS, LOG_BLOWUP_FACTOR, MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH,
@@ -180,19 +176,14 @@ fn prove_privacy_with_recursion_and_prepare() -> (Proof<QM31>, CircuitPublicData
         privacy_cairo_verifier_config(&privacy_components(), LOG_BLOWUP_FACTOR, None);
     let mut novalue_context = build_cairo_verifier_circuit(&const_config);
     pad_to_targets(&mut novalue_context, &TARGET_PADDING_SIZES);
-    let preprocessed = PreprocessedCircuit::preprocess_circuit(&mut novalue_context);
+    let prover =
+        CircuitProver::<Blake2sMerkleChannel>::new(&mut novalue_context, PCS_CONFIG.fri_params);
 
     // QM31 context with values from the proof.
     let mut context = verify_cairo_with_component_set(&cairo_proof, privacy_components()).unwrap();
     pad_to_targets(&mut context, &TARGET_PADDING_SIZES);
 
-    let circuit_proof = prove_circuit_assignment(
-        context.values(),
-        &preprocessed,
-        &BaseColumnPool::<SimdBackend>::new(),
-        PCS_CONFIG,
-    )
-    .unwrap();
+    let circuit_proof = prover.prove_circuit(context.values()).unwrap();
 
     prepare_circuit_proof_for_circuit_verifier(circuit_proof)
 }
@@ -253,15 +244,11 @@ fn test_prove_multiverifier_of_two_cairo_subcircuits() {
 
     if std::env::var("FIX_PROOF").is_ok() {
         // Prove the multiverifier.
-        let preprocessed_multiverifier =
-            PreprocessedCircuit::preprocess_circuit(&mut multiverifier_context);
-        let multi_circuit_proof = prove_circuit_assignment(
-            multiverifier_context.values(),
-            &preprocessed_multiverifier,
-            &BaseColumnPool::<SimdBackend>::new(),
-            PCS_CONFIG,
-        )
-        .unwrap();
+        let prover = CircuitProver::<Blake2sMerkleChannel>::new(
+            &mut multiverifier_context,
+            PCS_CONFIG.fri_params,
+        );
+        let multi_circuit_proof = prover.prove_circuit(multiverifier_context.values()).unwrap();
         let (multi_proof, _multi_public_data) =
             prepare_circuit_proof_for_circuit_verifier(multi_circuit_proof);
         let mut serialized = vec![];

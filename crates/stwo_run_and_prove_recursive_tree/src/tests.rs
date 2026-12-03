@@ -176,7 +176,7 @@ fn test_packed_node_serializes_leaf_and_internal() {
 /// the registry's circuit hashes are checked against the fold proofs by the e2e tests).
 #[test]
 fn test_canonical_circuit_builds_with_matching_preprocessed_root() {
-    CanonicalCircuit::build(&circuit_registry())
+    CanonicalCircuit::build(&circuit_registry(), ProofFormat::Circuit)
         .expect("canonical circuit should build and match the registry");
 }
 
@@ -193,7 +193,8 @@ fn test_canonical_circuit_rejects_cairo_verifier_root_config_of_other_sizes() {
     root_config.component_log_sizes.eq += 1;
     let root_sizes = root_config.component_log_sizes.clone();
 
-    match CanonicalCircuit::build(&registry).err().expect("the sizes differ") {
+    match CanonicalCircuit::build(&registry, ProofFormat::Circuit).err().expect("the sizes differ")
+    {
         RecursiveTreeError::CairoVerifierRootSizes { expected, got } => {
             assert_eq!(expected, multiverifier_sizes);
             assert_eq!(got, root_sizes);
@@ -471,18 +472,16 @@ mod e2e {
 
     /// The canonical multiverifier's `circuit_hash` — the identity every internal node carries.
     fn multiverifier_circuit_hash(canonical: &CanonicalCircuit) -> [u32; DIGEST_N_WORDS] {
-        let hash = preprocessed_circuit_hash::<Blake2sMerkleChannel>(
-            &canonical.preprocessed_multiverifier,
-            canonical.shared_config.pcs_config.fri_params.log_blowup_factor,
-        );
-        DigestHex::from(hash.0).0
+        DigestHex::from(canonical.prover.circuit_hash().0).0
     }
 
     /// The blowup a root for a Cairo circuit verifier is proven at, the registry's
     /// `cairo_verifier_root` config's.
-    fn cairo_verifier_root_log_blowup_factor(canonical: &CanonicalCircuit) -> u32 {
-        let root = canonical.cairo_verifier_root.as_ref().expect("the registry has a root");
-        root.pcs_config.fri_params.log_blowup_factor
+    fn cairo_verifier_root_log_blowup_factor() -> u32 {
+        let registry = circuit_registry();
+        let multiverifier = registry.multiverifier().unwrap();
+        let root = multiverifier.cairo_verifier_root.as_ref().expect("the registry has a root");
+        registry.config(&root.config).unwrap().fri_params.log_blowup_factor
     }
 
     /// The canonical multiverifier's Blake2s identity at the root config's blowup, the
@@ -490,8 +489,8 @@ mod e2e {
     /// verifier build carries.
     fn multiverifier_root_circuit_hash(canonical: &CanonicalCircuit) -> [u32; DIGEST_N_WORDS] {
         let hash = preprocessed_circuit_hash::<Blake2sMerkleChannel>(
-            &canonical.preprocessed_multiverifier,
-            cairo_verifier_root_log_blowup_factor(canonical),
+            canonical.prover.preprocessed_circuit(),
+            cairo_verifier_root_log_blowup_factor(),
         );
         DigestHex::from(hash.0).0
     }
@@ -499,8 +498,8 @@ mod e2e {
     /// The canonical multiverifier's Poseidon252 identity at the root config's blowup.
     fn multiverifier_poseidon_circuit_hash(canonical: &CanonicalCircuit) -> [u32; DIGEST_N_WORDS] {
         let hash = preprocessed_circuit_hash::<Poseidon252MerkleChannel>(
-            &canonical.preprocessed_multiverifier,
-            cairo_verifier_root_log_blowup_factor(canonical),
+            canonical.prover.preprocessed_circuit(),
+            cairo_verifier_root_log_blowup_factor(),
         );
         DigestHex::from(FieldElement252::from_bytes_be(&hash.to_bytes_be()).to_bytes_le()).0
     }
@@ -679,7 +678,7 @@ mod e2e {
         root_proof_format: ProofFormat,
         max_concurrency: NonZeroUsize,
     ) {
-        let canonical = CanonicalCircuit::build(&circuit_registry()).unwrap();
+        let canonical = CanonicalCircuit::build(&circuit_registry(), ProofFormat::Circuit).unwrap();
         fold_and_check(&vec![leaf.clone(); n], dir, &canonical, root_proof_format, max_concurrency);
     }
 
@@ -745,7 +744,7 @@ mod e2e {
         use starknet_crypto::poseidon_hash_many;
 
         let registry = circuit_registry();
-        let canonical = &CanonicalCircuit::build(&registry).unwrap();
+        let canonical = &CanonicalCircuit::build(&registry, ProofFormat::Circuit).unwrap();
         let u32_from_hex =
             |hex: &str| u32::from_str_radix(hex.trim_start_matches("0x"), 16).unwrap();
 
@@ -948,7 +947,7 @@ mod e2e {
             "test invariant: A and B must yield distinct preimages"
         );
 
-        let canonical = CanonicalCircuit::build(&circuit_registry()).unwrap();
+        let canonical = CanonicalCircuit::build(&circuit_registry(), ProofFormat::Circuit).unwrap();
         fold_and_check(
             &[leaf_a.clone(), leaf_b.clone(), leaf_b, leaf_a.clone(), leaf_a.clone(), leaf_a],
             tmp_dir,
