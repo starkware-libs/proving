@@ -64,6 +64,6 @@ A JSON circuit registry, with three top-level fields:
   `input_configs` (by id) of the circuits whose proofs it verifies, and its `circuit_hash`. In
   registries whose definition sets `cairo_verifier_root_fri_params`, it also has a
   `cairo_verifier_root`: the `config` (by id, `cairo_verifier_root`) a tree's root is proven under
-  for either build of the Cairo circuit verifier, the `blake_circuit_hash` computed under it, and
-  the `poseidon_circuit_hash` computed under it with Poseidon252 in place of Blake2s, for the
-  `poseidon252_verifier` build, as a felt252 in one `0x` hex string.
+  for the Cairo circuit verifier, and the `poseidon_circuit_hash` computed under it with
+  Poseidon252 in place of Blake2s, for the `poseidon252_verifier` build, as a felt252 in one `0x`
+  hex string.

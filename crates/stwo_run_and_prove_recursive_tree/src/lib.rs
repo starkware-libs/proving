@@ -15,16 +15,15 @@
 //! verifiable by the same multiverifier circuit (see [`canonical`]).
 //!
 //! The tree's final reduction is special: its proof is the one the fold's consumer verifies, not
-//! another fold, so it is proven and serialized in the requested [`ProofFormat`]. That is the
-//! Cairo circuit verifier's by default, as the applicative root task, or its
-//! `poseidon252_verifier` build's, as the outer bootloader's verifier task. Internal folds use the
-//! Blake2s channel the multiverifier circuit verifies. A single-leaf tree folds its leaf with
-//! itself (the multiverifier verifies the same proof in both slots), so the root is always a
-//! multiverifier proof in the requested format. A root for either Cairo verifier build is proven
-//! under the registry's `cairo_verifier_root` config, whose FRI params can differ from the folds'.
-//! Every fold proof's circuit hash is compared to the registry's multiverifier entry: an internal
-//! node's to its Blake2s identity, such a root's to the root's own, Blake2s or the Poseidon252
-//! felt of the outer root.
+//! another fold, so it is proven and serialized in the requested [`ProofFormat`]. For the outer
+//! bootloader's verifier task that is the format of the Cairo circuit verifier built with
+//! `poseidon252_verifier`. Internal folds use the Blake2s channel the multiverifier circuit
+//! verifies. A single-leaf tree folds its leaf with itself (the multiverifier verifies the same
+//! proof in both slots), so the root is always a multiverifier proof in the requested format. A
+//! root for the Cairo circuit verifier is proven under the registry's `cairo_verifier_root`
+//! config, whose FRI params can differ from the folds'. Every fold proof's circuit hash is
+//! compared to the registry's multiverifier entry: an internal node's to its Blake2s identity,
+//! such a root's to its Poseidon252 felt.
 //!
 //! Outputs written for the root layer: the root proof (see above) and a nested packed JSON tree
 //! mirroring the fold, with `Composite` verifier nodes down to each leaf's `Plain` node carrying
@@ -87,12 +86,6 @@ pub enum RecursiveTreeError {
          describes {expected:?}; the registry does not match the circuits this binary builds."
     )]
     MultiverifierCircuitHash { expected: DigestHex, got: DigestHex },
-    #[error(
-        "The root fold proven here hashes to {got:?}, but the circuit registry's multiverifier \
-         `cairo_verifier_root.blake_circuit_hash` is {expected:?}; the registry does not match \
-         the circuits this binary builds."
-    )]
-    RootCircuitHash { expected: DigestHex, got: DigestHex },
     #[error(
         "The root fold proven here hashes to {got:#x} under Poseidon252, but the circuit \
          registry's multiverifier `cairo_verifier_root.poseidon_circuit_hash` is {expected:#x}; \
@@ -203,7 +196,7 @@ pub fn stwo_run_and_prove_recursive_tree(
         .then(|| unpacking::validate_applicative_inputs(&leaves, registry))
         .transpose()?;
     // Likewise a root for a Cairo circuit verifier that the registry does not describe.
-    if matches!(root_proof_format, ProofFormat::CairoVerifier | ProofFormat::PoseidonCairoVerifier)
+    if root_proof_format == ProofFormat::PoseidonCairoVerifier
         && registry.multiverifier()?.cairo_verifier_root.is_none()
     {
         return Err(RecursiveTreeError::NoCairoVerifierRoot);
@@ -219,12 +212,7 @@ pub fn stwo_run_and_prove_recursive_tree(
     let leaf_digests: Vec<_> =
         current_layer.iter().map(|entry| entry.proof_data.output_digest.0).collect();
 
-    // The applicative flow's root is the unpacking verifier's input, an ordinary circuit proof.
-    let fold_format = match root_proof_format {
-        ProofFormat::ApplicativeCircuit => ProofFormat::Circuit,
-        other => other,
-    };
-    let root = fold_entries(current_layer, &canonical, max_concurrency, fold_format)?;
+    let root = fold_entries(current_layer, &canonical, max_concurrency, root_proof_format)?;
     info!("Recursive tree reduction complete.");
 
     match applicative_inputs {
@@ -241,14 +229,13 @@ pub fn stwo_run_and_prove_recursive_tree(
             let proof_json = serde_json::to_string_pretty(&unpacking_proof)?;
             output::write_outputs(proof_json.as_bytes(), &packed_node, outputs)
         }
-        None => output::write_root_outputs(&root, root_proof_format, outputs),
+        None => output::write_root_outputs(&root, outputs),
     }
 }
 
-/// Folds the layer-0 `entries` (in order) up to the tree's single root entry. Split out of
-/// [`stwo_run_and_prove_recursive_tree`] so the e2e test can drive the fold from hand-built
-/// entries (its fixture proof's output values are not derivable from a leaf output preimage).
-pub(crate) fn fold_entries(
+/// Folds the layer-0 entries in order. Only the final fold takes `root_proof_format` (see
+/// [`reduce_pair`]).
+fn fold_entries(
     entries: Vec<LayerEntry>,
     canonical: &CanonicalCircuit,
     max_concurrency: NonZeroUsize,
@@ -272,10 +259,7 @@ pub(crate) fn fold_entries(
     let mut layer_idx: usize = 0;
     while current_layer.len() > 1 {
         info!(layer_idx, n_entries = current_layer.len(), "Reducing recursive-tree layer.");
-        // A two-entry layer folds into the tree's single root: that final reduction produces the
-        // proof the fold's consumer verifies, in `root_proof_format` (see `reduce_pair`).
-        let proof_format =
-            if current_layer.len() == 2 { root_proof_format } else { ProofFormat::Circuit };
+        let proof_format = (current_layer.len() == 2).then_some(root_proof_format);
 
         let mut tuples = current_layer.into_iter().tuples();
         let pairs: Vec<(LayerEntry, LayerEntry)> = tuples.by_ref().collect();
@@ -337,13 +321,13 @@ fn build_worker_pools(n_pools: usize) -> Vec<rayon::ThreadPool> {
 fn reduce_layer_pairs(
     pairs: Vec<(LayerEntry, LayerEntry)>,
     layer_idx: usize,
-    proof_format: ProofFormat,
+    root_proof_format: Option<ProofFormat>,
     canonical: &CanonicalCircuit,
     max_concurrency: usize,
     pools: &mut Vec<rayon::ThreadPool>,
 ) -> Result<Vec<LayerEntry>, RecursiveTreeError> {
     let reduce = |(pair_idx, (left, right)): (usize, (LayerEntry, LayerEntry))| {
-        reduce_pair(left, right, layer_idx + 1, pair_idx, canonical, proof_format)
+        reduce_pair(left, right, layer_idx + 1, pair_idx, canonical, root_proof_format)
     };
 
     let mut next_layer = Vec::with_capacity(pairs.len());

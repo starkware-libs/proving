@@ -105,22 +105,17 @@ pub struct Multiverifier {
     pub cairo_verifier_root: Option<CairoVerifierRoot>,
 }
 
-/// The multiverifier as the root of a tree that a Cairo circuit verifier verifies. Such a root is
-/// proven under a config of its own, so its FRI params can differ from the folds'. Both builds of
-/// the Cairo circuit verifier, the default one and `poseidon252_verifier`, verify roots proven
-/// under that config.
+/// The multiverifier as the root of a tree that the Cairo circuit verifier verifies. Such a root
+/// is proven under a config of its own, so its FRI params can differ from the folds'.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct CairoVerifierRoot {
     /// Key into `CircuitRegistry::circuit_proof_configs`: the config the root is proven with,
-    /// which both builds of the Cairo circuit verifier pin. It has the multiverifier's component
-    /// log sizes.
+    /// which the Cairo circuit verifier pins. It has the multiverifier's component log sizes.
     pub config: String,
-    /// The multiverifier's circuit hash under Blake2s, at that config's blowup: the root's
-    /// identity for the default build.
-    pub blake_circuit_hash: DigestHex,
-    /// The same identity under Poseidon252, for the `poseidon252_verifier` build, which hashes
-    /// this felt252, with the circuit's outputs, into its own output. Serialized as one `0x` hex
-    /// string, the felt's own form, not as `DigestHex`.
+    /// The multiverifier's circuit hash under Poseidon252, at that config's blowup: the root's
+    /// identity for the `poseidon252_verifier` build, which hashes this felt252, with the
+    /// circuit's outputs, into its own output. Serialized as one `0x` hex string, the felt's own
+    /// form, not as `DigestHex`.
     pub poseidon_circuit_hash: FieldElement252,
 }
 

@@ -176,7 +176,7 @@ fn test_packed_node_serializes_leaf_and_internal() {
 /// the registry's circuit hashes are checked against the fold proofs by the e2e tests).
 #[test]
 fn test_canonical_circuit_builds_with_matching_preprocessed_root() {
-    CanonicalCircuit::build(&circuit_registry(), ProofFormat::Circuit)
+    CanonicalCircuit::build(&circuit_registry(), ProofFormat::ApplicativeCircuit)
         .expect("canonical circuit should build and match the registry");
 }
 
@@ -193,7 +193,9 @@ fn test_canonical_circuit_rejects_cairo_verifier_root_config_of_other_sizes() {
     root_config.component_log_sizes.eq += 1;
     let root_sizes = root_config.component_log_sizes.clone();
 
-    match CanonicalCircuit::build(&registry, ProofFormat::Circuit).err().expect("the sizes differ")
+    match CanonicalCircuit::build(&registry, ProofFormat::ApplicativeCircuit)
+        .err()
+        .expect("the sizes differ")
     {
         RecursiveTreeError::CairoVerifierRootSizes { expected, got } => {
             assert_eq!(expected, multiverifier_sizes);
@@ -203,10 +205,10 @@ fn test_canonical_circuit_rejects_cairo_verifier_root_config_of_other_sizes() {
     }
 }
 
-/// A root for either Cairo verifier build needs the registry's `cairo_verifier_root`; without one
+/// A root for the Cairo circuit verifier needs the registry's `cairo_verifier_root`; without one
 /// the fold fails before any proving, so the leaf's proof is a placeholder.
 #[test]
-fn test_cairo_verifier_root_formats_need_a_registry_cairo_verifier_root() {
+fn test_cairo_verifier_root_needs_a_registry_cairo_verifier_root() {
     let mut registry = circuit_registry();
     registry.multiverifiers[0].cairo_verifier_root = None;
     let leaf = LeafInput {
@@ -221,17 +223,15 @@ fn test_cairo_verifier_root_formats_need_a_registry_cairo_verifier_root() {
         },
     };
     let unused = Path::new("unused");
-    for format in [ProofFormat::CairoVerifier, ProofFormat::PoseidonCairoVerifier] {
-        let err = stwo_run_and_prove_recursive_tree(
-            vec![leaf.clone()],
-            &registry,
-            &RootOutputPaths { proof: unused, packed_node_tree: unused },
-            NonZeroUsize::new(1).unwrap(),
-            format,
-        )
-        .unwrap_err();
-        assert!(matches!(err, RecursiveTreeError::NoCairoVerifierRoot), "{format:?}: {err}");
-    }
+    let err = stwo_run_and_prove_recursive_tree(
+        vec![leaf],
+        &registry,
+        &RootOutputPaths { proof: unused, packed_node_tree: unused },
+        NonZeroUsize::new(1).unwrap(),
+        ProofFormat::PoseidonCairoVerifier,
+    )
+    .unwrap_err();
+    assert!(matches!(err, RecursiveTreeError::NoCairoVerifierRoot), "{err}");
 }
 
 /// The applicative flow rejects, before any proving, what its unpacking verifier could not take:
@@ -431,7 +431,6 @@ mod e2e {
     use circuits::hash::DIGEST_N_WORDS;
     use leaf_proof_format::{DigestHex, PackedNode};
     use starknet_types_core::felt::Felt as FieldElement252;
-    use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
     use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleChannel;
     use stwo_cairo_serialize::CairoDeserialize;
     use stwo_cairo_utils::file_utils::repo_root;
@@ -484,17 +483,6 @@ mod e2e {
         let multiverifier = registry.multiverifier().unwrap();
         let root = multiverifier.cairo_verifier_root.as_ref().expect("the registry has a root");
         registry.config(&root.config).unwrap().fri_params.log_blowup_factor
-    }
-
-    /// The canonical multiverifier's Blake2s identity at the root config's blowup, the
-    /// registry's `cairo_verifier_root.blake_circuit_hash`: what a root for the default Cairo
-    /// verifier build carries.
-    fn multiverifier_root_circuit_hash(canonical: &CanonicalCircuit) -> [u32; DIGEST_N_WORDS] {
-        let hash = preprocessed_circuit_hash::<Blake2sMerkleChannel>(
-            canonical.prover.preprocessed_circuit(),
-            cairo_verifier_root_log_blowup_factor(),
-        );
-        DigestHex::from(hash.0).0
     }
 
     /// The canonical multiverifier's Poseidon252 identity at the root config's blowup.
@@ -597,7 +585,7 @@ mod e2e {
     }
 
     /// Folds the leaves with [`stwo_run_and_prove_recursive_tree`] and checks the packed tree
-    /// against an independent recomputation. A root for a Cairo circuit verifier is also verified
+    /// against an independent recomputation. A root for the Cairo circuit verifier is also verified
     /// with scarb, and its output digest is checked against the same recomputation.
     fn fold_and_check(
         leaves: &[LeafInput],
@@ -619,30 +607,24 @@ mod e2e {
         )
         .unwrap();
 
-        let cairo_verifier_features = match root_proof_format {
-            ProofFormat::CairoVerifier => Some("qm31_opcode"),
-            ProofFormat::PoseidonCairoVerifier => Some("poseidon252_verifier"),
-            ProofFormat::Circuit | ProofFormat::ApplicativeCircuit => None,
-        };
-        if let Some(features) = cairo_verifier_features {
-            scarb_verify(&dir.join("root.proof"), features);
+        let is_cairo_verifier_root = root_proof_format == ProofFormat::PoseidonCairoVerifier;
+        if is_cairo_verifier_root {
+            scarb_verify(&dir.join("root.proof"));
         }
 
         // Independently recompute the whole tree (topology + hashed output values) from the leaves.
-        // A root for a Cairo circuit verifier is proven under its own config, so it carries the
-        // multiverifier's identity at that config's blowup: the Blake2s one, or the felt one under
-        // Poseidon252.
+        // A root for the Cairo circuit verifier is proven under its own config, so it carries the
+        // multiverifier's felt identity at that config's blowup.
         let fold_circuit_hash = multiverifier_circuit_hash(canonical);
         let root_circuit_hash = match root_proof_format {
-            ProofFormat::CairoVerifier => multiverifier_root_circuit_hash(canonical),
             ProofFormat::PoseidonCairoVerifier => multiverifier_poseidon_circuit_hash(canonical),
-            ProofFormat::Circuit | ProofFormat::ApplicativeCircuit => fold_circuit_hash,
+            ProofFormat::ApplicativeCircuit => fold_circuit_hash,
         };
         let expected = expected_root(leaves, fold_circuit_hash, root_circuit_hash);
 
-        // A root for a Cairo circuit verifier is that verifier's arguments stream, which opens
+        // A root for the Cairo circuit verifier is that verifier's arguments stream, which opens
         // with the proof's claim, the circuit's output digest.
-        if cairo_verifier_features.is_some() {
+        if is_cairo_verifier_root {
             assert_eq!(
                 cairo_verifier_proof_claim(&dir.join("root.proof")),
                 CairoCircuitClaim { output_digest: expected.output_digest.into() },
@@ -667,7 +649,8 @@ mod e2e {
         root_proof_format: ProofFormat,
         max_concurrency: NonZeroUsize,
     ) {
-        let canonical = CanonicalCircuit::build(&circuit_registry(), ProofFormat::Circuit).unwrap();
+        let canonical =
+            CanonicalCircuit::build(&circuit_registry(), ProofFormat::ApplicativeCircuit).unwrap();
         fold_and_check(&vec![leaf.clone(); n], dir, &canonical, root_proof_format, max_concurrency);
     }
 
@@ -733,7 +716,8 @@ mod e2e {
         use starknet_crypto::poseidon_hash_many;
 
         let registry = circuit_registry();
-        let canonical = &CanonicalCircuit::build(&registry, ProofFormat::Circuit).unwrap();
+        let canonical =
+            &CanonicalCircuit::build(&registry, ProofFormat::ApplicativeCircuit).unwrap();
         let u32_from_hex =
             |hex: &str| u32::from_str_radix(hex.trim_start_matches("0x"), 16).unwrap();
 
@@ -886,13 +870,13 @@ mod e2e {
         CairoCircuitClaim::deserialize(&mut felts.iter())
     }
 
-    /// Runs the Cairo circuit verifier in `stwo_cairo_verifier/`, built with `features`, on a
-    /// Cairo-verifier-format root proof. Needs `scarb` on PATH (see `.tool-versions`). This is what
-    /// catches a circuit change the Cairo verifier cannot verify.
-    fn scarb_verify(root_proof: &Path, features: &str) {
+    /// Runs the Cairo circuit verifier in `stwo_cairo_verifier/`, built with
+    /// `poseidon252_verifier`, on a root proof in its format. Needs `scarb` on PATH (see
+    /// `.tool-versions`). This is what catches a circuit change the Cairo verifier cannot verify.
+    fn scarb_verify(root_proof: &Path) {
         let status = std::process::Command::new("scarb")
             .args(["--profile", "proving", "execute", "-p", "stwo_circuit_verifier"])
-            .args(["--features", features, "--output", "none", "--arguments-file"])
+            .args(["--features", "poseidon252_verifier", "--output", "none", "--arguments-file"])
             .arg(root_proof)
             .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../stwo_cairo_verifier"))
             .status()
@@ -909,7 +893,7 @@ mod e2e {
             &GENERATED_LEAF,
             1,
             tmp.path(),
-            ProofFormat::CairoVerifier,
+            ProofFormat::PoseidonCairoVerifier,
             NonZeroUsize::new(1).unwrap(),
         );
     }
@@ -941,12 +925,13 @@ mod e2e {
             "test invariant: A and B must yield distinct preimages"
         );
 
-        let canonical = CanonicalCircuit::build(&circuit_registry(), ProofFormat::Circuit).unwrap();
+        let canonical =
+            CanonicalCircuit::build(&circuit_registry(), ProofFormat::ApplicativeCircuit).unwrap();
         fold_and_check(
             &[leaf_a.clone(), leaf_b.clone(), leaf_b, leaf_a.clone(), leaf_a.clone(), leaf_a],
             tmp_dir,
             &canonical,
-            ProofFormat::CairoVerifier,
+            ProofFormat::PoseidonCairoVerifier,
             NonZeroUsize::new(2).unwrap(),
         );
     }

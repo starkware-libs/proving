@@ -45,13 +45,12 @@ pub struct CanonicalCircuit {
 /// The prover of a root for a Cairo circuit verifier, and the identity that root is held to.
 ///
 /// The root is the same multiverifier circuit, proven under the registry's `cairo_verifier_root`
-/// config, which both builds of the Cairo circuit verifier pin. The prover shares the canonical
-/// prover's twiddles and column pool.
-pub enum CairoVerifierRoot {
-    /// A root for the default build, held to a Blake2s identity.
-    Blake { prover: CircuitProver<Blake2sMerkleChannel>, circuit_hash: DigestHex },
-    /// A root for the `poseidon252_verifier` build, held to a felt identity.
-    Poseidon { prover: CircuitProver<Poseidon252MerkleChannel>, circuit_hash: FieldElement252 },
+/// config, which the Cairo circuit verifier pins. The prover shares the canonical prover's
+/// twiddles and column pool.
+pub struct CairoVerifierRoot {
+    pub prover: CircuitProver<Poseidon252MerkleChannel>,
+    /// The felt identity a root for the `poseidon252_verifier` build is held to.
+    pub circuit_hash: FieldElement252,
 }
 
 impl CanonicalCircuit {
@@ -61,7 +60,7 @@ impl CanonicalCircuit {
     /// produced with and the padding target every circuit here is built to, and its entry supplies
     /// the hashes the fold proofs are checked against and, when it has a root for a Cairo circuit
     /// verifier, that root's config. The root's prover is built only when `root_proof_format` is
-    /// one of the Cairo verifier formats.
+    /// `PoseidonCairoVerifier`.
     pub fn build(
         registry: &CircuitRegistry,
         root_proof_format: ProofFormat,
@@ -115,15 +114,7 @@ impl CanonicalCircuit {
                     });
                 }
                 match root_proof_format {
-                    ProofFormat::CairoVerifier => Some(CairoVerifierRoot::Blake {
-                        prover: CircuitProver::with_caches(
-                            &mut multiverifier_context,
-                            root_proof_config.fri_params,
-                            prover.caches().clone(),
-                        ),
-                        circuit_hash: root.blake_circuit_hash,
-                    }),
-                    ProofFormat::PoseidonCairoVerifier => Some(CairoVerifierRoot::Poseidon {
+                    ProofFormat::PoseidonCairoVerifier => Some(CairoVerifierRoot {
                         prover: CircuitProver::with_caches(
                             &mut multiverifier_context,
                             root_proof_config.fri_params,
@@ -131,7 +122,7 @@ impl CanonicalCircuit {
                         ),
                         circuit_hash: root.poseidon_circuit_hash,
                     }),
-                    ProofFormat::Circuit | ProofFormat::ApplicativeCircuit => None,
+                    ProofFormat::ApplicativeCircuit => None,
                 }
             }
             None => None,

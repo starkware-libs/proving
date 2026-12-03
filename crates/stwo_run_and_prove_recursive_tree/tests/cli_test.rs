@@ -19,6 +19,8 @@ fn test_invalid_program_input_exits_nonzero() {
         .arg(dir.join("pout"))
         .arg("--circuit_registry_json")
         .arg(canonical_small_for_tests_circuit_registry_path())
+        .arg("--proof_format")
+        .arg("poseidon_cairo_verifier")
         .status()
         .expect("spawn recursive-tree binary");
     assert!(!status.success(), "binary should exit non-zero on malformed input, got: {status:?}",);
@@ -51,6 +53,8 @@ fn test_single_leaf_cli_succeeds() {
         .arg(dir.join("root_packed.json"))
         .arg("--circuit_registry_json")
         .arg(canonical_small_for_tests_circuit_registry_path())
+        .arg("--proof_format")
+        .arg("poseidon_cairo_verifier")
         .status()
         .expect("spawn recursive-tree binary");
 

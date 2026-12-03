@@ -146,7 +146,7 @@ pub(crate) fn validate_applicative_inputs<'a>(
 }
 
 /// Proves the applicative unpacking verifier over the folded tree:
-/// - `root`: the inner fold's root proof data, in the `Circuit` proof format;
+/// - `root`: the inner fold's root, a typed circuit proof with its public data;
 /// - `packed_node`: its packed tree;
 /// - `leaf_digests`: the layer-0 output digests in fold order, the wrapper leaf's first;
 /// - `inputs`: what `validate_applicative_inputs` checked, the registry's unpacking verifier entry

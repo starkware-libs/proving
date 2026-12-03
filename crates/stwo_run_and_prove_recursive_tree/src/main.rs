@@ -50,23 +50,15 @@ struct Args {
     max_concurrency: NonZeroUsize,
 
     /// Who consumes the root proof:
-    /// - `cairo_verifier` (the default) emits the Cairo circuit verifier's felt252 arguments
-    ///   stream, the root proven under the registry's `cairo_verifier_root` config. The registry
-    ///   must have one.
-    /// - `poseidon_cairo_verifier` emits the same for the verifier built with
-    ///   `poseidon252_verifier` (the outer bootloader's), the root proven with the Poseidon252
-    ///   Merkle channel under the same config.
-    /// - `circuit` emits CircuitSerialize bytes for an enclosing circuit.
+    /// - `poseidon_cairo_verifier` emits the felt252 arguments stream of the Cairo circuit
+    ///   verifier built with `poseidon252_verifier` (the outer bootloader's), the root proven with
+    ///   the Poseidon252 Merkle channel under the registry's `cairo_verifier_root` config. The
+    ///   registry must have one.
     /// - `applicative_circuit` takes the first leaf as the aggregator wrapper's and the others as
     ///   its tasks', in the wrapper's task order, proves the applicative unpacking verifier over
     ///   the folded tree, and emits that proof in the `leaf_prover` output format, as the outer
     ///   tree's leaf.
-    #[clap(
-        long = "proof_format",
-        value_enum,
-        default_value_t = ProofFormat::CairoVerifier,
-        verbatim_doc_comment
-    )]
+    #[clap(long = "proof_format", value_enum, verbatim_doc_comment)]
     proof_format: ProofFormat,
 }
 
