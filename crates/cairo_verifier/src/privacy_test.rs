@@ -76,10 +76,14 @@ fn test_verify_privacy() {
 #[test]
 fn test_verify_privacy_with_recursion() {
     // Regenerate `test_data/privacy/proof.bin` from the repo root with:
-    // cargo run -r --bin stwo-run-and-prove -- \
-    //     --prover_params_json ./test_data/privacy/prover_params.json \
+    // cargo run -r --bin stwo-vm-runner -- \
     //     --program ./compiled_cairo_programs/privacy_simple_bootloader_compiled.json \
-    //     --program_input ./test_data/privacy/program_input.json \
+    //     --program_input ./test_data/privacy/program_input.json --layout all_cairo_stwo \
+    //     --output_execution_resources_path /tmp/privacy_execution_resources.json \
+    //     --output_prover_input_path /tmp/privacy_prover_input.json
+    // cargo run -r --bin prove -- \
+    //     --prover_input_path /tmp/privacy_prover_input.json \
+    //     --params_json ./test_data/privacy/prover_params.json \
     //     --proof_path ./test_data/privacy/proof.bin --proof-format extended-binary
     let proof_path = get_proof_file_path("privacy");
     let proof_file = File::open(proof_path).unwrap();

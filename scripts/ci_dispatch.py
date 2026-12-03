@@ -105,8 +105,6 @@ RUST_GROUPS: dict[str, Group] = {
         crates=[
             Crate("crates/cairo-program-runner", "cairo-program-runner"),
             Crate("crates/cairo-program-runner-lib", "cairo-program-runner-lib"),
-            Crate("crates/stwo_run_and_prove", "stwo-run-and-prove", stable_check=False),
-            Crate("crates/stwo_run_and_prove_common", "stwo-run-and-prove-common", stable_check=False),
             Crate("crates/stwo_run_and_prove_recursive_tree", "stwo-run-and-prove-recursive-tree", stable_check=False),
             Crate("crates/vm_runner", "stwo-vm-runner"),
             Crate("crates/privacy_prove", "privacy-prove", stable_check=False),

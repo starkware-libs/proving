@@ -3,8 +3,6 @@ paths:
   - "crates/cairo-program-runner/**"
   - "crates/cairo-program-runner-lib/**"
   - "crates/vm_runner/**"
-  - "crates/stwo_run_and_prove/**"
-  - "crates/stwo_run_and_prove_common/**"
   - "crates/stwo_run_and_prove_recursive_tree/**"
   - "crates/privacy_prove/**"
   - "crates/privacy_circuit_verify/**"
@@ -36,11 +34,6 @@ crates/
   vm_runner/                    CLI: run a program in proof-mode config and adapt to
                                 `stwo_cairo_adapter::ProverInput`; writes execution
                                 resources and optionally prover input.  Bin: `stwo-vm-runner`.
-  stwo_run_and_prove/           CLI: run a Cairo program and generate a STWO proof; optionally
-                                verify and save output/debug data.  Bin: `stwo-run-and-prove`.
-  stwo_run_and_prove_common/    Shared abstractions for the run_and_prove* crates — notably
-                                the prover trait that lets consumers mock the slow prove step
-                                in tests (`mock` feature → `MockProverTrait`).
   stwo_run_and_prove_recursive_tree/
                                 Fold an entire applicative recursive proof tree above its
                                 leaves into a single STWO root proof, in one binary invocation.

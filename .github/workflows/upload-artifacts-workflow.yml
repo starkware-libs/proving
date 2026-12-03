@@ -156,16 +156,6 @@ jobs:
           path: "target/release/stwo_vm_runner"
           destination: "sharp-binary-artifacts/stwo_vm_runner_artifacts/${{ env.SHORT_HASH }}/release"
 
-      - name: Rename stwo-run-and-prove binary
-        run: mv target/release/stwo-run-and-prove target/release/stwo_run_and_prove
-
-      - name: Upload stwo_run_and_prove binary to GCP
-        id: upload_stwo_run_and_prove
-        uses: google-github-actions/upload-cloud-storage@c0f6160ff80057923ff50e5e567695cea181ec23 # v2
-        with:
-          path: "target/release/stwo_run_and_prove"
-          destination: "sharp-binary-artifacts/stwo_run_and_prove_artifacts/${{ env.SHORT_HASH }}/release"
-
       - name: Rename leaf-prover binary
         run: mv target/release/leaf-prover target/release/leaf_prover
 
@@ -194,7 +184,6 @@ jobs:
       fail-fast: false
       matrix:
         binary_name:
-          - stwo-run-and-prove
           - leaf-prover
           - stwo_run_and_prove_recursive_tree
         arch:
