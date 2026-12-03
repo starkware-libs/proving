@@ -5,6 +5,7 @@ pub mod utils;
 
 use std::collections::HashSet;
 use std::error::Error;
+use std::sync::LazyLock;
 
 use cairo_vm::types::program::Program;
 use circuit_registry::CircuitRegistry;
@@ -12,7 +13,12 @@ use starknet_types_core::felt::Felt as FieldElement252;
 use starknet_types_core::hash::Blake2Felt252;
 use stwo::core::vcs::blake2_hash::{Blake2sHash, Blake2sHasher};
 
-use crate::consts::{LARGE_PROOFS_CIRCUIT_REGISTRY_JSON, PRIVACY_TRANSACTION_COMPONENTS};
+use crate::consts::{LARGE_PROOFS_CIRCUIT_REGISTRY_JSON, SMALL_PROOFS_CIRCUIT_REGISTRY_JSON};
+
+static LARGE_PROOFS_CIRCUIT_REGISTRY: LazyLock<CircuitRegistry> =
+    LazyLock::new(|| serde_json::from_str(LARGE_PROOFS_CIRCUIT_REGISTRY_JSON).unwrap());
+static SMALL_PROOFS_CIRCUIT_REGISTRY: LazyLock<CircuitRegistry> =
+    LazyLock::new(|| serde_json::from_str(SMALL_PROOFS_CIRCUIT_REGISTRY_JSON).unwrap());
 
 pub struct PrivacyProofOutput {
     /// Proof bytes, laid out as the serialized [`utils::ProofHeader`] of the `privacy-prove` crate
@@ -23,9 +29,9 @@ pub struct PrivacyProofOutput {
     pub output_preimage: Vec<FieldElement252>,
 }
 
-/// Returns [`PRIVACY_TRANSACTION_COMPONENTS`] as a set.
+/// Returns the Cairo components that the small privacy proofs enable.
 pub fn privacy_components() -> HashSet<&'static str> {
-    HashSet::from_iter(PRIVACY_TRANSACTION_COMPONENTS)
+    get_small_proofs_circuit_registry().cairo_components.iter().map(String::as_str).collect()
 }
 
 pub fn get_privacy_bootloader_program() -> Result<Program, Box<dyn Error>> {
@@ -50,6 +56,12 @@ pub fn compute_privacy_bootloader_output_hash(output_preimage: &[FieldElement252
     Blake2sHasher::hash(&byte_stream)
 }
 
-pub fn get_large_proofs_circuit_registry() -> CircuitRegistry {
-    serde_json::from_str(LARGE_PROOFS_CIRCUIT_REGISTRY_JSON).unwrap()
+/// Returns the registry of the large privacy proofs. It is parsed once, on first use.
+pub fn get_large_proofs_circuit_registry() -> &'static CircuitRegistry {
+    &LARGE_PROOFS_CIRCUIT_REGISTRY
+}
+
+/// Returns the registry of the small privacy proofs. It is parsed once, on first use.
+pub fn get_small_proofs_circuit_registry() -> &'static CircuitRegistry {
+    &SMALL_PROOFS_CIRCUIT_REGISTRY
 }

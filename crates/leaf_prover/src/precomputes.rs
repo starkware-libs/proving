@@ -39,7 +39,7 @@ pub struct RecursiveProverPrecomputes {
 
 impl RecursiveProverPrecomputes {
     /// The prover of the Cairo runs.
-    pub fn cairo_prover(&self) -> &CairoProver<Blake2sMerkleChannel> {
+    pub(crate) fn cairo_prover(&self) -> &CairoProver<Blake2sMerkleChannel> {
         &self.cairo_prover
     }
 
@@ -50,7 +50,7 @@ impl RecursiveProverPrecomputes {
     ///
     /// Build every verifier circuit from this config, so each one is the circuit the cached
     /// circuit prover proves.
-    pub fn get_or_init_cairo_verifier_config(
+    pub(crate) fn get_or_init_cairo_verifier_config(
         &self,
         init: impl FnOnce() -> CairoVerifierConfig,
     ) -> &CairoVerifierConfig {
@@ -67,7 +67,7 @@ impl RecursiveProverPrecomputes {
     ///
     /// Every call pads `context` with [`pad_context`], as building the prover does. Padding adds
     /// variables, so a later context needs it to hold the values the cached circuit expects.
-    pub fn get_or_init_circuit_prover(
+    pub(crate) fn get_or_init_circuit_prover(
         &self,
         context: &mut FinalizedContext<QM31>,
         fri_params: FriParams,

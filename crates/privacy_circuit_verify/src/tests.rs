@@ -1,122 +1,83 @@
-use circuits::hash::DIGEST_N_WORDS;
-use circuits::utils::le_u32s_from_bytes;
-use privacy_common::consts::{
-    CAIRO_LOG_BLOWUP_FACTOR, CAIRO_PCS_CONFIG, CAIRO_TRACE_LOG_SIZE, CIRCUIT_LOG_BLOWUP_FACTOR,
-    CIRCUIT_PCS_CONFIG, CIRCUIT_TRACE_LOG_SIZE, PRIVACY_CIRCUIT_PREPROCESSED_COLUMNS,
-    PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT,
-};
-use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
+use std::collections::HashSet;
 
 use crate::{
-    get_cairo_preprocessed_circuit, get_cairo_verifier_config, get_proof_config,
-    get_recursive_circuit_config,
+    get_large_proofs_circuit_registry, get_proof_config, get_recursive_circuit_config,
+    get_small_proofs_circuit_registry,
 };
 
 const CONJECTURED_SECURITY_BITS: u32 = 96;
 
 #[test]
 fn check_proof_config() {
-    let proof_config = get_proof_config(
-        &get_recursive_circuit_config(&PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT).unwrap(),
-    );
-    // All circuit components should be enabled.
-    assert!(proof_config.component_shapes.iter().all(|s| s.trace_columns > 0));
+    for registry in [get_small_proofs_circuit_registry(), get_large_proofs_circuit_registry()] {
+        for leaf_verifier in &registry.leaf_verifiers {
+            let proof_config = get_proof_config(
+                &get_recursive_circuit_config(&leaf_verifier.preprocessed_root.0).unwrap(),
+            );
+            // All circuit components should be enabled.
+            assert!(proof_config.component_shapes.iter().all(|s| s.trace_columns > 0));
+        }
+    }
 }
 
+/// [`get_recursive_circuit_config`] finds a leaf verifier by its preprocessed root alone, so no two
+/// leaf verifiers of the privacy registries may share a root.
 #[test]
-fn check_privacy_recursion_circuit_preprocessed_root() {
-    let cairo_verifier_config = get_cairo_verifier_config().unwrap();
-    let preprocessed_circuit = get_cairo_preprocessed_circuit(&cairo_verifier_config);
-    // The prover commits the preprocessed trace at the config's lifting size, so
-    // `preprocessed_root` must lift to the same size for the roots to match.
-    let log_blowup_factor = CIRCUIT_PCS_CONFIG.fri_params.log_blowup_factor;
-    assert_eq!(
-        preprocessed_circuit.trace_log_size() + log_blowup_factor,
-        CIRCUIT_PCS_CONFIG.preprocessed_lifting_log_size
-    );
-    let root_hash =
-        preprocessed_circuit.preprocessed_root::<Blake2sMerkleChannel>(log_blowup_factor);
-    let raw_words: [u32; 8] = le_u32s_from_bytes(root_hash.0);
-
-    assert_eq!(raw_words, PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT);
+fn check_leaf_verifier_roots_are_distinct() {
+    let roots: Vec<_> = [get_small_proofs_circuit_registry(), get_large_proofs_circuit_registry()]
+        .into_iter()
+        .flat_map(|registry| &registry.leaf_verifiers)
+        .map(|leaf_verifier| leaf_verifier.preprocessed_root.0)
+        .collect();
+    assert_eq!(roots.iter().collect::<HashSet<_>>().len(), roots.len());
 }
 
 #[test]
 fn check_circuit_verifier_configs() {
-    let cairo_verifier_config = get_cairo_verifier_config().unwrap();
-    let preprocessed_circuit = get_cairo_preprocessed_circuit(&cairo_verifier_config);
+    for registry in [get_small_proofs_circuit_registry(), get_large_proofs_circuit_registry()] {
+        // Check that the circuit pcs config is secure enough
+        for circuit_proof_config in registry.circuit_proof_configs.values() {
+            assert!(
+                circuit_proof_config.fri_params.pow_bits
+                    + circuit_proof_config.fri_params.n_queries as u32
+                        * circuit_proof_config.fri_params.log_blowup_factor
+                    >= CONJECTURED_SECURITY_BITS,
+                "The recursive circuit pcs config is not secure enough."
+            );
+        }
 
-    // Compare fields of the circuit config that are easily computed from the preprocessed circuit
-    // to the expected values
-    assert_eq!(
-        preprocessed_circuit.trace_log_size() + CIRCUIT_LOG_BLOWUP_FACTOR,
-        CIRCUIT_PCS_CONFIG.trace_lifting_log_size
-    );
-    // The output gates, excluding the `u` constant wire, hold the output digest's words.
-    assert_eq!(preprocessed_circuit.n_outputs, DIGEST_N_WORDS);
-    let actual_columns: Vec<(String, u32)> = preprocessed_circuit
-        .preprocessed_trace
-        .log_sizes()
-        .into_iter()
-        .map(|(id, log_size)| (id.id, log_size))
-        .collect();
-    let expected_columns: Vec<(String, u32)> = PRIVACY_CIRCUIT_PREPROCESSED_COLUMNS
-        .iter()
-        .map(|&(id, log_size)| (id.to_string(), log_size))
-        .collect();
-    assert_eq!(
-        actual_columns, expected_columns,
-        "Update PRIVACY_CIRCUIT_PREPROCESSED_COLUMNS in consts.rs"
-    );
-
-    // Check that the lifting log sizes are correct
-    const {
         assert!(
-            CAIRO_TRACE_LOG_SIZE + CAIRO_LOG_BLOWUP_FACTOR
-                == CAIRO_PCS_CONFIG.trace_lifting_log_size
-        )
-    };
-    const {
+            registry.cairo_prover_params.fri_params.pow_bits
+                + registry.cairo_prover_params.fri_params.n_queries as u32
+                    * registry.cairo_prover_params.fri_params.log_blowup_factor
+                >= CONJECTURED_SECURITY_BITS,
+            "The cairo circuit pcs config is not secure enough."
+        );
+
+        // Without zk blinding the circuit proof reveals values of the Cairo proof it verifies.
         assert!(
-            CIRCUIT_TRACE_LOG_SIZE + CIRCUIT_LOG_BLOWUP_FACTOR
-                == CIRCUIT_PCS_CONFIG.trace_lifting_log_size
-        )
-    };
-
-    // Check that the circuit pcs config is secure enough
-    assert!(
-        CIRCUIT_PCS_CONFIG.fri_params.pow_bits
-            + CIRCUIT_PCS_CONFIG.fri_params.n_queries as u32
-                * CIRCUIT_PCS_CONFIG.fri_params.log_blowup_factor
-            >= CONJECTURED_SECURITY_BITS,
-        "The recursive circuit pcs config is not secure enough."
-    );
-
-    assert!(
-        CAIRO_PCS_CONFIG.fri_params.pow_bits
-            + CAIRO_PCS_CONFIG.fri_params.n_queries as u32
-                * CAIRO_PCS_CONFIG.fri_params.log_blowup_factor
-            >= CONJECTURED_SECURITY_BITS,
-        "The cairo circuit pcs config is not secure enough."
-    );
+            registry.leaf_verifiers.iter().all(|leaf_verifier| leaf_verifier.zk_blinding),
+            "A privacy leaf verifier has no zk blinding."
+        );
+    }
 }
 
 #[cfg(feature = "slow-tests")]
 pub mod slow_tests {
     use std::path::PathBuf;
-    use std::sync::Arc;
 
     use cairo_vm::vm::runners::cairo_pie::CairoPie;
     use circuit_params::assert_committed_registry_is_up_to_date;
-    use leaf_prover::precomputes::RecursiveProverPrecomputes;
+    use circuits::utils::le_u32s_from_bytes;
     use privacy_common::consts::{
-        MAX_RECURSIVE_PROOF_UNCOMPRESSED_BYTES, PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT,
-        RECURSIVE_PROOF_UNCOMPRESSED_BYTES,
+        MAX_RECURSIVE_PROOF_UNCOMPRESSED_BYTES, RECURSIVE_PROOF_UNCOMPRESSED_BYTES,
     };
-    use privacy_prove::privacy_recursive_prove;
+    use privacy_prove::{privacy_recursive_prove, small_proofs_prover};
     use tracing_subscriber::fmt;
 
-    use crate::{get_proof_config, get_recursive_circuit_config};
+    use crate::{
+        get_proof_config, get_recursive_circuit_config, get_small_proofs_circuit_registry,
+    };
 
     #[test]
     fn check_recursive_circuit_proof_deserializes() {
@@ -125,13 +86,21 @@ pub mod slow_tests {
         let project_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let pie_path = project_dir.join("../privacy_prove/test_data/privacy_tx_cairo_pie.zip");
         let pie = CairoPie::read_zip_file(&pie_path).unwrap();
-        let precomputes = Arc::new(RecursiveProverPrecomputes::default());
-        let proof_output = privacy_recursive_prove(pie, precomputes).unwrap();
+        let proof_output = privacy_recursive_prove(pie, &small_proofs_prover().unwrap()).unwrap();
+        let (header, compressed_proof) = crate::split_proof_header(&proof_output.proof).unwrap();
 
-        let proof_config = get_proof_config(
-            &get_recursive_circuit_config(&PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT).unwrap(),
+        // The config lookup below accepts a root of either registry. A small proof must carry a
+        // root of the small one.
+        let preprocessed_root = le_u32s_from_bytes(header.preprocessed_root);
+        assert!(
+            get_small_proofs_circuit_registry()
+                .leaf_verifiers
+                .iter()
+                .any(|leaf_verifier| leaf_verifier.preprocessed_root.0 == preprocessed_root),
+            "The small proof's root is not a leaf verifier of the small proofs registry."
         );
-        let (_header, compressed_proof) = crate::split_proof_header(&proof_output.proof).unwrap();
+        let proof_config =
+            get_proof_config(&get_recursive_circuit_config(&preprocessed_root).unwrap());
         let proof_bytes =
             crate::decompress_proof(compressed_proof, MAX_RECURSIVE_PROOF_UNCOMPRESSED_BYTES)
                 .unwrap();
@@ -145,14 +114,13 @@ pub mod slow_tests {
     }
 
     #[test]
-    fn check_max_recursive_proof_uncompressed_size() {
+    fn check_small_proof_uncompressed_size() {
         let _ = fmt().with_max_level(tracing::Level::INFO).try_init();
 
         let project_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let pie_path = project_dir.join("../privacy_prove/test_data/privacy_tx_cairo_pie.zip");
         let pie = CairoPie::read_zip_file(&pie_path).unwrap();
-        let precomputes = Arc::new(RecursiveProverPrecomputes::default());
-        let proof_output = privacy_recursive_prove(pie, precomputes).unwrap();
+        let proof_output = privacy_recursive_prove(pie, &small_proofs_prover().unwrap()).unwrap();
 
         let (_header, compressed_proof) = crate::split_proof_header(&proof_output.proof).unwrap();
         let proof_bytes = zstd::decode_all(compressed_proof).unwrap();
@@ -172,5 +140,15 @@ pub mod slow_tests {
             "circuit_registry_definitions/privacy_large_proofs/definition.json";
 
         assert_committed_registry_is_up_to_date(LARGE_REGISTRY_DEFINITION, LARGE_REGISTRY_PATH);
+    }
+
+    #[test]
+    fn small_proofs_registry_matches_definition() {
+        const SMALL_REGISTRY_PATH: &str =
+            "crates/privacy_common/small_proofs_circuit_registry.json";
+        const SMALL_REGISTRY_DEFINITION: &str =
+            "circuit_registry_definitions/privacy_small_proofs/definition.json";
+
+        assert_committed_registry_is_up_to_date(SMALL_REGISTRY_DEFINITION, SMALL_REGISTRY_PATH);
     }
 }

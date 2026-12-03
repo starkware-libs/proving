@@ -17,12 +17,7 @@ zstd.workspace = true
 circuit-registry.workspace = true
 privacy_common.workspace = true
 
-# stwo cairo
-cairo-air.workspace = true
-stwo-cairo-common.workspace = true
-
 # stwo circuits
-circuit-cairo-verifier.workspace = true
 circuits-stark-verifier.workspace = true
 circuits.workspace = true
 circuit-serialize.workspace = true
@@ -31,7 +26,6 @@ circuit-verifier.workspace = true
 
 # stwo
 stwo.workspace = true
-stwo-constraint-framework.workspace = true
 
 [dev-dependencies]
 circuit-params.workspace = true
@@ -39,4 +33,3 @@ cairo-vm.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 privacy-prove.workspace = true
 stwo = { workspace = true, features = ["parallel"] }
-leaf-prover.workspace = true

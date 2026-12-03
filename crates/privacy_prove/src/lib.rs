@@ -1,4 +1,3 @@
-pub mod consts;
 #[cfg(test)]
 mod tests;
 
@@ -6,46 +5,36 @@ use std::error::Error;
 use std::fs::read_to_string;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use anyhow::Result;
 use cairo_program_runner_lib::types::{
     HashFunc, PrivacySimpleBootloaderInput, SimpleBootloaderInput,
 };
-use cairo_program_runner_lib::{ProgramInput, Task, TaskSpec, cairo_run_program};
+use cairo_program_runner_lib::{ProgramInput, Task, TaskSpec};
+use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::vm::runners::cairo_pie::CairoPie;
-use circuit_cairo_verifier::verify::{
-    NON_QUERY_INFO_LEAK, build_and_fill_cairo_verifier_circuit,
-    prepare_cairo_proof_for_circuit_verifier,
-};
-use circuit_common::finalize::pad_context;
-use circuit_prover::prover::prepare_circuit_proof_for_circuit_verifier;
-use circuit_serialize::serialize::CircuitSerialize;
+use circuit_registry::CircuitRegistry;
 use circuits::utils::bytes_from_le_u32s;
-use itertools::{Itertools, chain};
+use itertools::chain;
 use leaf_proof_format::{DigestHex, SerializedLeafProof};
-use leaf_prover::precomputes::RecursiveProverPrecomputes;
-use leaf_prover::prove_leaf::{program_felts, prove_leaf};
-use leaf_prover::verifier_config::leaf_verifier_config;
+use leaf_prover::prove_leaf::LeafProver;
 use privacy_circuit_verify::utils::ProofHeader;
-use privacy_common::consts::{
-    CAIRO_PCS_CONFIG, CIRCUIT_FRI_CONFIG, CIRCUIT_PCS_CONFIG,
-    PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT, PRIVACY_TRANSACTION_COMPONENTS,
-};
 use privacy_common::utils::Version;
 use privacy_common::{
-    PrivacyProofOutput, compute_privacy_bootloader_output_hash, get_large_proofs_circuit_registry,
-    get_privacy_bootloader_program,
+    PrivacyProofOutput, get_large_proofs_circuit_registry, get_privacy_bootloader_program,
+    get_small_proofs_circuit_registry,
 };
 use serde_json::from_str;
 use starknet_types_core::felt::Felt as FieldElement252;
-use stwo_cairo_adapter::ProverInput;
-use stwo_cairo_adapter::adapter::adapt;
-use stwo_cairo_common::preprocessed_columns::preprocessed_trace::PreProcessedTraceVariant;
 use tempfile::NamedTempFile;
-use tracing::{Level, info, span};
 
-use crate::consts::{CAIRO_PROVER_PARAMS, CAIRO_RUN_CONFIG};
+/// The Cairo VM layout of the privacy bootloader's run. It has no `ec_op` builtin.
+///
+/// - Under this layout the bootloader checks a transaction's `ec_op` calls in Cairo, so a
+///   transaction that calls `ec_op` is proven like any other.
+/// - Under a layout with the builtin such a transaction could not be proven, because the privacy
+///   registries have no `ec_op` component.
+const PRIVACY_LAYOUT: LayoutName = LayoutName::stwo_no_ecop;
 
 fn compress_proof(proof_bytes: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(zstd::encode_all(proof_bytes, 3)?)
@@ -68,11 +57,35 @@ fn build_privacy_proof_output(
     Ok(PrivacyProofOutput { proof, output_preimage })
 }
 
-pub fn privacy_recursive_prove_large(pie: CairoPie) -> Result<PrivacyProofOutput, Box<dyn Error>> {
+/// Returns a prover of small privacy proofs. It keeps its caches between proofs, so make one and
+/// pass it to every [`privacy_recursive_prove`] call.
+pub fn small_proofs_prover() -> Result<LeafProver, Box<dyn Error>> {
+    privacy_prover(get_small_proofs_circuit_registry())
+}
+
+fn privacy_prover(circuit_registry: &CircuitRegistry) -> Result<LeafProver, Box<dyn Error>> {
     // Currently, the large privacy proofs use the same component types as the small privacy
     // proofs, so they can use the same bootloader.
     let bootloader = get_privacy_bootloader_program()?;
-    let circuit_registry = get_large_proofs_circuit_registry();
+    Ok(LeafProver::new(bootloader, PRIVACY_LAYOUT, circuit_registry.clone()))
+}
+
+pub fn privacy_recursive_prove_large(pie: CairoPie) -> Result<PrivacyProofOutput, Box<dyn Error>> {
+    // Every large proof gets a new prover, dropped when the proof is done. A kept prover would
+    // hold its column pool between proofs, which is most of a large proof's memory, and its
+    // caches hold one trace size while large proofs come in several.
+    privacy_recursive_prove(pie, &privacy_prover(get_large_proofs_circuit_registry())?)
+}
+
+/// Proves `pie`'s run under the privacy bootloader with `prover`. A caller that wants a small
+/// proof passes the prover [`small_proofs_prover`] makes.
+///
+/// Returns an error when the run is larger than the prover's registry supports. The prover stays
+/// usable.
+pub fn privacy_recursive_prove(
+    pie: CairoPie,
+    prover: &LeafProver,
+) -> Result<PrivacyProofOutput, Box<dyn Error>> {
     let output_preimage_file = NamedTempFile::new()?;
     let output_preimage_path = output_preimage_file.path();
 
@@ -84,81 +97,12 @@ pub fn privacy_recursive_prove_large(pie: CairoPie) -> Result<PrivacyProofOutput
         circuit_preprocessed_root: DigestHex(preprocessed_root),
         circuit_hash: _,
         proof,
-    }: SerializedLeafProof = prove_leaf(
-        &bootloader,
-        Some(ProgramInput::Value(Box::new(bootloader_input))),
-        &circuit_registry,
-        None,
-    )?;
+    }: SerializedLeafProof = prover.prove(Some(ProgramInput::Value(Box::new(bootloader_input))))?;
     // Read the output preimage
     let output_preimage_content = read_to_string(output_preimage_path)?;
     let output_preimage: Vec<FieldElement252> = from_str(&output_preimage_content)?;
 
     build_privacy_proof_output(proof, &preprocessed_root, output_preimage)
-}
-
-pub fn privacy_recursive_prove(
-    pie: CairoPie,
-    precomputes: Arc<RecursiveProverPrecomputes>,
-) -> Result<PrivacyProofOutput, Box<dyn Error>> {
-    let _span = span!(Level::INFO, "privacy_recursive_prove").entered();
-
-    info!("Run privacy bootloader and get the prover input and output preimage");
-    let (prover_input, output_preimage) = run_privacy_bootloader(pie)?;
-
-    info!("Generate the cairo proof");
-    let cairo_proof = precomputes.cairo_prover().prove_cairo(prover_input, CAIRO_PROVER_PARAMS)?;
-    info!("Prepare the cairo proof for the cairo-circuit verifier");
-    let (proof, serialized_aux_data) = prepare_cairo_proof_for_circuit_verifier(&cairo_proof);
-
-    info!("Build the cairo-circuit verifier context");
-    let output_hash = compute_privacy_bootloader_output_hash(&output_preimage);
-    let privacy_bootloader = get_privacy_bootloader_program()?;
-    // Proving the Cairo run above built the preprocessed tree.
-    let cairo_preprocessed_root =
-        precomputes.cairo_prover().preprocessed_tree.get().unwrap().commitment.root();
-    let mut context = build_and_fill_cairo_verifier_circuit(
-        precomputes.get_or_init_cairo_verifier_config(|| {
-            leaf_verifier_config(
-                PreProcessedTraceVariant::CanonicalSmall,
-                &CAIRO_PCS_CONFIG,
-                &PRIVACY_TRANSACTION_COMPONENTS.iter().map(|s| s.to_string()).collect_vec(),
-                Arc::from(program_felts(&privacy_bootloader)),
-                cairo_preprocessed_root.into(),
-                Some(CIRCUIT_FRI_CONFIG.params.n_queries + NON_QUERY_INFO_LEAK),
-            )
-        }),
-        proof,
-        serialized_aux_data,
-        output_hash,
-    );
-    if !context.is_circuit_valid() {
-        return Err("Circuit is not valid".into());
-    };
-    pad_context(&mut context);
-    let circuit_prover =
-        precomputes.get_or_init_circuit_prover(&mut context, CIRCUIT_FRI_CONFIG.params);
-    assert_eq!(
-        circuit_prover.pcs_config(),
-        CIRCUIT_PCS_CONFIG,
-        "The padded circuit must prove under the config the privacy verifier expects."
-    );
-
-    info!("Prove the cairo-circuit verifier");
-    let circuit_proof = circuit_prover.prove_circuit(context.values())?;
-
-    info!("Prepare the circuit proof for the circuit verifier");
-    let (proof_qm31s, _public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
-
-    info!("Serialize and compress the proof");
-    let mut proof_bytes: Vec<u8> = vec![];
-    proof_qm31s.serialize(&mut proof_bytes);
-
-    build_privacy_proof_output(
-        proof_bytes,
-        &PRIVACY_RECURSION_CIRCUIT_PREPROCESSED_ROOT,
-        output_preimage,
-    )
 }
 
 fn build_privacy_bootloader_input(
@@ -175,32 +119,4 @@ fn build_privacy_bootloader_input(
         },
         output_preimage_dump_path: output_preimage_path.to_path_buf(),
     }
-}
-
-fn run_privacy_bootloader(
-    pie: CairoPie,
-) -> Result<(ProverInput, Vec<FieldElement252>), Box<dyn Error>> {
-    let _span = span!(Level::INFO, "get_prover_input").entered();
-
-    let output_preimage_file = NamedTempFile::new()?;
-    let output_preimage_path = output_preimage_file.path();
-    let bootloader_input = build_privacy_bootloader_input(pie, output_preimage_path);
-    let bootloader_program = get_privacy_bootloader_program()?;
-
-    info!("Running the program");
-    let runner = cairo_run_program(
-        &bootloader_program,
-        Some(ProgramInput::Value(Box::new(bootloader_input))),
-        CAIRO_RUN_CONFIG,
-        None,
-    )?;
-
-    info!("Reading the bootloader output preimage");
-    let output_preimage_content = read_to_string(output_preimage_path)?;
-    let output_preimage: Vec<FieldElement252> = from_str(&output_preimage_content)?;
-
-    info!("Adapting the runner output for the prover");
-    let prover_input = adapt(&runner)?;
-
-    Ok((prover_input, output_preimage))
 }
