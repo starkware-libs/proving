@@ -24,8 +24,8 @@ use crate::hints::utils::{get_program_input_value, scope_usize_to_ap};
 /// Implements nondet %{ aggregator_program_hash_function %}
 /// Compiles to: memory[ap] = to_felt_or_relocatable(aggregator_program_hash_function)
 ///
-/// The scope variable is set by the input-loading hint of whichever applicative bootloader is
-/// running (the applicative bootloader or the circuit-unpacking applicative bootloader).
+/// The scope variable is set by the input-loading hint of the bootloader running the aggregator
+/// (the applicative bootloader or the aggregator wrapper).
 pub fn aggregator_program_hash_function_to_ap(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,

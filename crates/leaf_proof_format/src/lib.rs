@@ -69,9 +69,9 @@ pub struct SerializedLeafProof {
 ///       └─ Plain { output_preimage }      // terminal: the leaf task's revealed output
 /// ```
 ///
-/// The tree carries only data that cannot be recomputed: its consumer (the circuit-unpacking
-/// applicative bootloader) rederives every digest — the leaf's hashed output and each fold's
-/// circuit output — bottom-up from the preimages.
+/// The tree carries only data that cannot be recomputed: its consumer (the bootloader's fold tree
+/// unpacker) rederives every digest — the leaf's hashed output and each fold's circuit output —
+/// bottom-up from the preimages.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum PackedNode {
     /// A leaf's hashed-output preimage, the task's program hash followed by the task's raw output.

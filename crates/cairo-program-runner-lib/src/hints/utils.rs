@@ -14,7 +14,7 @@ use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::runners::builtin_runner::OutputBuiltinRunner;
 use cairo_vm::vm::runners::cairo_pie::StrippedProgram;
 use cairo_vm::vm::vm_core::VirtualMachine;
-use leaf_proof_format::{DigestHex, N_DIGEST_WORDS};
+use leaf_proof_format::DigestHex;
 use serde::de::DeserializeOwned;
 use starknet_types_core::felt::Felt as FieldElement252;
 
@@ -128,15 +128,6 @@ pub fn load_words_segment(
 }
 
 /// Loads circuit hashes, flattened to words, into a fresh memory segment and returns its base.
-pub fn load_circuit_hashes_segment(
-    vm: &mut VirtualMachine,
-    circuit_hashes: &[[u32; N_DIGEST_WORDS]],
-) -> Result<MaybeRelocatable, HintError> {
-    let flat: Vec<u32> = circuit_hashes.iter().flatten().copied().collect();
-    load_words_segment(vm, &flat)
-}
-
-/// [`load_circuit_hashes_segment`] for hashes in the [`DigestHex`] wire encoding.
 pub fn load_digests_segment(
     vm: &mut VirtualMachine,
     digests: &[DigestHex],

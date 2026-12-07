@@ -14,8 +14,8 @@ use cairo_vm::vm::vm_core::VirtualMachine;
 use num_traits::ToPrimitive as _;
 use starknet_types_core::felt::Felt as FieldElement252;
 
-use super::circuit_applicative_bootloader_hints::enter_node_scope;
 use super::execute_task_hints::{ALL_BUILTINS, load_program_hint, setup_subtask_with_output};
+use super::fold_tree_unpack_hints::enter_node_scope;
 use super::utils::{get_program_input_value, load_digests_segment};
 use super::{BOOTLOADER_INPUT, BootloaderHintProcessor, SIMPLE_BOOTLOADER_INPUT};
 use crate::hints::fact_topologies::{

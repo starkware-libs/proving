@@ -13,8 +13,8 @@ use cairo_vm::types::layout::CairoLayoutParams;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::program::Program;
 use cairo_vm::vm::runners::cairo_pie::{CairoPie, StrippedProgram};
+use leaf_proof_format::DigestHex;
 pub use leaf_proof_format::PackedNode;
-use leaf_proof_format::{DigestHex, N_DIGEST_WORDS};
 use serde::de::Error as SerdeError;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Number, Value};
@@ -364,32 +364,6 @@ pub struct ConcatAggregatorInput {
     /// The bootloader output holding the task records, every felt a `0x`-prefixed hex string (a
     /// program hash does not fit a JSON number).
     pub bootloader_output: Vec<FieldElement252>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct MockCircuitVerifierInput {
-    pub n_steps: u128,
-    pub circuit_hash: Vec<u32>,
-    pub output_values: Vec<u32>,
-}
-
-/// Input of the circuit-unpacking applicative bootloader (see
-/// `starkware/cairo/bootloaders/circuit_applicative_bootloader/objects.py`).
-#[derive(Debug, Clone, Deserialize)]
-pub struct CircuitApplicativeBootloaderInput {
-    pub aggregator_task: TaskSpec,
-    pub verifier_task: TaskSpec,
-    /// The recursive tree's node tree (its `root_packed.json` content).
-    // TODO(yairv): rename this field (renaming requires changing the field name in the Python
-    // input object too).
-    pub packed_output: PackedNode,
-    /// Supported circuit hashes (eight little-endian u32 words each) — the unpacking's trust
-    /// anchors, split by role: each packed fold node's circuit hash must appear in the
-    /// multiverifier list, each leaf's in the leaf verifier list.
-    pub multiverifier_hashes: Vec<[u32; N_DIGEST_WORDS]>,
-    pub leaf_verifier_hashes: Vec<[u32; N_DIGEST_WORDS]>,
-    #[serde(default)]
-    pub fact_topologies_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

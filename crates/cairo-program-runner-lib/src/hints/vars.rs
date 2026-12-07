@@ -21,7 +21,6 @@ pub const SIMPLE_BOOTLOADER_INPUT: &str = "simple_bootloader_input";
 
 /// Deserialized applicative bootloader input.
 pub const APPLICATIVE_BOOTLOADER_INPUT: &str = "applicative_bootloader_input";
-pub const CIRCUIT_APPLICATIVE_BOOTLOADER_INPUT: &str = "circuit_applicative_bootloader_input";
 
 /// The current node (a `PackedNode`) of the fold tree being unpacked.
 pub const NODE: &str = "node";
@@ -32,8 +31,7 @@ pub const FACT_TOPOLOGIES: &str = "fact_topologies";
 /// Aggregator fact topologies for an applicative bootloader run.
 pub const AGGREGATOR_FACT_TOPOLOGIES: &str = "aggregator_fact_topologies";
 /// The aggregator's program hash function, as a `HashFunc` number, set by the loading hint of the
-/// bootloader running it: the applicative bootloader, the circuit applicative bootloader or the
-/// aggregator wrapper.
+/// bootloader running it: the applicative bootloader or the aggregator wrapper.
 pub const AGGREGATOR_PROGRAM_HASH_FUNCTION: &str = "aggregator_program_hash_function";
 
 /// Simple bootloader tasks.
