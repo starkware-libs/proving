@@ -26,13 +26,11 @@ use cairo_vm::vm::vm_core::VirtualMachine;
 use num_traits::ToPrimitive as _;
 use starknet_types_core::felt::Felt as FieldElement252;
 
-use super::types::HashFunc;
 use super::utils::{get_identifier, get_program_from_task, get_program_identifies};
 use super::{BootloaderHintProcessor, PROGRAM_INPUT, PROGRAM_OBJECT};
 use crate::ProgramInput;
 use crate::hints::fact_topologies::{FactTopology, get_task_fact_topology};
 use crate::hints::load_cairo_pie::load_cairo_pie;
-use crate::hints::program_hash::compute_program_hash_chain;
 use crate::hints::program_loader::ProgramLoader;
 use crate::hints::types::{BootloaderVersion, Task};
 use crate::hints::vars;
@@ -134,42 +132,6 @@ pub fn append_fact_topologies(
         get_task_fact_topology(output_size, &task, output_builtin, output_runner_data)
             .map_err(Into::<HintError>::into)?;
     fact_topologies.push(fact_topology);
-
-    Ok(())
-}
-
-// TODO(idanh): can't find this hint anywhere in the starkware main repo, consider removing it.
-/// Implements
-/// # Validate hash.
-/// from starkware.cairo.bootloaders.hash_program import compute_program_hash_chain
-///
-/// assert memory[ids.output_ptr + 1] == compute_program_hash_chain(task.get_program()), \
-///   'Computed hash does not match input.'";
-pub fn validate_hash(
-    vm: &mut VirtualMachine,
-    exec_scopes: &mut ExecutionScopes,
-    ids_data: &HashMap<String, HintReference>,
-    ap_tracking: &ApTracking,
-) -> Result<(), HintError> {
-    let task: &Rc<Task> = exec_scopes.get_ref(vars::TASK)?;
-    let program = get_program_from_task(task)?;
-
-    let output_ptr = get_ptr_from_var_name("output_ptr", vm, ids_data, ap_tracking)?;
-    let program_hash_ptr = (output_ptr + 1)?;
-
-    let program_hash = vm.get_integer(program_hash_ptr)?.into_owned();
-
-    // Compute the hash of the program
-    let computed_program_hash = compute_program_hash_chain(&program, 0, HashFunc::Pedersen)
-        .map_err(|e| {
-            HintError::CustomHint(format!("Could not compute program hash: {e}").into_boxed_str())
-        })?;
-
-    if program_hash != computed_program_hash {
-        return Err(HintError::AssertionFailed(
-            "Computed hash does not match input".to_string().into_boxed_str(),
-        ));
-    }
 
     Ok(())
 }
@@ -505,46 +467,6 @@ pub fn execute_task_exit_scope(
     exit_scope(exec_scopes)?;
     hint_processor.despawn_subtask();
     Ok(HintExtension::default())
-}
-
-// TODO(idanh): can't find this hint anywhere in the starkware main repo, consider removing it.
-/// Implements
-/// # Validate hash.
-/// from starkware.cairo.bootloaders.hash_program import compute_program_hash_chain
-///
-/// assert memory[ids.output_ptr + 1] == compute_program_hash_chain(
-///     program=task.get_program(),
-///     use_poseidon=bool(ids.use_poseidon)), 'Computed hash does not match input.'
-pub fn bootloader_validate_hash(
-    vm: &mut VirtualMachine,
-    exec_scopes: &mut ExecutionScopes,
-    ids_data: &HashMap<String, HintReference>,
-    ap_tracking: &ApTracking,
-) -> Result<(), HintError> {
-    let program_hash_function: HashFunc = exec_scopes.get(vars::PROGRAM_HASH_FUNCTION)?;
-
-    if program_hash_function == HashFunc::Blake {
-        // No need to compute the hash if the function is Blake, since it's computed by the program
-        // using the dedicated opcodes which use the rust implementation of Blake in the lambdaclass
-        // repo.
-        return Ok(());
-    }
-
-    let task: &Rc<Task> = exec_scopes.get_ref(vars::TASK)?;
-    let program = get_program_from_task(task)?;
-    let output_ptr = get_ptr_from_var_name("output_ptr", vm, ids_data, ap_tracking)?;
-    let program_hash_ptr = (output_ptr + 1)?;
-    let program_hash = vm.get_integer(program_hash_ptr)?.into_owned();
-    let computed_program_hash = compute_program_hash_chain(&program, 0, program_hash_function)
-        .map_err(|e| {
-            HintError::CustomHint(format!("Could not compute program hash: {e}").into_boxed_str())
-        })?;
-    if program_hash != computed_program_hash {
-        return Err(HintError::AssertionFailed(
-            "Computed hash does not match input".to_string().into_boxed_str(),
-        ));
-    }
-    Ok(())
 }
 
 mod util {

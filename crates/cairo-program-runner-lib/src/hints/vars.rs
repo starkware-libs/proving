@@ -13,14 +13,8 @@ pub const FOLD_TREE_BOOTLOADER_INPUT: &str = "fold_tree_bootloader_input";
 /// Saved state of the output builtin.
 pub const OUTPUT_BUILTIN_STATE: &str = "output_builtin_state";
 
-/// Saved state of the output builtin for an applicative bootloader run.
-pub const APPLICATIVE_OUTPUT_BUILTIN_STATE: &str = "applicative_output_builtin_state";
-
 /// Deserialized simple bootloader input.
 pub const SIMPLE_BOOTLOADER_INPUT: &str = "simple_bootloader_input";
-
-/// Deserialized applicative bootloader input.
-pub const APPLICATIVE_BOOTLOADER_INPUT: &str = "applicative_bootloader_input";
 
 /// The current node (a `PackedNode`) of the fold tree being unpacked.
 pub const NODE: &str = "node";
@@ -28,10 +22,8 @@ pub const NODE: &str = "node";
 /// Fact topologies.
 pub const FACT_TOPOLOGIES: &str = "fact_topologies";
 
-/// Aggregator fact topologies for an applicative bootloader run.
-pub const AGGREGATOR_FACT_TOPOLOGIES: &str = "aggregator_fact_topologies";
-/// The aggregator's program hash function, as a `HashFunc` number, set by the loading hint of the
-/// bootloader running it: the applicative bootloader or the aggregator wrapper.
+/// The aggregator's program hash function, as a `HashFunc` number, set by the aggregator wrapper's
+/// loading hint.
 pub const AGGREGATOR_PROGRAM_HASH_FUNCTION: &str = "aggregator_program_hash_function";
 
 /// Simple bootloader tasks.

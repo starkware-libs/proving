@@ -1,5 +1,4 @@
 mod aggregator_wrapper_hints;
-mod applicative_bootloader_hints;
 mod bootloader_hints;
 mod builtin_usage_hints;
 mod codes;
@@ -27,7 +26,6 @@ pub use hint_processors::{BootloaderHintProcessor, MinimalBootloaderHintProcesso
 pub use program_hash::{
     CompiledProgramHashError, ProgramHashError, compiled_program_hash, compute_program_hash_chain,
 };
-use types::{ApplicativeBootloaderInput, BootloaderInput};
 pub use types::{Cairo0Executable, SimpleBootloaderInput, Task, TaskSpec};
-use vars::{APPLICATIVE_BOOTLOADER_INPUT, BOOTLOADER_INPUT, SIMPLE_BOOTLOADER_INPUT};
+use vars::{BOOTLOADER_INPUT, SIMPLE_BOOTLOADER_INPUT};
 pub use vars::{PROGRAM_INPUT, PROGRAM_OBJECT};

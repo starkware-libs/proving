@@ -14,12 +14,8 @@ use cairo_vm::vm::runners::cairo_runner::ResourceTracker;
 use cairo_vm::vm::vm_core::VirtualMachine;
 
 use super::aggregator_wrapper_hints::{
-    dump_aggregated_output_fact_topology, dump_aggregator_wrapper_poseidon_preimage,
-    load_aggregator_wrapper_input,
-};
-use super::applicative_bootloader_hints::{
-    finalize_fact_topologies_and_pages, prepare_aggregator_simple_bootloader_output_segment,
-    prepare_root_task_unpacker_bootloader_output_segment, restore_applicative_output_state,
+    aggregator_program_hash_function_to_ap, dump_aggregated_output_fact_topology,
+    dump_aggregator_wrapper_poseidon_preimage, load_aggregator_wrapper_input,
 };
 use super::builtin_usage_hints::{
     builtin_usage_5_to_ap, builtin_usage_add_other_segment, builtin_usage_add_signature,
@@ -46,13 +42,11 @@ use super::privacy_simple_bootloader_hints::{
 };
 use super::simple_bootloader_hints::{
     simple_bootloader_simulate_ec_op, simple_bootloader_simulate_ecdsa,
-    simple_bootloader_simulate_keccak, simulate_ec_op_assert_false,
-    simulate_ec_op_fill_mem_with_bits_of_m, simulate_ecdsa_compute_w_wr_wz,
-    simulate_ecdsa_fill_mem_with_felt_96_bit_limbs, simulate_ecdsa_get_r_and_s,
-    simulate_keccak_calc_high_low, simulate_keccak_fill_mem_with_state,
+    simple_bootloader_simulate_keccak, simulate_ec_op_fill_mem_with_bits_of_m,
+    simulate_ecdsa_compute_w_wr_wz, simulate_ecdsa_fill_mem_with_felt_96_bit_limbs,
+    simulate_ecdsa_get_r_and_s, simulate_keccak_calc_high_low, simulate_keccak_fill_mem_with_state,
 };
 use super::simple_output_hints::{len_output_to_ap, load_simple_output_input, write_simple_output};
-use crate::hints::applicative_bootloader_hints::aggregator_program_hash_function_to_ap;
 use crate::hints::bootloader_hints::{
     assert_program_address, compute_and_configure_fact_topologies,
     compute_and_configure_fact_topologies_simple, exit_bootloader_task, load_bootloader_task,
@@ -62,15 +56,14 @@ use crate::hints::bootloader_hints::{
 };
 use crate::hints::codes::*;
 use crate::hints::execute_task_hints::{
-    append_fact_topologies, bootloader_validate_hash, determine_use_prev_hash,
-    execute_task_exit_scope, load_program_hint, setup_subtask_for_execution, validate_hash,
-    write_return_builtins_hint,
+    append_fact_topologies, determine_use_prev_hash, execute_task_exit_scope, load_program_hint,
+    setup_subtask_for_execution, write_return_builtins_hint,
 };
 use crate::hints::inner_select_builtins::select_builtin;
 use crate::hints::select_builtins::select_builtins_enter_scope;
 use crate::hints::simple_bootloader_hints::{
-    divide_num_by_2, dump_inner_task_fact_topology, program_hash_function_to_ap, set_ap_to_zero,
-    set_current_task, setup_run_simple_bootloader_before_task_execution,
+    divide_num_by_2, dump_inner_task_fact_topology, program_hash_function_to_ap, set_current_task,
+    setup_run_simple_bootloader_before_task_execution,
 };
 use crate::hints::utils::output_builtin_set_pages_by_size_and_fact_topology;
 
@@ -145,12 +138,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
                 compute_and_configure_fact_topologies_simple(vm, exec_scopes)
             }
             BOOTLOADER_PROGRAM_HASH => program_hash_function_to_ap(vm, exec_scopes),
-            BOOTLOADER_VALIDATE_HASH => bootloader_validate_hash(
-                vm,
-                exec_scopes,
-                &hint_data.ids_data,
-                &hint_data.ap_tracking,
-            ),
             SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION => {
                 setup_run_simple_bootloader_before_task_execution(
                     vm,
@@ -166,9 +153,7 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
             DETERMINE_USE_PREV_HASH => {
                 determine_use_prev_hash(vm, exec_scopes, ids_data, ap_tracking)
             }
-            SIMPLE_BOOTLOADER_ZERO => set_ap_to_zero(vm),
             LOAD_PROGRAM_SEGMENT => load_program_hint(vm, exec_scopes, ids_data, ap_tracking),
-            EXECUTE_TASK_VALIDATE_HASH => validate_hash(vm, exec_scopes, ids_data, ap_tracking),
             EXECUTE_TASK_ASSERT_PROGRAM_ADDRESS => {
                 assert_program_address(vm, exec_scopes, ids_data, ap_tracking)
             }
@@ -186,26 +171,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
             }
             AGGREGATOR_PROGRAM_HASH_FUNCTION_TO_AP => {
                 aggregator_program_hash_function_to_ap(vm, exec_scopes)
-            }
-            APPLICATIVE_LOAD_INPUTS => prepare_aggregator_simple_bootloader_output_segment(
-                vm,
-                exec_scopes,
-                ids_data,
-                ap_tracking,
-            ),
-            APPLICATIVE_SET_UP_UNPACKER_INPUTS => {
-                prepare_root_task_unpacker_bootloader_output_segment(
-                    vm,
-                    exec_scopes,
-                    ids_data,
-                    ap_tracking,
-                )
-            }
-            APPLICATIVE_RESTORE_OUTPUT_BUILTIN_STATE => {
-                restore_applicative_output_state(vm, exec_scopes)
-            }
-            APPLICATIVE_FINALIZE_FACT_TOPOLOGIES_AND_PAGES => {
-                finalize_fact_topologies_and_pages(vm, exec_scopes, ids_data, ap_tracking)
             }
             CIRCUIT_UNPACK_SET_IS_LEAF => {
                 circuit_unpack_set_is_leaf(vm, exec_scopes, ids_data, ap_tracking)
@@ -225,7 +190,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
             SIMULATE_EC_OP_FILL_MEM_WITH_BITS_OF_M => {
                 simulate_ec_op_fill_mem_with_bits_of_m(vm, ids_data, ap_tracking, constants)
             }
-            SIMULATE_EC_OP_ASSERT_FALSE => simulate_ec_op_assert_false(),
             SIMPLE_BOOTLOADER_SIMULATE_KECCAK => {
                 simple_bootloader_simulate_keccak(vm, ids_data, ap_tracking)
             }

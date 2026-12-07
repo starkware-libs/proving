@@ -296,13 +296,6 @@ pub struct FoldTreeBootloaderInput {
     pub packed_tree: PackedNode,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct ApplicativeBootloaderInput {
-    #[serde(flatten)]
-    pub bootloader_input: BootloaderInput,
-    pub aggregator_task: TaskSpec,
-}
-
 pub enum RunMode {
     Proof {
         layout: LayoutName,

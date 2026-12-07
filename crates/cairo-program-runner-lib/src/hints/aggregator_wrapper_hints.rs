@@ -10,7 +10,7 @@ use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::vm_core::VirtualMachine;
 use starknet_types_core::felt::Felt as FieldElement252;
 
-use super::utils::get_program_input_value;
+use super::utils::{get_program_input_value, scope_usize_to_ap};
 use crate::hints::fact_topologies::{FactTopology, write_to_fact_topologies_file};
 use crate::hints::types::{AggregatorWrapperInput, SimpleBootloaderInput};
 use crate::hints::{SIMPLE_BOOTLOADER_INPUT, vars};
@@ -38,6 +38,17 @@ pub fn load_aggregator_wrapper_input(exec_scopes: &mut ExecutionScopes) -> Resul
         },
     );
     Ok(())
+}
+
+/// Implements nondet %{ aggregator_program_hash_function %}
+/// Compiles to: memory[ap] = to_felt_or_relocatable(aggregator_program_hash_function)
+///
+/// `LOAD_AGGREGATOR_WRAPPER_INPUT` sets the scope variable.
+pub fn aggregator_program_hash_function_to_ap(
+    vm: &mut VirtualMachine,
+    exec_scopes: &mut ExecutionScopes,
+) -> Result<(), HintError> {
+    scope_usize_to_ap(vm, exec_scopes, vars::AGGREGATOR_PROGRAM_HASH_FUNCTION)
 }
 
 /// Implements hint: DUMP_AGGREGATOR_WRAPPER_POSEIDON_PREIMAGE
@@ -179,6 +190,31 @@ mod tests {
         let dump_path: PathBuf =
             exec_scopes.get(vars::POSEIDON_PREIMAGE_DUMP_PATH).expect("dump path not set");
         assert_eq!(dump_path, PathBuf::from("/tmp/test_dump.json"));
+    }
+
+    #[test]
+    fn test_aggregator_program_hash_function_to_ap() {
+        let mut vm = VirtualMachine::new(false, false);
+        vm.add_memory_segment();
+        vm.add_memory_segment();
+        let mut exec_scopes = ExecutionScopes::new();
+        exec_scopes.insert_value(vars::AGGREGATOR_PROGRAM_HASH_FUNCTION, 2usize);
+
+        aggregator_program_hash_function_to_ap(&mut vm, &mut exec_scopes).unwrap();
+
+        assert_eq!(
+            *vm.get_integer(Relocatable::from((1, 0))).unwrap().as_ref(),
+            FieldElement252::from(2)
+        );
+    }
+
+    #[test]
+    fn test_aggregator_program_hash_function_to_ap_requires_scope_variable() {
+        let mut vm = VirtualMachine::new(false, false);
+        vm.add_memory_segment();
+        vm.add_memory_segment();
+        let mut exec_scopes = ExecutionScopes::new();
+        assert!(aggregator_program_hash_function_to_ap(&mut vm, &mut exec_scopes).is_err());
     }
 
     #[test]
