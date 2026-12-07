@@ -41,7 +41,6 @@ jobs:
           cargo test --release ${{ inputs.crate_group }} --all-targets
       - name: "Test examples"
         run: |
-          cargo run -p cairo-program-runner-lib --example run_program_with_simple_bl
           cargo run -p cairo-program-runner-lib --example run_pie_object_with_leaf_simple_bl
 
   slow-tests:

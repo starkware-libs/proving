@@ -62,19 +62,6 @@ pub fn prepare_simple_bootloader_output_segment(
     Ok(())
 }
 
-/// Implements
-/// %{
-///     from starkware.cairo.bootloaders.simple_bootloader.objects import SimpleBootloaderInput
-///     simple_bootloader_input = SimpleBootloaderInput.Schema().load(program_input)"
-/// %}
-/// ```
-pub fn load_simple_bootloader_input(exec_scopes: &mut ExecutionScopes) -> Result<(), HintError> {
-    // Load SIMPLE_BOOTLOADER_INPUT into the execution scope.
-    let simple_bootloader_input: SimpleBootloaderInput = get_program_input_value(exec_scopes)?;
-    exec_scopes.insert_value(SIMPLE_BOOTLOADER_INPUT, simple_bootloader_input);
-    Ok(())
-}
-
 /// Implements hint: %{ BOOTLOADER_LOAD_TASK %}
 ///
 /// Loads the [`BootloaderInput`] and its one task:
@@ -202,10 +189,11 @@ pub fn load_fold_tree_bootloader_input(
     )
     .map_err(HintError::Memory)?;
     insert_value_from_var_name("config", config_base, vm, ids_data, ap_tracking)?;
-    // `run_simple_bootloader` reads the tasks alone. The path and `single_page` are read by the
-    // simple bootloader program's own closing hint, which the fold tree bootloader does not have.
-    // TODO(yairv): Consider putting only the tasks in the execution scope, so that callers of
-    // `run_simple_bootloader` need not build a `SimpleBootloaderInput`.
+    // `run_simple_bootloader` reads the tasks alone. Currently, its hints pull a
+    // `SimpleBootloaderInput` from the execution scope, so we build one with arbitrary values for
+    // the other fields.
+    // TODO(yairv): Consider putting only the tasks in the execution scope, so hints of the callers
+    // of `run_simple_bootloader` need not build a `SimpleBootloaderInput`.
     let simple_bootloader_input = SimpleBootloaderInput {
         tasks: vec![input.verifier_task.clone()],
         fact_topologies_path: None,
@@ -323,51 +311,6 @@ fn check_fact_topologies_match_tasks(
         }
         task_output = (task_output + (output_size + 2))?;
     }
-    Ok(())
-}
-
-/// Implements:
-/// # Dump fact topologies to a json file.
-/// from starkware.cairo.bootloaders.simple_bootloader.utils import (
-///    configure_fact_topologies,
-///    write_to_fact_topologies_file,
-/// )
-///
-/// # The task-related output is prefixed by a single word that contains the number of tasks.
-/// tasks_output_start = output_builtin.base + 1
-///
-/// if not simple_bootloader_input.single_page:
-///    # Configure the memory pages in the output builtin, based on fact_topologies.
-///    configure_fact_topologies(
-///        fact_topologies=fact_topologies, output_start=tasks_output_start,
-///        output_builtin=output_builtin,
-///    )
-///
-/// if simple_bootloader_input.fact_topologies_path is not None:
-///    write_to_fact_topologies_file(
-///        fact_topologies_path=simple_bootloader_input.fact_topologies_path,
-///        fact_topologies=fact_topologies,
-///    )
-pub fn compute_and_configure_fact_topologies_simple(
-    vm: &mut VirtualMachine,
-    exec_scopes: &mut ExecutionScopes,
-) -> Result<(), HintError> {
-    let output_builtin = vm.get_output_builtin_mut()?;
-    let mut tasks_output_start =
-        Relocatable { segment_index: output_builtin.base() as isize, offset: 1 };
-    let simple_bootloader_input: &SimpleBootloaderInput =
-        exec_scopes.get_ref(vars::SIMPLE_BOOTLOADER_INPUT)?;
-    let fact_topologies: Vec<FactTopology> = exec_scopes.get(vars::FACT_TOPOLOGIES)?;
-
-    if !simple_bootloader_input.single_page {
-        configure_fact_topologies(&fact_topologies, &mut tasks_output_start, output_builtin)?;
-    }
-
-    if let Some(path) = &simple_bootloader_input.fact_topologies_path {
-        write_to_fact_topologies_file(path.as_path(), &fact_topologies)
-            .map_err(Into::<HintError>::into)?;
-    }
-
     Ok(())
 }
 

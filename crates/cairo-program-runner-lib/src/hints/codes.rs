@@ -6,10 +6,6 @@ pub const BOOTLOADER_PREPARE_SIMPLE_BOOTLOADER_OUTPUT_SEGMENT: &str =
 output_builtin_state = output_builtin.get_state()
 output_builtin.new_state(base=ids.simple_bootloader_output_start)";
 
-pub const BOOTLOADER_READ_SIMPLE_BOOTLOADER_INPUT: &str =
-    "from starkware.cairo.bootloaders.simple_bootloader.objects import SimpleBootloaderInput
-simple_bootloader_input = SimpleBootloaderInput.Schema().load(program_input)";
-
 pub const LOAD_PRIVACY_SIMPLE_BOOTLOADER_INPUT: &str = "LOAD_PRIVACY_SIMPLE_BOOTLOADER_INPUT";
 
 pub const LOAD_LEAF_SIMPLE_BOOTLOADER_INPUT: &str = "LOAD_LEAF_SIMPLE_BOOTLOADER_INPUT";
@@ -46,29 +42,6 @@ pub const BOOTLOADER_PROGRAM_HASH: &str =
     "memory[ap] = to_felt_or_relocatable(task.program_hash_function)";
 
 pub const BOOTLOADER_COMPUTE_FACT_TOPOLOGIES: &str = "BOOTLOADER_COMPUTE_FACT_TOPOLOGIES";
-
-pub const BOOTLOADER_SIMPLE_BOOTLOADER_COMPUTE_FACT_TOPOLOGIES: &str = "# Dump fact topologies to \
-                                                                        a json file.
-from starkware.cairo.bootloaders.simple_bootloader.utils import (
-    configure_fact_topologies,
-    write_to_fact_topologies_file,
-)
-
-# The task-related output is prefixed by a single word that contains the number of tasks.
-tasks_output_start = output_builtin.base + 1
-
-if not simple_bootloader_input.single_page:
-    # Configure the memory pages in the output builtin, based on fact_topologies.
-    configure_fact_topologies(
-        fact_topologies=fact_topologies, output_start=tasks_output_start,
-        output_builtin=output_builtin,
-    )
-
-if simple_bootloader_input.fact_topologies_path is not None:
-    write_to_fact_topologies_file(
-        fact_topologies_path=simple_bootloader_input.fact_topologies_path,
-        fact_topologies=fact_topologies,
-    )";
 
 pub const SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION: &str =
     "SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION";

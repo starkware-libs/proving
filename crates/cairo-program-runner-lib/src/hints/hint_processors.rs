@@ -48,9 +48,8 @@ use super::simple_bootloader_hints::{
 };
 use super::simple_output_hints::{len_output_to_ap, load_simple_output_input, write_simple_output};
 use crate::hints::bootloader_hints::{
-    assert_program_address, compute_and_configure_fact_topologies,
-    compute_and_configure_fact_topologies_simple, exit_bootloader_task, load_bootloader_task,
-    load_fold_tree_bootloader_input, load_simple_bootloader_input,
+    assert_program_address, compute_and_configure_fact_topologies, exit_bootloader_task,
+    load_bootloader_task, load_fold_tree_bootloader_input,
     prepare_simple_bootloader_output_segment, restore_bootloader_output,
     setup_bootloader_task_for_execution, setup_fold_tree_unpack,
 };
@@ -99,7 +98,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
 
         match hint_data.code.as_str() {
             BOOTLOADER_RESTORE_BOOTLOADER_OUTPUT => restore_bootloader_output(vm, exec_scopes),
-            BOOTLOADER_READ_SIMPLE_BOOTLOADER_INPUT => load_simple_bootloader_input(exec_scopes),
             LOAD_PRIVACY_SIMPLE_BOOTLOADER_INPUT => {
                 load_privacy_simple_bootloader_input(exec_scopes)
             }
@@ -133,9 +131,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
             }
             BOOTLOADER_COMPUTE_FACT_TOPOLOGIES => {
                 compute_and_configure_fact_topologies(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            BOOTLOADER_SIMPLE_BOOTLOADER_COMPUTE_FACT_TOPOLOGIES => {
-                compute_and_configure_fact_topologies_simple(vm, exec_scopes)
             }
             BOOTLOADER_PROGRAM_HASH => program_hash_function_to_ap(vm, exec_scopes),
             SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION => {

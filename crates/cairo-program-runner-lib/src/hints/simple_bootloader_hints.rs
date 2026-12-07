@@ -353,8 +353,8 @@ pub fn simulate_ecdsa_fill_mem_with_felt_96_bit_limbs(
 /// Writes the inner task's fact topology to `fact_topologies_path`, when set. For the hashing
 /// simple-bootloader variants (the leaf simple bootloader), which run exactly one task into a
 /// hashed local segment and write only the output digest to the output builtin: the topology
-/// describes the hashed segment, so - unlike the plain simple bootloader's dump hint - there is
-/// no page-configuration branch, and `single_page` must be set.
+/// describes the hashed segment, so there are no pages to configure, and `single_page` must be
+/// set.
 pub fn dump_inner_task_fact_topology(exec_scopes: &mut ExecutionScopes) -> Result<(), HintError> {
     let simple_bootloader_input: &SimpleBootloaderInput =
         exec_scopes.get_ref(vars::SIMPLE_BOOTLOADER_INPUT)?;
