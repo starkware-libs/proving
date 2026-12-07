@@ -64,14 +64,8 @@ pub const N_SELECTED_BUILTINS: &str = "n_selected_builtins";
 /// "pre_execution_builtin_ptrs"
 pub const PRE_EXECUTION_BUILTIN_PTRS: &str = "pre_execution_builtin_ptrs";
 
-// component height const from the py file
-pub const COMPONENT_HEIGHT: u64 = 16;
-
 /// Simple output input.
 pub const SIMPLE_OUTPUT_INPUT: &str = "simple_output_input";
-
-/// Mock Cairo verifier input.
-pub const MOCK_CAIRO_VERIFIER_INPUT: &str = "mock_cairo_verifier_input";
 
 /// Path to dump the output preimage for the privacy and leaf simple bootloaders.
 pub const OUTPUT_PREIMAGE_DUMP_PATH: &str = "output_preimage_dump_path";

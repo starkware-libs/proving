@@ -36,13 +36,8 @@ use super::concat_aggregator_hints::{
     concat_aggregator_get_handle_task_output, concat_aggregator_parse_task,
 };
 use super::fibonacci_hints::{fibonacci_load_claim_idx, fibonacci_load_second_element};
-use super::fri_layer::divide_queries_ind_by_coset_size_to_fp_offset;
 use super::leaf_simple_bootloader_hints::{
     load_leaf_simple_bootloader_input, output_hash_func_to_ap,
-};
-use super::mock_cairo_verifier_hints::{
-    load_mock_cairo_verifier_input, mock_cairo_verifier_hash_to_fp,
-    mock_cairo_verifier_len_output_to_fp, mock_cairo_verifier_n_steps_to_ap,
 };
 use super::pedersen_merkle_hints::{
     pedersen_merkle_idx_parity_to_ap, pedersen_merkle_load_input, pedersen_merkle_update,
@@ -59,7 +54,6 @@ use super::simple_bootloader_hints::{
     simulate_keccak_calc_high_low, simulate_keccak_fill_mem_with_state,
 };
 use super::simple_output_hints::{len_output_to_ap, load_simple_output_input, write_simple_output};
-use super::vector_commitment::set_bit_from_index;
 use crate::hints::applicative_bootloader_hints::aggregator_program_hash_function_to_ap;
 use crate::hints::bootloader_hints::{
     assert_program_address, compute_and_configure_fact_topologies,
@@ -81,7 +75,6 @@ use crate::hints::simple_bootloader_hints::{
     set_current_task, setup_run_simple_bootloader_before_task_execution,
 };
 use crate::hints::utils::output_builtin_set_pages_by_size_and_fact_topology;
-use crate::hints::verifier_hints::load_and_parse_proof;
 
 /// A hint processor that can only execute the hints defined in this library.
 /// For large projects, you may want to compose a hint processor from multiple parts
@@ -192,13 +185,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
             }
             INNER_SELECT_BUILTINS_SELECT_BUILTIN => {
                 select_builtin(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            VERIFIER_LOAD_AND_PARSE_PROOF => {
-                load_and_parse_proof(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            VERIFIER_GET_INDEX_LAST_BIT => set_bit_from_index(vm, ids_data, ap_tracking),
-            VERIFIER_DIVIDE_QUERIES_IND_BY_COSET_SIZE_TO_FP_OFFSET => {
-                divide_queries_ind_by_coset_size_to_fp_offset(vm, ids_data, ap_tracking)
             }
             AGGREGATOR_PROGRAM_HASH_FUNCTION_TO_AP => {
                 aggregator_program_hash_function_to_ap(vm, exec_scopes)
@@ -331,15 +317,6 @@ impl HintProcessorLogic for MinimalTestProgramsHintProcessor {
                 write_simple_output(vm, exec_scopes, ids_data, ap_tracking)
             }
             SIMPLE_OUTPUT_LEN_OUTPUT_TO_AP => len_output_to_ap(vm, exec_scopes),
-            MOCK_CAIRO_VERIFIER_LOAD_INPUT => {
-                load_mock_cairo_verifier_input(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            MOCK_CAIRO_VERIFIER_OUTPUT_LEN_TO_FP => {
-                mock_cairo_verifier_len_output_to_fp(vm, exec_scopes)
-            }
-            MOCK_CAIRO_VERIFIER_HASH_TO_FP => mock_cairo_verifier_hash_to_fp(vm, exec_scopes),
-            MOCK_CAIRO_VERIFIER_GET_N_STEPS => Ok(()),
-            MOCK_CAIRO_VERIFIER_N_STEPS_TO_AP => mock_cairo_verifier_n_steps_to_ap(vm, exec_scopes),
             CONCAT_AGGREGATOR_PARSE_TASKS_OUTPUTS => {
                 concat_aggregator_parse_task(vm, exec_scopes, ids_data, ap_tracking)
             }

@@ -5,7 +5,6 @@ use std::rc::Rc;
 use cairo_lang_casm::hints::Hint;
 use cairo_lang_runner::Arg;
 use cairo_lang_utils::unordered_hash_map::UnorderedHashMap;
-use cairo_vm::air_public_input::{MemorySegmentAddresses, PublicMemoryEntry};
 use cairo_vm::cairo_run::CairoRunConfig;
 use cairo_vm::serde::deserialize_program::Identifier;
 use cairo_vm::types::builtin_name::BuiltinName;
@@ -304,60 +303,6 @@ pub struct ApplicativeBootloaderInput {
     pub aggregator_task: TaskSpec,
 }
 
-#[derive(Deserialize, Debug, Clone)]
-pub struct CairoVerifierInput {
-    pub proof: HashMap<String, serde_json::Value>,
-}
-
-pub struct ExtractedProofValues {
-    pub original_commitment_hash: FieldElement252,
-    pub interaction_commitment_hash: FieldElement252,
-    pub composition_commitment_hash: FieldElement252,
-    pub oods_values: Vec<FieldElement252>,
-    pub fri_layers_commitments: Vec<FieldElement252>,
-    pub fri_last_layer_coefficients: Vec<FieldElement252>,
-    pub proof_of_work_nonce: FieldElement252,
-    pub original_witness_leaves: Vec<FieldElement252>,
-    pub original_witness_authentications: Vec<FieldElement252>,
-    pub interaction_witness_leaves: Vec<FieldElement252>,
-    pub interaction_witness_authentications: Vec<FieldElement252>,
-    pub composition_witness_leaves: Vec<FieldElement252>,
-    pub composition_witness_authentications: Vec<FieldElement252>,
-    pub fri_step_list: Vec<u64>,
-    pub n_fri_layers: usize,
-    pub log_n_cosets: u64,
-    pub log_last_layer_degree_bound: u32,
-    pub n_verifier_friendly_commitment_layers: u64,
-    pub z: FieldElement252,
-    pub alpha: FieldElement252,
-    pub proof_of_work_bits: u64,
-    pub n_queries: u64,
-    pub fri_witnesses_leaves: Vec<Vec<FieldElement252>>,
-    pub fri_witnesses_authentications: Vec<Vec<FieldElement252>>,
-}
-
-#[derive(Debug)]
-pub struct ExtractedIDsAndInputValues {
-    pub log_trace_domain_size: FieldElement252,
-    pub log_eval_domain_size: FieldElement252,
-    pub layer_log_sizes: Vec<FieldElement252>,
-    pub num_columns_first: FieldElement252,
-    pub num_columns_second: FieldElement252,
-    pub constraint_degree: FieldElement252,
-}
-
-// Struct needed for deserialization of the public input. Owned version of PublicInput.
-#[derive(Serialize, Deserialize, Debug)]
-pub struct OwnedPublicInput {
-    pub layout: String,
-    pub rc_min: isize,
-    pub rc_max: isize,
-    pub n_steps: usize,
-    pub memory_segments: HashMap<String, MemorySegmentAddresses>,
-    pub public_memory: Vec<PublicMemoryEntry>,
-    pub dynamic_params: Option<HashMap<String, u128>>,
-}
-
 pub enum RunMode {
     Proof {
         layout: LayoutName,
@@ -419,13 +364,6 @@ pub struct ConcatAggregatorInput {
     /// The bootloader output holding the task records, every felt a `0x`-prefixed hex string (a
     /// program hash does not fit a JSON number).
     pub bootloader_output: Vec<FieldElement252>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct MockCairoVerifierInput {
-    pub n_steps: u128,
-    pub program_hash: FieldElement252,
-    pub program_output: Vec<FieldElement252>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

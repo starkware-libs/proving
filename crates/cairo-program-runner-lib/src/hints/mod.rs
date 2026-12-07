@@ -2,19 +2,16 @@ mod aggregator_wrapper_hints;
 mod applicative_bootloader_hints;
 mod bootloader_hints;
 mod builtin_usage_hints;
-mod cairo_structs;
 mod circuit_applicative_bootloader_hints;
 mod codes;
 mod concat_aggregator_hints;
 mod execute_task_hints;
 pub mod fact_topologies;
 mod fibonacci_hints;
-mod fri_layer;
 mod hint_processors;
 mod inner_select_builtins;
 mod leaf_simple_bootloader_hints;
 mod load_cairo_pie;
-mod mock_cairo_verifier_hints;
 mod pedersen_merkle_hints;
 mod privacy_simple_bootloader_hints;
 mod program_hash;
@@ -25,17 +22,12 @@ mod simple_output_hints;
 pub mod types;
 mod utils;
 pub mod vars;
-mod vector_commitment;
-mod verifier_hints;
-mod verifier_utils;
 
 pub use hint_processors::{BootloaderHintProcessor, MinimalBootloaderHintProcessor};
 pub use program_hash::{
     CompiledProgramHashError, ProgramHashError, compiled_program_hash, compute_program_hash_chain,
 };
-use types::{ApplicativeBootloaderInput, BootloaderInput, CairoVerifierInput};
+use types::{ApplicativeBootloaderInput, BootloaderInput};
 pub use types::{Cairo0Executable, SimpleBootloaderInput, Task, TaskSpec};
-use vars::{
-    APPLICATIVE_BOOTLOADER_INPUT, BOOTLOADER_INPUT, COMPONENT_HEIGHT, SIMPLE_BOOTLOADER_INPUT,
-};
+use vars::{APPLICATIVE_BOOTLOADER_INPUT, BOOTLOADER_INPUT, SIMPLE_BOOTLOADER_INPUT};
 pub use vars::{PROGRAM_INPUT, PROGRAM_OBJECT};

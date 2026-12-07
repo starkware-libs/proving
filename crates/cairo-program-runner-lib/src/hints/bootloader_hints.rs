@@ -396,9 +396,7 @@ pub fn assert_program_address(
 
 #[cfg(test)]
 mod tests {
-    use std::any::Any;
     use std::collections::BTreeMap;
-    use std::ops::Add;
 
     use cairo_vm::any_box;
     use cairo_vm::hint_processor::builtin_hint_processor::builtin_hint_processor_definition::HintProcessorData;
@@ -415,7 +413,6 @@ mod tests {
     use crate::hints::codes::*;
     use crate::hints::hint_processors::MinimalBootloaderHintProcessor;
     use crate::hints::types::{FoldTreeUnpackerConfig, SimpleBootloaderInput};
-    use crate::hints::utils::gen_arg;
     use crate::test_utils::{fill_ids_data_for_test, prepare_non_continuous_ids_data_for_test};
     use crate::{PROGRAM_INPUT, ProgramInput};
 
@@ -809,47 +806,6 @@ mod tests {
                 hashes.iter().flat_map(|hash| hash.0).map(FieldElement252::from).collect();
             assert_eq!(words, expected, "list at config offset {offset} mismatch");
         }
-    }
-
-    #[rstest]
-    fn test_gen_arg() {
-        // Tests that gen_arg correctly generates a segment with the provided arguments.
-        // It should create a new segment and store the arguments in it.
-        // Tests both simple and nested arguments.
-        let mut vm = VirtualMachine::new(false, false);
-
-        let nested_args: Vec<Box<dyn Any>> =
-            vec![Box::new(MaybeRelocatable::from(128)), Box::new(MaybeRelocatable::from(42))];
-
-        let args: Vec<Box<dyn Any>> = vec![
-            Box::new(MaybeRelocatable::from(1001)),
-            Box::new(MaybeRelocatable::from(2048)),
-            Box::new(nested_args),
-        ];
-
-        let args_base: Relocatable = gen_arg(&mut vm, &args).expect("gen_args failed unexpectedly");
-
-        let values =
-            vm.segments.memory.get_integer_range(args_base, 2).expect("Loading values failed");
-
-        assert_eq!(*values[0], 1001.into());
-        assert_eq!(*values[1], 2048.into());
-
-        let nested_args_address: Relocatable = args_base.add(2i32).unwrap();
-        let nested_args_base = vm
-            .segments
-            .memory
-            .get_relocatable(nested_args_address)
-            .expect("Nested vector should be here");
-
-        let nested_values = vm
-            .segments
-            .memory
-            .get_integer_range(nested_args_base, 2)
-            .expect("Loading nested values failed");
-
-        assert_eq!(*nested_values[0], 128.into());
-        assert_eq!(*nested_values[1], 42.into());
     }
 
     #[rstest]
