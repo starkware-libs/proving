@@ -35,29 +35,10 @@ use crate::hints::program_loader::ProgramLoader;
 use crate::hints::types::{BootloaderVersion, Task};
 use crate::hints::vars;
 
-/// Determines if the program of the new task is the same as the previous one.
-/// Stores use_prev_hash to fp.
-pub fn determine_use_prev_hash(
-    vm: &mut VirtualMachine,
-    exec_scopes: &mut ExecutionScopes,
-    ids_data: &HashMap<String, HintReference>,
-    ap_tracking: &ApTracking,
-) -> Result<(), HintError> {
-    let use_prev_hash: i32 = exec_scopes.get(vars::USE_PREV_HASH)?;
-    insert_value_from_var_name("use_prev_hash", use_prev_hash as usize, vm, ids_data, ap_tracking)?;
-
-    Ok(())
-}
-
-/// Implements
+/// Implements hint: %{ LOAD_PROGRAM_SEGMENT %}
 ///
-/// from starkware.cairo.bootloaders.simple_bootloader.utils import load_program
-///
-/// # Call load_program to load the program header and code to memory.
-/// program_address, program_data_size = load_program(
-///     task=task, memory=memory, program_header=ids.program_header,
-///     builtins_offset=ids.ProgramHeader.builtin_list)
-/// segments.finalize(program_data_base.segment_index, program_data_size)
+/// Writes the task's program header and code to a new segment, sets ids.program_segment_ptr to
+/// it and finalizes the segment at the size written.
 pub fn load_program_hint(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,
@@ -94,18 +75,11 @@ pub fn load_program_hint(
     Ok(())
 }
 
-/// Implements
-/// from starkware.cairo.bootloaders.simple_bootloader.utils import get_task_fact_topology
+/// Implements hint: %{ EXECUTE_TASK_APPEND_FACT_TOPOLOGIES %}
 ///
-/// # Add the fact topology of the current task to 'fact_topologies'.
-/// output_start = ids.pre_execution_builtin_ptrs.output
-/// output_end = ids.return_builtin_ptrs.output
-/// fact_topologies.append(get_task_fact_topology(
-///     output_size=output_end - output_start,
-///     task=task,
-///     output_builtin=output_builtin,
-///     output_runner_data=output_runner_data,
-/// ))
+/// Adds the fact topology of the current task to `fact_topologies`. The task's output lies
+/// between ids.pre_execution_builtin_ptrs.output and ids.return_builtin_ptrs.output. For a program
+/// task it also restores the output builtin state that `EXECUTE_TASK_CALL_TASK` replaced.
 pub fn append_fact_topologies(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,
@@ -225,21 +199,12 @@ fn write_return_builtins(
     Ok(())
 }
 
-/// Implements
-/// from starkware.cairo.bootloaders.simple_bootloader.utils import write_return_builtins
-///
-/// # Fill the values of all builtin pointers after executing the task.
-/// builtins = task.get_program().builtins
-/// write_return_builtins(
-///     memory=memory, return_builtins_addr=ids.return_builtin_ptrs.address_,
-///     used_builtins=builtins, used_builtins_addr=ids.used_builtins_addr,
-///     pre_execution_builtins_addr=ids.pre_execution_builtin_ptrs.address_, task=task)
-///
-/// vm_enter_scope({'n_selected_builtins': n_builtins})
+/// Implements hint: %{ EXECUTE_TASK_WRITE_RETURN_BUILTINS %}
 ///
 /// This hint looks at the builtins written by the program and merges them with the stored
 /// pre-execution values (stored in a struct named ids.pre_execution_builtin_ptrs) to
 /// create a final BuiltinData struct for the program.
+/// It then enters a scope holding `n_selected_builtins`, the number of builtins the task uses.
 pub fn write_return_builtins_hint(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,
@@ -323,7 +288,9 @@ fn process_program_common_logic(
     Ok(())
 }
 
-/// Implements a hint that sets up the subtask for execution. It assumes that the program is already
+/// Implements hint: %{ EXECUTE_TASK_CALL_TASK %}
+///
+/// Sets up the subtask for execution. It assumes that the program is already
 /// loaded into memory and the task is set in the execution scopes.
 /// Supports Cairo0 and Cairo1 programs, as well as CairoPIEs.
 /// If the program is Cairo0 or Cairo1, it processes the program's hints and constants.
@@ -454,12 +421,9 @@ pub fn setup_subtask_with_output(
     Ok(hint_extension)
 }
 
-// Implements hint:
-// %{
-//     vm_exit_scope()
-//     # Note that bootloader_input will only be available in the next hint.
-// %}
-// also despawns the subtask from the hint processor.
+/// Implements hint: %{ EXECUTE_TASK_EXIT_SCOPE %}
+///
+/// Exits the task's scope and despawns the subtask from the hint processor.
 pub fn execute_task_exit_scope(
     hint_processor: &mut BootloaderHintProcessor<'_>,
     exec_scopes: &mut ExecutionScopes,
@@ -514,7 +478,7 @@ mod tests {
     use crate::hints::codes::*;
     use crate::hints::types::{Cairo0Executable, Task};
     use crate::test_utils::{
-        fill_ids_data_for_test, get_hint_codes_at_pc, prepare_non_continuous_ids_data_for_test,
+        get_hint_codes_at_pc, prepare_non_continuous_ids_data_for_test,
         prepare_vm_for_load_program_loading_test,
     };
 
@@ -998,29 +962,5 @@ mod tests {
         let n_selected_builtins: FieldElement252 =
             exec_scopes.get(vars::N_SELECTED_BUILTINS).expect("n_selected_builtins should be set");
         assert_eq!(n_selected_builtins, n_builtins);
-    }
-
-    #[rstest(use_prev_hash, case(0), case(1))]
-    fn test_determine_use_prev_hash(use_prev_hash: i32) {
-        // This test checks that the determine_use_prev_hash hint works correctly.
-        // It sets up the VM state to before the hint is called, and checks that
-        // the use_prev_hash variable is set correctly after the hint is called in the VM's memory.
-        let mut vm = VirtualMachine::new(false, false);
-        vm.add_memory_segment();
-        vm.add_memory_segment();
-        vm.set_fp(1);
-        vm.set_ap(1);
-        let mut exec_scopes = ExecutionScopes::new();
-        exec_scopes.insert_value(vars::USE_PREV_HASH, use_prev_hash);
-        let ids_data = fill_ids_data_for_test(&["use_prev_hash"]);
-        let ap_tracking = ApTracking::new();
-        determine_use_prev_hash(&mut vm, &mut exec_scopes, &ids_data, &ap_tracking)
-            .expect("Hint failed unexpectedly");
-
-        // Check that the use_prev_hash variable is set correctly in the execution scope
-        assert_eq!(
-            vm.get_integer(Relocatable::from((1, 0))).unwrap().into_owned(),
-            FieldElement252::from(use_prev_hash)
-        );
     }
 }

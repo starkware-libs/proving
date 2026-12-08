@@ -1,10 +1,5 @@
 pub const BOOTLOADER_PREPARE_SIMPLE_BOOTLOADER_OUTPUT_SEGMENT: &str =
-    "ids.simple_bootloader_output_start = segments.add()
-
-# Change output builtin state to a different segment in preparation for calling the
-# simple bootloader.
-output_builtin_state = output_builtin.get_state()
-output_builtin.new_state(base=ids.simple_bootloader_output_start)";
+    "BOOTLOADER_PREPARE_SIMPLE_BOOTLOADER_OUTPUT_SEGMENT";
 
 pub const LOAD_PRIVACY_SIMPLE_BOOTLOADER_INPUT: &str = "LOAD_PRIVACY_SIMPLE_BOOTLOADER_INPUT";
 
@@ -30,9 +25,7 @@ pub const BOOTLOADER_CALL_TASK: &str = "BOOTLOADER_CALL_TASK";
 
 pub const BOOTLOADER_EXIT_TASK: &str = "BOOTLOADER_EXIT_TASK";
 
-pub const BOOTLOADER_RESTORE_BOOTLOADER_OUTPUT: &str = "# Restore the bootloader's output builtin \
-                                                        state.
-output_builtin.set_state(output_builtin_state)";
+pub const BOOTLOADER_RESTORE_BOOTLOADER_OUTPUT: &str = "BOOTLOADER_RESTORE_BOOTLOADER_OUTPUT";
 
 pub const FOLD_TREE_BOOTLOADER_LOAD_INPUT: &str = "FOLD_TREE_BOOTLOADER_LOAD_INPUT";
 
@@ -43,84 +36,23 @@ pub const BOOTLOADER_PROGRAM_HASH: &str =
 
 pub const BOOTLOADER_COMPUTE_FACT_TOPOLOGIES: &str = "BOOTLOADER_COMPUTE_FACT_TOPOLOGIES";
 
-pub const SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION: &str =
-    "SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION";
-
 // Appears as nondet %{ ids.num // 2 %} in the code.
 pub const SIMPLE_BOOTLOADER_DIVIDE_NUM_BY_2: &str =
     "memory[ap] = to_felt_or_relocatable(ids.num // 2)";
 
-pub const SIMPLE_BOOTLOADER_SET_CURRENT_TASK: &str = "SIMPLE_BOOTLOADER_SET_CURRENT_TASK";
-
-pub const DETERMINE_USE_PREV_HASH: &str = "DETERMINE_USE_PREV_HASH";
+pub const SIMPLE_BOOTLOADER_SETUP_TASK_EXECUTION: &str = "SIMPLE_BOOTLOADER_SETUP_TASK_EXECUTION";
 
 pub const LOAD_PROGRAM_SEGMENT: &str = "LOAD_PROGRAM_SEGMENT";
 
-pub const EXECUTE_TASK_ASSERT_PROGRAM_ADDRESS: &str = "# Sanity check.
-assert ids.program_address == program_address";
+pub const EXECUTE_TASK_ASSERT_PROGRAM_ADDRESS: &str = "EXECUTE_TASK_ASSERT_PROGRAM_ADDRESS";
 
-pub const EXECUTE_TASK_CALL_TASK: &str = "from starkware.cairo.bootloaders.simple_bootloader.\
-                                          objects import (
-    CairoPieTask,
-    RunProgramTask,
-    Task,
-)
-from starkware.cairo.bootloaders.simple_bootloader.utils import (
-    load_cairo_pie,
-    prepare_output_runner,
-)
+pub const EXECUTE_TASK_CALL_TASK: &str = "EXECUTE_TASK_CALL_TASK";
 
-assert isinstance(task, Task)
-n_builtins = len(task.get_program().builtins)
-new_task_locals = {}
-if isinstance(task, RunProgramTask):
-    new_task_locals['program_input'] = task.program_input
-    new_task_locals['WITH_BOOTLOADER'] = True
+pub const EXECUTE_TASK_EXIT_SCOPE: &str = "EXECUTE_TASK_EXIT_SCOPE";
 
-    vm_load_program(task.program, program_address)
-elif isinstance(task, CairoPieTask):
-    ret_pc = ids.ret_pc_label.instruction_offset_ - ids.call_task.instruction_offset_ + pc
-    load_cairo_pie(
-        task=task.cairo_pie, memory=memory, segments=segments,
-        program_address=program_address, execution_segment_address= ap - n_builtins,
-        builtin_runners=builtin_runners, ret_fp=fp, ret_pc=ret_pc,
-        ecdsa_additional_data=vm_ecdsa_additional_data)
-else:
-    raise NotImplementedError(f'Unexpected task type: {type(task).__name__}.')
+pub const EXECUTE_TASK_WRITE_RETURN_BUILTINS: &str = "EXECUTE_TASK_WRITE_RETURN_BUILTINS";
 
-output_runner_data = prepare_output_runner(
-    task=task,
-    output_builtin=output_builtin,
-    output_ptr=ids.pre_execution_builtin_ptrs.output)
-vm_enter_scope(new_task_locals)";
-
-pub const EXECUTE_TASK_EXIT_SCOPE: &str = "vm_exit_scope()
-# Note that bootloader_input will only be available in the next hint.";
-
-pub const EXECUTE_TASK_WRITE_RETURN_BUILTINS: &str =
-    "from starkware.cairo.bootloaders.simple_bootloader.utils import write_return_builtins
-
-# Fill the values of all builtin pointers after executing the task.
-builtins = task.get_program().builtins
-write_return_builtins(
-    memory=memory, return_builtins_addr=ids.return_builtin_ptrs.address_,
-    used_builtins=builtins, used_builtins_addr=ids.used_builtins_addr,
-    pre_execution_builtins_addr=ids.pre_execution_builtin_ptrs.address_, task=task)
-
-vm_enter_scope({'n_selected_builtins': n_builtins})";
-
-pub const EXECUTE_TASK_APPEND_FACT_TOPOLOGIES: &str =
-    "from starkware.cairo.bootloaders.simple_bootloader.utils import get_task_fact_topology
-
-# Add the fact topology of the current task to 'fact_topologies'.
-output_start = ids.pre_execution_builtin_ptrs.output
-output_end = ids.return_builtin_ptrs.output
-fact_topologies.append(get_task_fact_topology(
-    output_size=output_end - output_start,
-    task=task,
-    output_builtin=output_builtin,
-    output_runner_data=output_runner_data,
-))";
+pub const EXECUTE_TASK_APPEND_FACT_TOPOLOGIES: &str = "EXECUTE_TASK_APPEND_FACT_TOPOLOGIES";
 
 pub const SELECT_BUILTINS_ENTER_SCOPE: &str =
     "vm_enter_scope({'n_selected_builtins': ids.n_selected_builtins})";
@@ -134,40 +66,20 @@ ids.select_builtin = int(
 if ids.select_builtin:
   n_selected_builtins = n_selected_builtins - 1";
 
-pub const AGGREGATOR_PROGRAM_HASH_FUNCTION_TO_AP: &str =
-    "memory[ap] = to_felt_or_relocatable(aggregator_program_hash_function)";
-
 pub const SIMPLE_OUTPUT_LOAD_PROGRAM_INPUT: &str = "output = program_input[\"output\"]";
 
 pub const SIMPLE_OUTPUT_WRITE_OUTPUT: &str = "segments.write_arg(ids.output_ptr, output)";
 
 pub const SIMPLE_OUTPUT_LEN_OUTPUT_TO_AP: &str = "memory[ap] = to_felt_or_relocatable(len(output))";
 
-pub const SIMPLE_BOOTLOADER_SIMULATE_EC_OP: &str = "from starkware.cairo.lang.builtins.ec.\
-                                                    ec_op_builtin_runner import (
-    ec_op_auto_deduction_rule_wrapper,
-)
-ids.new_ec_op_ptr = segments.add()
-vm_add_auto_deduction_rule(
-    segment_index=ids.new_ec_op_ptr.segment_index,
-    rule=ec_op_auto_deduction_rule_wrapper(ec_op_cache={}),
-)";
+pub const SIMPLE_BOOTLOADER_SIMULATE_EC_OP: &str = "SIMPLE_BOOTLOADER_SIMULATE_EC_OP";
 
 pub const SIMULATE_EC_OP_FILL_MEM_WITH_BITS_OF_M: &str = "curr_m = ids.m
 for i in range(ids.M_MAX_BITS):
     memory[ids.m_bit_unpacking + i] = curr_m % 2
     curr_m = curr_m >> 1";
 
-pub const SIMPLE_BOOTLOADER_SIMULATE_KECCAK: &str = "from starkware.cairo.common.keccak_utils.\
-                                                     keccak_utils import keccak_func
-from starkware.cairo.lang.builtins.keccak.keccak_builtin_runner import (
-    keccak_auto_deduction_rule_wrapper,
-)
-ids.new_keccak_ptr = segments.add()
-vm_add_auto_deduction_rule(
-    segment_index=ids.new_keccak_ptr.segment_index,
-    rule=keccak_auto_deduction_rule_wrapper(keccak_cache={}),
-)";
+pub const SIMPLE_BOOTLOADER_SIMULATE_KECCAK: &str = "SIMPLE_BOOTLOADER_SIMULATE_KECCAK";
 
 pub const SIMULATE_KECCAK_FILL_MEM_WITH_STATE: &str = "full_num = ids.keccak_builtin_state.s0
 full_num += (2**200) * ids.keccak_builtin_state.s1
@@ -202,23 +114,9 @@ pub const SIMULATE_KECCAK_CALC_HIGH18_LOW18: &str =
 pub const SIMULATE_KECCAK_CALC_HIGH21_LOW21: &str =
     "ids.high21, ids.low21 = divmod(memory[ids.felt_array + 21], 256 ** 7)";
 
-pub const SIMPLE_BOOTLOADER_SIMULATE_ECDSA: &str = "from starkware.cairo.lang.builtins.signature.\
-                                                    signature_builtin_runner import (
-    signature_rule_wrapper,
-)
-from starkware.cairo.lang.vm.cairo_runner import verify_ecdsa_sig
-ids.new_ecdsa_ptr = segments.add()
-vm_add_validation_rule(
-    segment_index=ids.new_ecdsa_ptr.segment_index,
-    rule=signature_rule_wrapper(
-        verify_signature_func=verify_ecdsa_sig,
-        # Store signatures inside the vm's state. vm_ecdsa_additional_data is dropped
-        # into the execution scope by the vm.
-        signature_cache=vm_ecdsa_additional_data,
-        ),
-)";
-pub const SIMULATE_ECDSA_GET_R_AND_S: &str =
-    "(ids.r, ids.s) = vm_ecdsa_additional_data[ids.start.address_]";
+pub const SIMPLE_BOOTLOADER_SIMULATE_ECDSA: &str = "SIMPLE_BOOTLOADER_SIMULATE_ECDSA";
+
+pub const SIMULATE_ECDSA_GET_R_AND_S: &str = "SIMULATE_ECDSA_GET_R_AND_S";
 
 pub const SIMULATE_ECDSA_COMPUTE_W_WR_WZ: &str = "# ids.StarkCurve.ORDER is parsed as a negative \
                                                   number.

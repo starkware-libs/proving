@@ -1,12 +1,32 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use tempfile::TempDir;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_stwo-vm-runner");
 
-fn resource_path(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join(name)
+/// The privacy simple bootloader's input: a task that outputs `[0, 1, 2]` and the path to dump
+/// the output preimage to. The task carries the simple output program inline, not as a path, so
+/// the run covers that form of a task.
+fn privacy_bl_input_json(output_preimage_dump_path: &Path) -> String {
+    let task_program_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../cairo-program-runner-lib/resources/compiled_programs/test_programs/\
+         simple_output_compiled.json",
+    );
+    let task_program: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(&task_program_path).expect("failed to read the simple output program"),
+    )
+    .expect("the simple output program is not valid JSON");
+    serde_json::json!({
+        "task": {
+            "type": "RunProgramTask",
+            "program": task_program,
+            "program_input": {"output": [0, 1, 2]},
+            "program_hash_function": "blake",
+        },
+        "output_preimage_dump_path": output_preimage_dump_path,
+    })
+    .to_string()
 }
 
 #[test]
@@ -19,15 +39,9 @@ fn runs_with_all_optional_args() {
 
     let program = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../compiled_cairo_programs/privacy_simple_bootloader_compiled.json");
-    // The fixture input contains a `__OUTPUT_PREIMAGE_DUMP_PATH__` placeholder so the
-    // hard-coded absolute path does not leak into CI; substitute a tempfile here.
-    let program_input_template = std::fs::read_to_string(resource_path("bl_input.json"))
-        .expect("failed to read bl_input.json fixture");
-    let program_input_contents = program_input_template
-        .replace("__OUTPUT_PREIMAGE_DUMP_PATH__", &output_preimage_dump.to_string_lossy());
     let program_input = tempdir.path().join("bl_input.json");
-    std::fs::write(&program_input, program_input_contents)
-        .expect("failed to write resolved program input");
+    std::fs::write(&program_input, privacy_bl_input_json(&output_preimage_dump))
+        .expect("failed to write the program input");
 
     let output = Command::new(BINARY)
         .args([
@@ -56,7 +70,7 @@ fn runs_with_all_optional_args() {
         String::from_utf8_lossy(&output.stderr),
     );
 
-    for path in [&exec_resources, &prover_input, &vm_exec_resources] {
+    for path in [&exec_resources, &prover_input, &vm_exec_resources, &output_preimage_dump] {
         let bytes = std::fs::read(path)
             .unwrap_or_else(|e| panic!("failed to read output file {path:?}: {e}"));
         serde_json::from_slice::<serde_json::Value>(&bytes)

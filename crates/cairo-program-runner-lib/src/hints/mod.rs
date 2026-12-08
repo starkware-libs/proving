@@ -26,6 +26,6 @@ pub use hint_processors::{BootloaderHintProcessor, MinimalBootloaderHintProcesso
 pub use program_hash::{
     CompiledProgramHashError, ProgramHashError, compiled_program_hash, compute_program_hash_chain,
 };
-pub use types::{Cairo0Executable, SimpleBootloaderInput, Task, TaskSpec};
-use vars::{BOOTLOADER_INPUT, SIMPLE_BOOTLOADER_INPUT};
+pub use types::{Cairo0Executable, Task, TaskSpec};
+use vars::BOOTLOADER_INPUT;
 pub use vars::{PROGRAM_INPUT, PROGRAM_OBJECT};

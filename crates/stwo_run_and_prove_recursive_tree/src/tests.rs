@@ -353,12 +353,13 @@ fn program_hash(path: &std::path::Path) -> String {
         .to_string()
 }
 
-// The leaf simple bootloader the e2e folds run, built with compiler 0.14.5 from starkware#41542's
+// The leaf simple bootloader the e2e folds run, built with compiler 0.14.5 at starkware PR #41715,
+// not yet on dev, from
 // //src/starkware/cairo/bootloaders/simple_bootloader:leaf_simple_bootloader_program.
 #[test]
 fn test_leaf_simple_bootloader_program_hash_snapshot() {
     let expected = expect_test::expect![
-        "2417503138448600950450376944842245192226738928090396287204601071029634639797"
+        "3345453731998507470130943324170350771778064028829832465388304823510903899956"
     ];
     expected.assert_eq(&program_hash(
         &repo_root().join("compiled_cairo_programs/leaf_simple_bootloader_compiled.json"),
@@ -378,12 +379,12 @@ fn test_simple_output_program_hash_snapshot() {
     ));
 }
 
-// Built from starkware-industries/starkware#41234, not yet on dev, from
+// Built at starkware PR #41715, not yet on dev, from
 // //src/starkware/cairo/bootloaders/simple_bootloader:aggregator_wrapper_program.
 #[test]
 fn test_aggregator_wrapper_program_hash_snapshot() {
     let expected = expect_test::expect![
-        "828474924517741145847165707602666455661714061056494467766548351125989539667"
+        "643006375448607403665737312720694888069771730427865246132881369298027416953"
     ];
     expected.assert_eq(&program_hash(
         &repo_root().join("compiled_cairo_programs/aggregator_wrapper_compiled.json"),
@@ -683,7 +684,7 @@ mod e2e {
             .join(", ");
         format!(
             r#"{{
-    "tasks": [{{
+    "task": {{
         "type": "RunProgramTask",
         "path": {wrapper_path:?},
         "program_input": {{
@@ -697,9 +698,8 @@ mod e2e {
             "fact_topologies_path": null
         }},
         "program_hash_function": "blake"
-    }}],
+    }},
     "fact_topologies_path": null,
-    "single_page": true,
     "output_preimage_dump_path": {output_preimage_dump_path:?},
     "output_hash_func": "blake"
 }}"#

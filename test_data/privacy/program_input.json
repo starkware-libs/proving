@@ -1,13 +1,8 @@
 {
-    "tasks": [
-        {
-            "type": "CairoPiePath",
-            "path": "./crates/privacy_prove/test_data/privacy_tx_cairo_pie.zip",
-            "program_hash_function": "blake"
-        }
-    ],
-    "fact_topologies_path": null,
-    "single_page": true,
-    "include_all_preprocessed_columns": true,
+    "task": {
+        "type": "CairoPiePath",
+        "path": "./crates/privacy_prove/test_data/privacy_tx_cairo_pie.zip",
+        "program_hash_function": "blake"
+    },
     "output_preimage_dump_path": "/tmp/privacy_output_preimage_dump.json"
 }

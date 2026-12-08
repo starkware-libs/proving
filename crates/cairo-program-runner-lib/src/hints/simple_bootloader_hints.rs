@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::{
     get_constant_from_var_name, get_integer_from_var_name, get_ptr_from_var_name,
@@ -6,7 +7,6 @@ use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::{
 };
 use cairo_vm::hint_processor::hint_processor_definition::HintReference;
 use cairo_vm::serde::deserialize_program::ApTracking;
-use cairo_vm::types::errors::math_errors::MathError;
 use cairo_vm::types::exec_scope::ExecutionScopes;
 use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
 use cairo_vm::vm::errors::hint_errors::HintError;
@@ -19,41 +19,39 @@ use num_traits::ToPrimitive;
 use starknet_types_core::felt::{Felt as FieldElement252, NonZeroFelt};
 
 use super::types::HashFunc;
-use super::utils::get_program_from_task;
 use crate::hints::fact_topologies::{FactTopology, write_to_fact_topologies_file};
-use crate::hints::types::SimpleBootloaderInput;
+use crate::hints::types::TaskSpec;
 use crate::hints::vars;
 
-/// Implements a hint that:
-/// 1. Writes the number of tasks into `output_ptr[0]`.
-/// 2. Sets `initial_subtasks_range_check_ptr` to a new temporary segment.
-/// 3. Initializes `fact_topologies` hint variable to an empty array.
-pub fn setup_run_simple_bootloader_before_task_execution(
+/// Implements hint: SIMPLE_BOOTLOADER_SETUP_TASK_EXECUTION
+///
+/// Prepares `run_simple_bootloader` for its task:
+/// - Sets `initial_task_range_check_ptr` to a new temporary segment.
+/// - Initializes the `fact_topologies` hint variable to an empty array.
+pub fn setup_task_execution(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,
     ids_data: &HashMap<String, HintReference>,
     ap_tracking: &ApTracking,
 ) -> Result<(), HintError> {
-    let simple_bootloader_input: &SimpleBootloaderInput =
-        exec_scopes.get_ref(vars::SIMPLE_BOOTLOADER_INPUT)?;
-
-    let n_tasks = simple_bootloader_input.tasks.len();
-    let output_ptr = get_ptr_from_var_name("output_ptr", vm, ids_data, ap_tracking)?;
-    vm.insert_value(output_ptr, FieldElement252::from(n_tasks))?;
-
     let temp_segment = vm.add_temporary_segment();
     insert_value_from_var_name(
-        "initial_subtasks_range_check_ptr",
+        "initial_task_range_check_ptr",
         temp_segment,
         vm,
         ids_data,
         ap_tracking,
     )?;
-
-    let fact_topologies = Vec::<FactTopology>::new();
-    exec_scopes.insert_value(vars::FACT_TOPOLOGIES, fact_topologies);
+    exec_scopes.insert_value(vars::FACT_TOPOLOGIES, Vec::<FactTopology>::new());
 
     Ok(())
+}
+
+/// Puts the task that `run_simple_bootloader` executes, and its program hash function, in the
+/// execution scope. Every program that calls `run_simple_bootloader` does it in its loading hint.
+pub(super) fn insert_task(exec_scopes: &mut ExecutionScopes, task_spec: &TaskSpec) {
+    exec_scopes.insert_value(vars::TASK, task_spec.load_task().clone());
+    exec_scopes.insert_value(vars::PROGRAM_HASH_FUNCTION, task_spec.program_hash_function);
 }
 
 /// Implements %{ ids.num // 2 %}
@@ -84,52 +82,9 @@ pub fn program_hash_function_to_ap(
     insert_value_into_ap(vm, program_hash_function as usize)
 }
 
-/// Sets the current task.
-pub fn set_current_task(
-    vm: &mut VirtualMachine,
-    exec_scopes: &mut ExecutionScopes,
-    ids_data: &HashMap<String, HintReference>,
-    ap_tracking: &ApTracking,
-) -> Result<(), HintError> {
-    let simple_bootloader_input: &SimpleBootloaderInput =
-        exec_scopes.get_ref(vars::SIMPLE_BOOTLOADER_INPUT)?;
-
-    let n_tasks_felt = get_integer_from_var_name("n_tasks", vm, ids_data, ap_tracking)?;
-
-    let n_tasks = n_tasks_felt
-        .to_usize()
-        .ok_or(MathError::Felt252ToUsizeConversion(Box::new(n_tasks_felt)))?;
-
-    let task_id = simple_bootloader_input.tasks.len() - n_tasks;
-    let task = simple_bootloader_input.tasks[task_id].load_task();
-    let program_hash_function = simple_bootloader_input.tasks[task_id].program_hash_function;
-
-    let mut use_prev_hash = 0;
-    if task_id > 0 {
-        let prev_task = simple_bootloader_input.tasks[task_id - 1].load_task();
-        use_prev_hash =
-            if get_program_from_task(task).unwrap() == get_program_from_task(prev_task).unwrap() {
-                1
-            } else {
-                0
-            };
-    }
-    exec_scopes.insert_value(vars::TASK, task.clone());
-    exec_scopes.insert_value(vars::USE_PREV_HASH, use_prev_hash);
-    exec_scopes.insert_value(vars::PROGRAM_HASH_FUNCTION, program_hash_function);
-
-    Ok(())
-}
-
-/// Implements
-/// from starkware.cairo.lang.builtins.ec.ec_op_builtin_runner import (
-///     ec_op_auto_deduction_rule_wrapper,
-/// )
-/// ids.new_ec_op_ptr = segments.add()
-/// vm_add_auto_deduction_rule(
-///     segment_index=ids.new_ec_op_ptr.segment_index,
-///     rule=ec_op_auto_deduction_rule_wrapper(ec_op_cache={}),
-/// )
+/// Implements hint: %{ SIMPLE_BOOTLOADER_SIMULATE_EC_OP %}
+///
+/// Sets ids.new_ec_op_ptr to the segment of a new simulated ec_op builtin runner.
 pub fn simple_bootloader_simulate_ec_op(
     vm: &mut VirtualMachine,
     ids_data: &HashMap<String, HintReference>,
@@ -167,16 +122,9 @@ pub fn simulate_ec_op_fill_mem_with_bits_of_m(
     Ok(())
 }
 
-/// Implements
-/// from starkware.cairo.common.keccak_utils.keccak_utils import keccak_func
-/// from starkware.cairo.lang.builtins.keccak.keccak_builtin_runner import (
-///     keccak_auto_deduction_rule_wrapper,
-/// )
-/// ids.new_keccak_ptr = segments.add()
-/// vm_add_auto_deduction_rule(
-///     segment_index=ids.new_keccak_ptr.segment_index,
-///     rule=keccak_auto_deduction_rule_wrapper(keccak_cache={}),
-/// )
+/// Implements hint: %{ SIMPLE_BOOTLOADER_SIMULATE_KECCAK %}
+///
+/// Sets ids.new_keccak_ptr to the segment of a new simulated keccak builtin runner.
 pub fn simple_bootloader_simulate_keccak(
     vm: &mut VirtualMachine,
     ids_data: &HashMap<String, HintReference>,
@@ -245,21 +193,10 @@ pub fn simulate_keccak_calc_high_low(
     Ok(())
 }
 
-/// Implements
-/// from starkware.cairo.lang.builtins.signature.signature_builtin_runner import (
-///     signature_rule_wrapper,
-/// )
-/// from starkware.cairo.lang.vm.cairo_runner import verify_ecdsa_sig
-/// ids.new_ecdsa_ptr = segments.add()
-/// vm_add_validation_rule(
-///     segment_index=ids.new_ecdsa_ptr.segment_index,
-///     rule=signature_rule_wrapper(
-///         verify_signature_func=verify_ecdsa_sig,
-///         # Store signatures inside the vm's state. vm_ecdsa_additional_data is dropped
-///         # into the execution scope by the vm.
-///         signature_cache=vm_ecdsa_additional_data,
-///         ),
-/// )
+/// Implements hint: %{ SIMPLE_BOOTLOADER_SIMULATE_ECDSA %}
+///
+/// Sets ids.new_ecdsa_ptr to the segment of a new simulated ecdsa builtin runner, which holds the
+/// signatures and has the builtin's validation rule.
 pub fn simple_bootloader_simulate_ecdsa(
     vm: &mut VirtualMachine,
     ids_data: &HashMap<String, HintReference>,
@@ -274,8 +211,10 @@ pub fn simple_bootloader_simulate_ecdsa(
     Ok(())
 }
 
-/// Implements
-/// (ids.r, ids.s) = vm_ecdsa_additional_data[ids.start.address_]
+/// Implements hint: %{ SIMULATE_ECDSA_GET_R_AND_S %}
+///
+/// Sets ids.r and ids.s to the signature the ecdsa builtin runner holds for the instance at
+/// ids.start.
 pub fn simulate_ecdsa_get_r_and_s(
     vm: &mut VirtualMachine,
     ids_data: &HashMap<String, HintReference>,
@@ -351,21 +290,10 @@ pub fn simulate_ecdsa_fill_mem_with_felt_96_bit_limbs(
 /// Implements hint: DUMP_INNER_TASK_FACT_TOPOLOGY
 ///
 /// Writes the inner task's fact topology to `fact_topologies_path`, when set. For the hashing
-/// simple-bootloader variants (the leaf simple bootloader), which run exactly one task into a
-/// hashed local segment and write only the output digest to the output builtin: the topology
-/// describes the hashed segment, so there are no pages to configure, and `single_page` must be
-/// set.
+/// simple-bootloader variants (the leaf simple bootloader), which run their task into a hashed
+/// local segment and write only the output digest to the output builtin: the topology describes
+/// the hashed segment, so there are no pages to configure.
 pub fn dump_inner_task_fact_topology(exec_scopes: &mut ExecutionScopes) -> Result<(), HintError> {
-    let simple_bootloader_input: &SimpleBootloaderInput =
-        exec_scopes.get_ref(vars::SIMPLE_BOOTLOADER_INPUT)?;
-    if !simple_bootloader_input.single_page {
-        return Err(HintError::CustomHint(
-            "The output builtin holds only the output digest, so page configuration is \
-             meaningless: single_page must be set."
-                .to_string()
-                .into_boxed_str(),
-        ));
-    }
     let fact_topologies: Vec<FactTopology> = exec_scopes.get(vars::FACT_TOPOLOGIES)?;
     if fact_topologies.len() != 1 {
         return Err(HintError::CustomHint(
@@ -376,7 +304,8 @@ pub fn dump_inner_task_fact_topology(exec_scopes: &mut ExecutionScopes) -> Resul
             .into_boxed_str(),
         ));
     }
-    if let Some(path) = &simple_bootloader_input.fact_topologies_path {
+    let fact_topologies_path: Option<PathBuf> = exec_scopes.get(vars::FACT_TOPOLOGIES_PATH)?;
+    if let Some(path) = &fact_topologies_path {
         write_to_fact_topologies_file(path.as_path(), &fact_topologies)
             .map_err(Into::<HintError>::into)?;
     }
@@ -384,21 +313,42 @@ pub fn dump_inner_task_fact_topology(exec_scopes: &mut ExecutionScopes) -> Resul
 }
 
 #[cfg(test)]
-mod dump_inner_task_fact_topology_tests {
-    use std::path::PathBuf;
+mod setup_task_execution_tests {
+    use super::*;
+    use crate::test_utils::fill_ids_data_for_test;
 
+    #[test]
+    fn test_setup_task_execution() {
+        let mut vm = VirtualMachine::new(false, false);
+        vm.add_memory_segment();
+        vm.add_memory_segment();
+        vm.set_fp(1);
+        let ids_data = fill_ids_data_for_test(&["initial_task_range_check_ptr"]);
+        let ap_tracking = ApTracking::new();
+        let mut exec_scopes = ExecutionScopes::new();
+
+        setup_task_execution(&mut vm, &mut exec_scopes, &ids_data, &ap_tracking).unwrap();
+
+        // The task's range checks start a temporary segment, which the program relocates later.
+        let initial_task_range_check_ptr =
+            get_ptr_from_var_name("initial_task_range_check_ptr", &vm, &ids_data, &ap_tracking)
+                .unwrap();
+        assert_eq!(initial_task_range_check_ptr, Relocatable::from((-1, 0)));
+        let fact_topologies: Vec<FactTopology> = exec_scopes.get(vars::FACT_TOPOLOGIES).unwrap();
+        assert!(fact_topologies.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod dump_inner_task_fact_topology_tests {
     use super::*;
 
     fn scopes(
-        single_page: bool,
         fact_topologies_path: Option<PathBuf>,
         fact_topologies: Vec<FactTopology>,
     ) -> ExecutionScopes {
         let mut exec_scopes = ExecutionScopes::new();
-        exec_scopes.insert_value(
-            vars::SIMPLE_BOOTLOADER_INPUT,
-            SimpleBootloaderInput { fact_topologies_path, single_page, tasks: vec![] },
-        );
+        exec_scopes.insert_value(vars::FACT_TOPOLOGIES_PATH, fact_topologies_path);
         exec_scopes.insert_value(vars::FACT_TOPOLOGIES, fact_topologies);
         exec_scopes
     }
@@ -407,8 +357,7 @@ mod dump_inner_task_fact_topology_tests {
     fn test_dumps_the_inner_task_topology() {
         let dump_file = tempfile::NamedTempFile::new().expect("Failed to create temp file");
         let topology = FactTopology::trivial(5);
-        let mut exec_scopes =
-            scopes(true, Some(dump_file.path().to_path_buf()), vec![topology.clone()]);
+        let mut exec_scopes = scopes(Some(dump_file.path().to_path_buf()), vec![topology.clone()]);
 
         dump_inner_task_fact_topology(&mut exec_scopes).expect("Hint failed");
 
@@ -422,21 +371,14 @@ mod dump_inner_task_fact_topology_tests {
 
     #[test]
     fn test_no_path_is_a_no_op() {
-        let mut exec_scopes = scopes(true, None, vec![FactTopology::trivial(5)]);
+        let mut exec_scopes = scopes(None, vec![FactTopology::trivial(5)]);
         dump_inner_task_fact_topology(&mut exec_scopes).expect("Hint failed");
-    }
-
-    #[test]
-    fn test_multiple_pages_are_rejected() {
-        let mut exec_scopes = scopes(false, None, vec![FactTopology::trivial(5)]);
-        let err = dump_inner_task_fact_topology(&mut exec_scopes).unwrap_err();
-        assert!(err.to_string().contains("single_page"));
     }
 
     #[test]
     fn test_multiple_topologies_are_rejected() {
         let topologies = vec![FactTopology::trivial(5), FactTopology::trivial(7)];
-        let mut exec_scopes = scopes(true, None, topologies);
+        let mut exec_scopes = scopes(None, topologies);
         let err = dump_inner_task_fact_topology(&mut exec_scopes).unwrap_err();
         assert!(err.to_string().contains("exactly one"));
     }

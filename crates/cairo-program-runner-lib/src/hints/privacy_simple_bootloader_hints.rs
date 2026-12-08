@@ -9,29 +9,20 @@ use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::vm_core::VirtualMachine;
 use starknet_types_core::felt::Felt as FieldElement252;
 
+use super::simple_bootloader_hints::insert_task;
 use super::utils::get_program_input_value;
 use crate::hints::types::PrivacySimpleBootloaderInput;
-use crate::hints::{SIMPLE_BOOTLOADER_INPUT, vars};
+use crate::hints::vars;
 
 /// Loads privacy simple bootloader input from the program input.
-/// Stores the inner `SimpleBootloaderInput` and the `output_preimage_dump_path` separately
-/// in the execution scopes.
+/// Stores the task and the `output_preimage_dump_path` separately in the execution scopes.
 pub fn load_privacy_simple_bootloader_input(
     exec_scopes: &mut ExecutionScopes,
 ) -> Result<(), HintError> {
-    let privacy_input: PrivacySimpleBootloaderInput = get_program_input_value(exec_scopes)?;
-    insert_privacy_simple_bootloader_input(exec_scopes, privacy_input);
-    Ok(())
-}
-
-/// Stores `input`'s inner `SimpleBootloaderInput` and `output_preimage_dump_path` separately in
-/// the execution scopes, for the privacy and leaf simple bootloaders' loading hints.
-pub(super) fn insert_privacy_simple_bootloader_input(
-    exec_scopes: &mut ExecutionScopes,
-    input: PrivacySimpleBootloaderInput,
-) {
-    exec_scopes.insert_value(SIMPLE_BOOTLOADER_INPUT, input.simple_bootloader_input);
+    let input: PrivacySimpleBootloaderInput = get_program_input_value(exec_scopes)?;
+    insert_task(exec_scopes, &input.task);
     exec_scopes.insert_value(vars::OUTPUT_PREIMAGE_DUMP_PATH, input.output_preimage_dump_path);
+    Ok(())
 }
 
 /// Reads the output elements between `simple_bl_output_start` and `simple_bl_output` pointers
@@ -65,6 +56,7 @@ pub fn dump_privacy_simple_bootloader_output_preimage(
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::rc::Rc;
 
     use cairo_vm::serde::deserialize_program::ApTracking;
     use cairo_vm::types::exec_scope::ExecutionScopes;
@@ -77,7 +69,7 @@ mod tests {
 
     use super::*;
     use crate::hints::program_hash::compute_program_hash_chain;
-    use crate::hints::types::{HashFunc, SimpleBootloaderInput};
+    use crate::hints::types::{HashFunc, Task};
     use crate::test_utils::{
         assert_output_is_blake2s_digest, prepare_non_continuous_ids_data_for_test,
     };
@@ -88,21 +80,27 @@ mod tests {
     fn test_load_privacy_simple_bootloader_input() {
         let mut exec_scopes = ExecutionScopes::new();
 
-        let input_json = r#"{
-            "tasks": [],
-            "single_page": true,
-            "fact_topologies_path": null,
-            "output_preimage_dump_path": "/tmp/test_dump.json"
-        }"#;
+        let input_json = serde_json::json!({
+            "task": {
+                "type": "RunProgramTask",
+                "path": format!(
+                    "{}/resources/compiled_programs/test_programs/simple_output_compiled.json",
+                    env!("CARGO_MANIFEST_DIR")
+                ),
+                "program_hash_function": "blake",
+            },
+            "output_preimage_dump_path": "/tmp/test_dump.json",
+        });
         exec_scopes.insert_value(PROGRAM_INPUT, ProgramInput::Json(input_json.to_string()));
 
         load_privacy_simple_bootloader_input(&mut exec_scopes).expect("Hint failed unexpectedly");
 
-        let simple_bl_input: SimpleBootloaderInput = exec_scopes
-            .get(vars::SIMPLE_BOOTLOADER_INPUT)
-            .expect("SimpleBootloaderInput not found in exec scopes");
-        assert!(simple_bl_input.tasks.is_empty());
-        assert!(simple_bl_input.single_page);
+        // The simple bootloader runs the input's task.
+        let task: Rc<Task> = exec_scopes.get(vars::TASK).expect("The task is not set.");
+        assert!(matches!(*task, Task::Cairo0Program(_)));
+        let program_hash_function: HashFunc =
+            exec_scopes.get(vars::PROGRAM_HASH_FUNCTION).expect("The hash function is not set.");
+        assert_eq!(program_hash_function, HashFunc::Blake);
 
         let dump_path: PathBuf = exec_scopes
             .get(vars::OUTPUT_PREIMAGE_DUMP_PATH)
@@ -193,17 +191,14 @@ mod tests {
 
         let program_input_contents = format!(
             r#"{{
-                "tasks": [
-                    {{
-                        "path": "{}",
-                        "program_input": {{
-                            "output": {task_output_json}
-                        }},
-                        "program_hash_function": "blake",
-                        "type": "RunProgramTask"
-                    }}
-                ],
-                "single_page": true,
+                "task": {{
+                    "path": "{}",
+                    "program_input": {{
+                        "output": {task_output_json}
+                    }},
+                    "program_hash_function": "blake",
+                    "type": "RunProgramTask"
+                }},
                 "output_preimage_dump_path": "{}"
             }}"#,
             simple_output_path.display(),
@@ -232,40 +227,14 @@ mod tests {
         let preimage_felts: Vec<FieldElement252> =
             serde_json::from_str(&dump_contents).expect("Failed to parse preimage felts from JSON");
 
-        // Validate preimage structure:
-        //   [n_tasks, task_size, program_hash, ...task_output_elements]
+        // The preimage is the task's program hash followed by the task's output.
         let expected_program_hash =
             compute_program_hash_chain(&stripped_program, 0, HashFunc::Blake)
                 .expect("Failed to compute program hash.");
-        let expected_task_size = 2 + task_output.len(); // task_size word + program_hash + output elements
-
-        assert_eq!(
-            preimage_felts[0],
-            FieldElement252::ONE,
-            "First preimage element should be n_tasks = 1"
-        );
-        assert_eq!(
-            preimage_felts[1],
-            FieldElement252::from(expected_task_size as u64),
-            "Second preimage element should be task size = 2 + output len"
-        );
-        assert_eq!(
-            preimage_felts[2], expected_program_hash,
-            "Third preimage element should be the Blake program hash"
-        );
-        for (i, &expected_val) in task_output.iter().enumerate() {
-            assert_eq!(
-                preimage_felts[3 + i],
-                FieldElement252::from(expected_val),
-                "Preimage element at index {} should match task output",
-                3 + i
-            );
-        }
-        assert_eq!(
-            preimage_felts.len(),
-            1 + expected_task_size,
-            "Preimage length should be 1 + task_size (1 being n_tasks in this case)"
-        );
+        let expected_preimage: Vec<FieldElement252> = std::iter::once(expected_program_hash)
+            .chain(task_output.iter().map(|&value| FieldElement252::from(value)))
+            .collect();
+        assert_eq!(preimage_felts, expected_preimage);
 
         assert_output_is_blake2s_digest(&mut runner.vm, &preimage_felts);
     }

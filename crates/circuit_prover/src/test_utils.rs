@@ -38,11 +38,11 @@ pub const CIRCUIT_N_PREPROCESSED_COLUMNS: usize = 45;
 /// (`test_data/multiverifier/proof_cairo.bin`): the eight words of the program's output
 /// Blake2s digest, exposed directly (the output memory cells encode this digest).
 pub const PRIVACY_CAIRO_VERIFIER_OUTPUT_DIGEST: [u32; 8] =
-    [2238863647, 930608170, 3577551515, 250236175, 3905226011, 365840198, 2418738012, 3030158971];
+    [1796110251, 2202539595, 3549752946, 398333394, 4279560139, 1361659321, 2615954794, 4128287243];
 
 /// The preprocessed root of the privacy Cairo verifier circuit.
 pub const PRIVACY_CAIRO_VERIFIER_PREPROCESSED_ROOT: [u32; 8] =
-    [3810943248, 138139648, 377121555, 60131630, 240384051, 810232698, 390562489, 1995459430];
+    [3360514032, 2470560697, 3454114121, 3467401304, 877955270, 737357687, 134971568, 3486745917];
 
 /// The preprocessed root of the multiverifier circuit.
 pub const MULTIVERIFIER_PREPROCESSED_ROOT: [u32; 8] =

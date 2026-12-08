@@ -14,8 +14,8 @@ use cairo_vm::vm::runners::cairo_runner::ResourceTracker;
 use cairo_vm::vm::vm_core::VirtualMachine;
 
 use super::aggregator_wrapper_hints::{
-    aggregator_program_hash_function_to_ap, dump_aggregated_output_fact_topology,
-    dump_aggregator_wrapper_poseidon_preimage, load_aggregator_wrapper_input,
+    dump_aggregated_output_fact_topology, dump_aggregator_wrapper_poseidon_preimage,
+    load_aggregator_wrapper_input,
 };
 use super::builtin_usage_hints::{
     builtin_usage_5_to_ap, builtin_usage_add_other_segment, builtin_usage_add_signature,
@@ -41,7 +41,7 @@ use super::privacy_simple_bootloader_hints::{
     dump_privacy_simple_bootloader_output_preimage, load_privacy_simple_bootloader_input,
 };
 use super::simple_bootloader_hints::{
-    simple_bootloader_simulate_ec_op, simple_bootloader_simulate_ecdsa,
+    setup_task_execution, simple_bootloader_simulate_ec_op, simple_bootloader_simulate_ecdsa,
     simple_bootloader_simulate_keccak, simulate_ec_op_fill_mem_with_bits_of_m,
     simulate_ecdsa_compute_w_wr_wz, simulate_ecdsa_fill_mem_with_felt_96_bit_limbs,
     simulate_ecdsa_get_r_and_s, simulate_keccak_calc_high_low, simulate_keccak_fill_mem_with_state,
@@ -55,14 +55,13 @@ use crate::hints::bootloader_hints::{
 };
 use crate::hints::codes::*;
 use crate::hints::execute_task_hints::{
-    append_fact_topologies, determine_use_prev_hash, execute_task_exit_scope, load_program_hint,
+    append_fact_topologies, execute_task_exit_scope, load_program_hint,
     setup_subtask_for_execution, write_return_builtins_hint,
 };
 use crate::hints::inner_select_builtins::select_builtin;
 use crate::hints::select_builtins::select_builtins_enter_scope;
 use crate::hints::simple_bootloader_hints::{
-    divide_num_by_2, dump_inner_task_fact_topology, program_hash_function_to_ap, set_current_task,
-    setup_run_simple_bootloader_before_task_execution,
+    divide_num_by_2, dump_inner_task_fact_topology, program_hash_function_to_ap,
 };
 use crate::hints::utils::output_builtin_set_pages_by_size_and_fact_topology;
 
@@ -133,21 +132,10 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
                 compute_and_configure_fact_topologies(vm, exec_scopes, ids_data, ap_tracking)
             }
             BOOTLOADER_PROGRAM_HASH => program_hash_function_to_ap(vm, exec_scopes),
-            SETUP_RUN_SIMPLE_BOOTLOADER_BEFORE_TASK_EXECUTION => {
-                setup_run_simple_bootloader_before_task_execution(
-                    vm,
-                    exec_scopes,
-                    ids_data,
-                    ap_tracking,
-                )
+            SIMPLE_BOOTLOADER_SETUP_TASK_EXECUTION => {
+                setup_task_execution(vm, exec_scopes, ids_data, ap_tracking)
             }
             SIMPLE_BOOTLOADER_DIVIDE_NUM_BY_2 => divide_num_by_2(vm, ids_data, ap_tracking),
-            SIMPLE_BOOTLOADER_SET_CURRENT_TASK => {
-                set_current_task(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            DETERMINE_USE_PREV_HASH => {
-                determine_use_prev_hash(vm, exec_scopes, ids_data, ap_tracking)
-            }
             LOAD_PROGRAM_SEGMENT => load_program_hint(vm, exec_scopes, ids_data, ap_tracking),
             EXECUTE_TASK_ASSERT_PROGRAM_ADDRESS => {
                 assert_program_address(vm, exec_scopes, ids_data, ap_tracking)
@@ -163,9 +151,6 @@ impl HintProcessorLogic for MinimalBootloaderHintProcessor {
             }
             INNER_SELECT_BUILTINS_SELECT_BUILTIN => {
                 select_builtin(vm, exec_scopes, ids_data, ap_tracking)
-            }
-            AGGREGATOR_PROGRAM_HASH_FUNCTION_TO_AP => {
-                aggregator_program_hash_function_to_ap(vm, exec_scopes)
             }
             CIRCUIT_UNPACK_SET_IS_LEAF => {
                 circuit_unpack_set_is_leaf(vm, exec_scopes, ids_data, ap_tracking)

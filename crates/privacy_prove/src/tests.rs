@@ -12,7 +12,7 @@ fn test_privacy_bootloader_program_hash_snapshot() {
 
     // Source code for this compiled privacy bootloader can be found at:
     // repo: https://github.com/starkware-industries/starkware
-    // commit: "58466f57d36c66c7d210946db89f046289860f11"
+    // PR: #41715, not yet on dev
     // Built (with debug info) via the standard BUILD target, then stripped of debug info to keep
     // the checked-in file small, from the starkware repo root:
     //   bazel build
@@ -23,7 +23,7 @@ fn test_privacy_bootloader_program_hash_snapshot() {
     // privacy_simple_bootloader_compiled.json" \
     //     > privacy_simple_bootloader_compiled.json
     let expected_hash_str =
-        expect!["169617072202372577763609192033090615953548145241272420325800262881167904631"];
+        expect!["2091102107080128578226244374291876403043678416728700251995304327115797742746"];
     expected_hash_str.assert_eq(&program_hash.to_string());
 }
 

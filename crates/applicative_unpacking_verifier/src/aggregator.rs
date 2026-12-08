@@ -15,7 +15,7 @@ mod test;
 
 /// The recursion tree's leaf-slot capacity; the aggregator wrapper takes the first slot, so at
 /// most `CAPACITY - 1` tasks are aggregated. Must equal `aggregator_wrapper.cairo`'s CAPACITY.
-pub const CAPACITY: usize = 512;
+pub const CAPACITY: usize = 1024;
 
 /// Guesses `aggregated_output_digest` and asserts that `[wrapper_program_hash, every task slot's
 /// digest..., aggregated_output_digest]` is the preimage of `wrapper_digest` under the leaf

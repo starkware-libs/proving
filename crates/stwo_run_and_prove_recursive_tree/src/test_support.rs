@@ -20,14 +20,13 @@ fn leaf_bl_input_json(dump_path: &Path, task_output: &[u32]) -> String {
     let task_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test_data/simple_output_compiled.json");
     serde_json::to_string_pretty(&serde_json::json!({
-        "tasks": [{
+        "task": {
             "type": "RunProgramTask",
             "path": task_path.to_str().unwrap(),
             "program_input": {"output": task_output},
             "program_hash_function": "blake",
-        }],
+        },
         "fact_topologies_path": null,
-        "single_page": true,
         "output_preimage_dump_path": dump_path.to_str().unwrap(),
         "output_hash_func": "blake",
     }))

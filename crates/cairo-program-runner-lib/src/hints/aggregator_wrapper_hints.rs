@@ -10,45 +10,23 @@ use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::vm_core::VirtualMachine;
 use starknet_types_core::felt::Felt as FieldElement252;
 
-use super::utils::{get_program_input_value, scope_usize_to_ap};
+use super::simple_bootloader_hints::insert_task;
+use super::utils::get_program_input_value;
 use crate::hints::fact_topologies::{FactTopology, write_to_fact_topologies_file};
-use crate::hints::types::{AggregatorWrapperInput, SimpleBootloaderInput};
-use crate::hints::{SIMPLE_BOOTLOADER_INPUT, vars};
+use crate::hints::types::AggregatorWrapperInput;
+use crate::hints::vars;
 
 /// Implements hint: LOAD_AGGREGATOR_WRAPPER_INPUT
 ///
-/// Loads the wrapper's program input: synthesizes the single-task `SimpleBootloaderInput` for
-/// its inner bootloader run, and stores the task's program-hash function and the poseidon-preimage
-///  dump path.
+/// Loads the wrapper's program input: stores the aggregator task for the inner bootloader run,
+/// the poseidon-preimage dump path, and the fact topologies path for the aggregated-output dump
+/// hint.
 pub fn load_aggregator_wrapper_input(exec_scopes: &mut ExecutionScopes) -> Result<(), HintError> {
     let input: AggregatorWrapperInput = get_program_input_value(exec_scopes)?;
-    exec_scopes.insert_value(
-        vars::AGGREGATOR_PROGRAM_HASH_FUNCTION,
-        input.task.program_hash_function as usize,
-    );
+    insert_task(exec_scopes, &input.task);
     exec_scopes.insert_value(vars::POSEIDON_PREIMAGE_DUMP_PATH, input.poseidon_preimage_dump_path);
-    // The inner run writes to a scratch segment, so we set single_page to `true` always.
-    // The topology path is read by the aggregated-output dump hint.
-    exec_scopes.insert_value(
-        SIMPLE_BOOTLOADER_INPUT,
-        SimpleBootloaderInput {
-            fact_topologies_path: input.fact_topologies_path,
-            single_page: true,
-            tasks: vec![input.task],
-        },
-    );
+    exec_scopes.insert_value(vars::FACT_TOPOLOGIES_PATH, input.fact_topologies_path);
     Ok(())
-}
-
-/// Implements nondet %{ aggregator_program_hash_function %}
-/// Compiles to: memory[ap] = to_felt_or_relocatable(aggregator_program_hash_function)
-///
-/// `LOAD_AGGREGATOR_WRAPPER_INPUT` sets the scope variable.
-pub fn aggregator_program_hash_function_to_ap(
-    vm: &mut VirtualMachine,
-    exec_scopes: &mut ExecutionScopes,
-) -> Result<(), HintError> {
-    scope_usize_to_ap(vm, exec_scopes, vars::AGGREGATOR_PROGRAM_HASH_FUNCTION)
 }
 
 /// Implements hint: DUMP_AGGREGATOR_WRAPPER_POSEIDON_PREIMAGE
@@ -94,8 +72,7 @@ pub fn dump_aggregated_output_fact_topology(
     ids_data: &HashMap<String, HintReference>,
     ap_tracking: &ApTracking,
 ) -> Result<(), HintError> {
-    let simple_bootloader_input: &SimpleBootloaderInput =
-        exec_scopes.get_ref(vars::SIMPLE_BOOTLOADER_INPUT)?;
+    let fact_topologies_path: Option<PathBuf> = exec_scopes.get(vars::FACT_TOPOLOGIES_PATH)?;
     let fact_topologies: Vec<FactTopology> = exec_scopes.get(vars::FACT_TOPOLOGIES)?;
     let [fact_topology] = fact_topologies.as_slice() else {
         return Err(HintError::CustomHint(
@@ -132,7 +109,7 @@ pub fn dump_aggregated_output_fact_topology(
         ));
     }
 
-    if let Some(path) = &simple_bootloader_input.fact_topologies_path {
+    if let Some(path) = &fact_topologies_path {
         let adjusted =
             FactTopology { tree_structure: fact_topology.tree_structure.clone(), page_sizes };
         write_to_fact_topologies_file(path.as_path(), std::slice::from_ref(&adjusted))
@@ -176,45 +153,16 @@ mod tests {
 
         load_aggregator_wrapper_input(&mut exec_scopes).expect("Hint failed");
 
-        let hash_function: usize =
-            exec_scopes.get(vars::AGGREGATOR_PROGRAM_HASH_FUNCTION).expect("hash function not set");
-        assert_eq!(hash_function, HashFunc::Blake as usize);
-        let simple_bl_input: SimpleBootloaderInput =
-            exec_scopes.get(SIMPLE_BOOTLOADER_INPUT).expect("SimpleBootloaderInput not set");
-        assert_eq!(simple_bl_input.tasks.len(), 1);
-        assert!(simple_bl_input.single_page);
-        assert_eq!(
-            simple_bl_input.fact_topologies_path,
-            Some(PathBuf::from("/tmp/test_topologies.json"))
-        );
+        assert!(exec_scopes.get_ref::<Rc<Task>>(vars::TASK).is_ok());
+        let hash_function: HashFunc =
+            exec_scopes.get(vars::PROGRAM_HASH_FUNCTION).expect("hash function not set");
+        assert_eq!(hash_function, HashFunc::Blake);
+        let fact_topologies_path: Option<PathBuf> =
+            exec_scopes.get(vars::FACT_TOPOLOGIES_PATH).expect("fact topologies path not set");
+        assert_eq!(fact_topologies_path, Some(PathBuf::from("/tmp/test_topologies.json")));
         let dump_path: PathBuf =
             exec_scopes.get(vars::POSEIDON_PREIMAGE_DUMP_PATH).expect("dump path not set");
         assert_eq!(dump_path, PathBuf::from("/tmp/test_dump.json"));
-    }
-
-    #[test]
-    fn test_aggregator_program_hash_function_to_ap() {
-        let mut vm = VirtualMachine::new(false, false);
-        vm.add_memory_segment();
-        vm.add_memory_segment();
-        let mut exec_scopes = ExecutionScopes::new();
-        exec_scopes.insert_value(vars::AGGREGATOR_PROGRAM_HASH_FUNCTION, 2usize);
-
-        aggregator_program_hash_function_to_ap(&mut vm, &mut exec_scopes).unwrap();
-
-        assert_eq!(
-            *vm.get_integer(Relocatable::from((1, 0))).unwrap().as_ref(),
-            FieldElement252::from(2)
-        );
-    }
-
-    #[test]
-    fn test_aggregator_program_hash_function_to_ap_requires_scope_variable() {
-        let mut vm = VirtualMachine::new(false, false);
-        vm.add_memory_segment();
-        vm.add_memory_segment();
-        let mut exec_scopes = ExecutionScopes::new();
-        assert!(aggregator_program_hash_function_to_ap(&mut vm, &mut exec_scopes).is_err());
     }
 
     #[test]
@@ -296,10 +244,7 @@ mod tests {
         fact_topologies: Vec<FactTopology>,
     ) -> ExecutionScopes {
         let mut exec_scopes = ExecutionScopes::new();
-        exec_scopes.insert_value(
-            SIMPLE_BOOTLOADER_INPUT,
-            SimpleBootloaderInput { fact_topologies_path, single_page: true, tasks: vec![] },
-        );
+        exec_scopes.insert_value(vars::FACT_TOPOLOGIES_PATH, fact_topologies_path);
         exec_scopes.insert_value(vars::FACT_TOPOLOGIES, fact_topologies);
         exec_scopes
     }

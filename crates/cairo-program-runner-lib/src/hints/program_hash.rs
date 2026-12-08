@@ -239,12 +239,11 @@ mod tests {
         };
         let preimage_dump = tempfile::NamedTempFile::new().expect("Failed to create temp file");
         let program_input = serde_json::json!({
-            "tasks": [{
+            "task": {
                 "type": "RunProgramTask",
                 "path": fibonacci_path.to_str().unwrap(),
                 "program_hash_function": program_hash_function_str,
-            }],
-            "single_page": true,
+            },
             "output_preimage_dump_path": preimage_dump.path().to_str().unwrap(),
             "output_hash_func": "blake",
         });

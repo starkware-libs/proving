@@ -26,6 +26,8 @@ pub struct PrivacyProofOutput {
     /// consistent between the prover (`privacy_recursive_prove`) and the verifier
     /// (`verify_recursive_circuit`).
     pub proof: Vec<u8>,
+    /// The preimage of the privacy bootloader's output hash: the task's program hash followed by
+    /// the task's output.
     pub output_preimage: Vec<FieldElement252>,
 }
 

@@ -5,16 +5,15 @@ use cairo_vm::types::exec_scope::ExecutionScopes;
 use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::vm_core::VirtualMachine;
 
-use super::privacy_simple_bootloader_hints::insert_privacy_simple_bootloader_input;
+use super::simple_bootloader_hints::insert_task;
 use super::utils::{get_program_input_value, scope_usize_to_ap};
 use crate::hints::types::{HashFunc, LeafSimpleBootloaderInput};
 use crate::hints::vars;
 
 /// Implements hint: LOAD_LEAF_SIMPLE_BOOTLOADER_INPUT
 ///
-/// Loads the [`LeafSimpleBootloaderInput`] into the execution scopes: the inner
-/// `SimpleBootloaderInput`, the preimage dump path and the output hash function. Rejects pedersen
-/// and any number of tasks but one.
+/// Loads the [`LeafSimpleBootloaderInput`] into the execution scopes: the task, the fact
+/// topologies path, the preimage dump path and the output hash function. Rejects pedersen.
 pub fn load_leaf_simple_bootloader_input(
     exec_scopes: &mut ExecutionScopes,
 ) -> Result<(), HintError> {
@@ -25,13 +24,9 @@ pub fn load_leaf_simple_bootloader_input(
                 .into(),
         ));
     }
-    let n_tasks = input.privacy_input.simple_bootloader_input.tasks.len();
-    if n_tasks != 1 {
-        return Err(HintError::CustomHint(
-            format!("The leaf simple bootloader runs exactly one task, got {n_tasks}.").into(),
-        ));
-    }
-    insert_privacy_simple_bootloader_input(exec_scopes, input.privacy_input);
+    insert_task(exec_scopes, &input.task);
+    exec_scopes.insert_value(vars::OUTPUT_PREIMAGE_DUMP_PATH, input.output_preimage_dump_path);
+    exec_scopes.insert_value(vars::FACT_TOPOLOGIES_PATH, input.fact_topologies_path);
     exec_scopes.insert_value(vars::OUTPUT_HASH_FUNC, input.output_hash_func as usize);
     Ok(())
 }
@@ -50,17 +45,18 @@ pub fn output_hash_func_to_ap(
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::rc::Rc;
 
     use cairo_vm::types::relocatable::Relocatable;
     use starknet_types_core::felt::Felt as FieldElement252;
 
     use super::*;
-    use crate::hints::types::SimpleBootloaderInput;
+    use crate::hints::types::Task;
     use crate::{PROGRAM_INPUT, ProgramInput};
 
-    /// A leaf input over `n_tasks` fibonacci tasks, with `output_hash_func` as given, or left out
-    /// for `None`.
-    fn input_json(n_tasks: usize, output_hash_func: Option<&str>) -> String {
+    /// A leaf input over a fibonacci task, with `output_hash_func` as given, or left out for
+    /// `None`.
+    fn input_json(output_hash_func: Option<&str>) -> String {
         let task_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/fibonacci.json");
         let task = serde_json::json!({
             "type": "RunProgramTask",
@@ -68,8 +64,7 @@ mod tests {
             "program_hash_function": "blake",
         });
         let mut input = serde_json::json!({
-            "tasks": vec![task; n_tasks],
-            "single_page": true,
+            "task": task,
             "fact_topologies_path": "/tmp/topologies.json",
             "output_preimage_dump_path": "/tmp/preimage.json",
         });
@@ -88,16 +83,12 @@ mod tests {
 
     #[test]
     fn test_load_leaf_simple_bootloader_input() {
-        let exec_scopes = load(input_json(1, Some("poseidon"))).unwrap();
+        let exec_scopes = load(input_json(Some("poseidon"))).unwrap();
 
-        let simple_bl_input: SimpleBootloaderInput =
-            exec_scopes.get(vars::SIMPLE_BOOTLOADER_INPUT).unwrap();
-        assert_eq!(simple_bl_input.tasks.len(), 1);
-        assert!(simple_bl_input.single_page);
-        assert_eq!(
-            simple_bl_input.fact_topologies_path,
-            Some(PathBuf::from("/tmp/topologies.json"))
-        );
+        assert!(exec_scopes.get_ref::<Rc<Task>>(vars::TASK).is_ok());
+        let fact_topologies_path: Option<PathBuf> =
+            exec_scopes.get(vars::FACT_TOPOLOGIES_PATH).unwrap();
+        assert_eq!(fact_topologies_path, Some(PathBuf::from("/tmp/topologies.json")));
         let dump_path: PathBuf = exec_scopes.get(vars::OUTPUT_PREIMAGE_DUMP_PATH).unwrap();
         assert_eq!(dump_path, PathBuf::from("/tmp/preimage.json"));
         let output_hash_func: usize = exec_scopes.get(vars::OUTPUT_HASH_FUNC).unwrap();
@@ -108,7 +99,7 @@ mod tests {
 
     #[test]
     fn test_output_hash_func_to_ap() {
-        let mut exec_scopes = load(input_json(1, Some("poseidon"))).unwrap();
+        let mut exec_scopes = load(input_json(Some("poseidon"))).unwrap();
         let mut vm = VirtualMachine::new(false, false);
         vm.add_memory_segment();
         vm.add_memory_segment();
@@ -123,7 +114,7 @@ mod tests {
 
     #[test]
     fn test_blake_output_hash_func_is_the_programs_blake_hash() {
-        let exec_scopes = load(input_json(1, Some("blake"))).unwrap();
+        let exec_scopes = load(input_json(Some("blake"))).unwrap();
         let output_hash_func: usize = exec_scopes.get(vars::OUTPUT_HASH_FUNC).unwrap();
         assert_eq!(output_hash_func, HashFunc::Blake as usize);
         // The program's `BLAKE_HASH` constant.
@@ -132,19 +123,13 @@ mod tests {
 
     #[test]
     fn test_output_hash_func_is_required() {
-        let err = load(input_json(1, None)).unwrap_err();
+        let err = load(input_json(None)).unwrap_err();
         assert!(err.to_string().contains("output_hash_func"), "{err}");
     }
 
     #[test]
     fn test_pedersen_output_hash_func_is_rejected() {
-        let err = load(input_json(1, Some("pedersen"))).unwrap_err();
+        let err = load(input_json(Some("pedersen"))).unwrap_err();
         assert!(err.to_string().contains("not pedersen"), "{err}");
-    }
-
-    #[test]
-    fn test_two_tasks_are_rejected() {
-        let err = load(input_json(2, Some("blake"))).unwrap_err();
-        assert!(err.to_string().contains("exactly one task, got 2"), "{err}");
     }
 }

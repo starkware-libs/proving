@@ -243,26 +243,20 @@ impl TaskSpec {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-pub struct SimpleBootloaderInput {
-    pub fact_topologies_path: Option<PathBuf>,
-    pub single_page: bool,
-    pub tasks: Vec<TaskSpec>,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct PrivacySimpleBootloaderInput {
-    #[serde(flatten)]
-    pub simple_bootloader_input: SimpleBootloaderInput,
+    pub task: TaskSpec,
     pub output_preimage_dump_path: PathBuf,
 }
 
-/// The leaf simple bootloader's program input: the privacy simple bootloader's, over exactly one
-/// task, and the hash function of the output.
+/// The leaf simple bootloader's program input: the task, the path to dump the hashed output's
+/// preimage to, the path to dump the task's fact topology to, if any, and the hash function of
+/// the output.
 #[derive(Debug, Clone, Deserialize)]
 pub struct LeafSimpleBootloaderInput {
-    #[serde(flatten)]
-    pub privacy_input: PrivacySimpleBootloaderInput,
+    pub task: TaskSpec,
+    pub output_preimage_dump_path: PathBuf,
+    pub fact_topologies_path: Option<PathBuf>,
     /// `blake` or `poseidon`.
     // TODO(yairv): Consider using `LeafOutputHashType` instead.
     pub output_hash_func: HashFunc,
@@ -277,17 +271,17 @@ pub struct AggregatorWrapperInput {
     pub fact_topologies_path: Option<PathBuf>,
 }
 
-/// The bootloader's input: the simple bootloader input of its one task, the fold tree bootloader
-/// (whose input is a [`FoldTreeBootloaderInput`]), and the fact topologies of the fold tree's leaf
-/// tasks, in leaf order.
+/// The bootloader's input: its task, the fold tree bootloader (whose input is a
+/// [`FoldTreeBootloaderInput`]), the path to dump the fact topologies to, if any, and the fact
+/// topologies of the fold tree's leaf tasks, in leaf order.
 #[derive(Debug, Clone, Deserialize)]
 pub struct BootloaderInput {
-    #[serde(flatten)]
-    pub simple_bootloader_input: SimpleBootloaderInput,
+    pub task: TaskSpec,
+    pub fact_topologies_path: Option<PathBuf>,
     pub fact_topologies: Vec<FactTopology>,
 }
 
-/// The fold tree bootloader's input: its one task, the circuit verifier over a fold tree's root
+/// The fold tree bootloader's input: its task, the circuit verifier over a fold tree's root
 /// proof, the unpacker's trust anchors and that tree.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct FoldTreeBootloaderInput {

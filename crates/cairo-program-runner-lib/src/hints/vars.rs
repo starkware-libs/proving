@@ -13,26 +13,19 @@ pub const FOLD_TREE_BOOTLOADER_INPUT: &str = "fold_tree_bootloader_input";
 /// Saved state of the output builtin.
 pub const OUTPUT_BUILTIN_STATE: &str = "output_builtin_state";
 
-/// Deserialized simple bootloader input.
-pub const SIMPLE_BOOTLOADER_INPUT: &str = "simple_bootloader_input";
-
 /// The current node (a `PackedNode`) of the fold tree being unpacked.
 pub const NODE: &str = "node";
 
 /// Fact topologies.
 pub const FACT_TOPOLOGIES: &str = "fact_topologies";
 
-/// The aggregator's program hash function, as a `HashFunc` number, set by the aggregator wrapper's
-/// loading hint.
-pub const AGGREGATOR_PROGRAM_HASH_FUNCTION: &str = "aggregator_program_hash_function";
-
-/// Simple bootloader tasks.
-pub const TASKS: &str = "tasks";
+/// Path to dump a fact topology to, if any: the task's for the leaf simple bootloader, the
+/// aggregated output's for the aggregator wrapper. Set by their loading hints.
+pub const FACT_TOPOLOGIES_PATH: &str = "fact_topologies_path";
 
 /// Current simple bootloader task.
 pub const TASK: &str = "task";
 
-pub const USE_PREV_HASH: &str = "use_prev_hash";
 /// Current simple bootloader program_hash_function.
 pub const PROGRAM_HASH_FUNCTION: &str = "program_hash_function";
 

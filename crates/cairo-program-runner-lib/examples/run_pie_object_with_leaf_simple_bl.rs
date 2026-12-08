@@ -3,12 +3,8 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use cairo_program_runner_lib::types::{
-    HashFunc, LeafSimpleBootloaderInput, PrivacySimpleBootloaderInput, RunMode,
-};
-use cairo_program_runner_lib::{
-    ProgramInput, SimpleBootloaderInput, Task, TaskSpec, cairo_run_program,
-};
+use cairo_program_runner_lib::types::{HashFunc, LeafSimpleBootloaderInput, RunMode};
+use cairo_program_runner_lib::{ProgramInput, Task, TaskSpec, cairo_run_program};
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::program::Program;
 use stwo_cairo_utils::file_utils::repo_root;
@@ -32,14 +28,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let pie_task_spec = prepare_fibonnaci_pie_task_spec(&project_dir)?;
     let preimage_dump = tempfile::NamedTempFile::new()?;
     let leaf_bootloader_input = LeafSimpleBootloaderInput {
-        privacy_input: PrivacySimpleBootloaderInput {
-            simple_bootloader_input: SimpleBootloaderInput {
-                fact_topologies_path: None,
-                single_page: true,
-                tasks: vec![pie_task_spec],
-            },
-            output_preimage_dump_path: preimage_dump.path().to_path_buf(),
-        },
+        task: pie_task_spec,
+        output_preimage_dump_path: preimage_dump.path().to_path_buf(),
+        fact_topologies_path: None,
         output_hash_func: HashFunc::Blake,
     };
     let leaf_bootloader_program = Program::from_file(

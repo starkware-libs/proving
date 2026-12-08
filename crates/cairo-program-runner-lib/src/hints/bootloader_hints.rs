@@ -16,25 +16,20 @@ use starknet_types_core::felt::Felt as FieldElement252;
 
 use super::execute_task_hints::{ALL_BUILTINS, load_program_hint, setup_subtask_with_output};
 use super::fold_tree_unpack_hints::enter_node_scope;
+use super::simple_bootloader_hints::insert_task;
 use super::utils::{get_program_input_value, load_digests_segment};
-use super::{BOOTLOADER_INPUT, BootloaderHintProcessor, SIMPLE_BOOTLOADER_INPUT};
+use super::{BOOTLOADER_INPUT, BootloaderHintProcessor};
 use crate::hints::fact_topologies::{
     FactTopology, configure_fact_topologies, write_to_fact_topologies_file,
 };
-use crate::hints::types::{
-    BootloaderInput, FoldTreeBootloaderInput, HashFunc, SimpleBootloaderInput, Task,
-};
+use crate::hints::types::{BootloaderInput, FoldTreeBootloaderInput, HashFunc, Task};
 use crate::hints::vars;
 
-/// Implements
-/// %{
-///     ids.simple_bootloader_output_start = segments.add()
+/// Implements hint: %{ BOOTLOADER_PREPARE_SIMPLE_BOOTLOADER_OUTPUT_SEGMENT %}
 ///
-///     # Change output builtin state to a different segment in preparation for calling the
-///     # simple bootloader.
-///     output_builtin_state = output_builtin.get_state()
-///     output_builtin.new_state(base=ids.simple_bootloader_output_start)
-/// %}
+/// Sets ids.simple_bootloader_output_start to a new segment and points the output builtin at it
+/// for the simple bootloader's run. Keeps the builtin's state in the scope for
+/// [`restore_bootloader_output`].
 pub fn prepare_simple_bootloader_output_segment(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,
@@ -64,12 +59,12 @@ pub fn prepare_simple_bootloader_output_segment(
 
 /// Implements hint: %{ BOOTLOADER_LOAD_TASK %}
 ///
-/// Loads the [`BootloaderInput`] and its one task:
+/// Loads the [`BootloaderInput`] and its task:
 /// - Puts the input and the task in the execution scope.
 /// - Writes the task's program segment at ids.program_segment_ptr, as `LOAD_PROGRAM_SEGMENT` does.
 /// - Sets ids.task_output_start to a new segment for the task's output.
 ///
-/// Fails unless the input has exactly one task, a program that:
+/// Fails unless the task is a program that:
 /// - Is hashed with poseidon, as the bootloader hashes it.
 /// - Takes the bootloader's builtins, since the bootloader passes it its own pointers.
 pub fn load_bootloader_task(
@@ -79,12 +74,7 @@ pub fn load_bootloader_task(
     ap_tracking: &ApTracking,
 ) -> Result<(), HintError> {
     let bootloader_input: BootloaderInput = get_program_input_value(exec_scopes)?;
-    let tasks = &bootloader_input.simple_bootloader_input.tasks;
-    let [task_spec] = tasks.as_slice() else {
-        return Err(HintError::CustomHint(
-            format!("The bootloader runs exactly one task, got {}.", tasks.len()).into(),
-        ));
-    };
+    let task_spec = &bootloader_input.task;
     let task = task_spec.load_task().clone();
     if matches!(*task, Task::Pie(_)) || task_spec.program_hash_function != HashFunc::Poseidon {
         return Err(HintError::CustomHint(
@@ -144,9 +134,9 @@ pub fn exit_bootloader_task(
     Ok(HintExtension::default())
 }
 
-/// Implements
-/// # Restore the bootloader's output builtin state.
-/// output_builtin.set_state(output_builtin_state)
+/// Implements hint: %{ BOOTLOADER_RESTORE_BOOTLOADER_OUTPUT %}
+///
+/// Restores the output builtin state that [`prepare_simple_bootloader_output_segment`] kept.
 pub fn restore_bootloader_output(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,
@@ -160,8 +150,9 @@ pub fn restore_bootloader_output(
 /// Implements hint: %{ FOLD_TREE_BOOTLOADER_LOAD_INPUT %}
 ///
 /// Loads the [`FoldTreeBootloaderInput`]:
-/// - Puts the input in the execution scope, with a simple bootloader input over its verifier task
-///   for `run_simple_bootloader`.
+/// - Puts the input in the execution scope, with its verifier task for `run_simple_bootloader`.
+///   Rejects a verifier task whose program hash function is not poseidon, the one the program
+///   fixes.
 /// - Writes the unpacker config at ids.config, laid out as `FoldTreeUnpackerConfig` in
 ///   `fold_tree_unpack.cairo`: each circuit hash list as its length and a pointer to its flattened
 ///   words, then the root circuit hash.
@@ -172,6 +163,16 @@ pub fn load_fold_tree_bootloader_input(
     ap_tracking: &ApTracking,
 ) -> Result<(), HintError> {
     let input: FoldTreeBootloaderInput = get_program_input_value(exec_scopes)?;
+    if input.verifier_task.program_hash_function != HashFunc::Poseidon {
+        return Err(HintError::CustomHint(
+            format!(
+                "The fold tree bootloader hashes the verifier task's program with poseidon, got \
+                 {:?}.",
+                input.verifier_task.program_hash_function
+            )
+            .into(),
+        ));
+    }
     let config = &input.unpacker_config;
 
     let multiverifier_hashes_ptr = load_digests_segment(vm, &config.multiverifier_hashes)?;
@@ -189,17 +190,7 @@ pub fn load_fold_tree_bootloader_input(
     )
     .map_err(HintError::Memory)?;
     insert_value_from_var_name("config", config_base, vm, ids_data, ap_tracking)?;
-    // `run_simple_bootloader` reads the tasks alone. Currently, its hints pull a
-    // `SimpleBootloaderInput` from the execution scope, so we build one with arbitrary values for
-    // the other fields.
-    // TODO(yairv): Consider putting only the tasks in the execution scope, so hints of the callers
-    // of `run_simple_bootloader` need not build a `SimpleBootloaderInput`.
-    let simple_bootloader_input = SimpleBootloaderInput {
-        tasks: vec![input.verifier_task.clone()],
-        fact_topologies_path: None,
-        single_page: true,
-    };
-    exec_scopes.insert_value(SIMPLE_BOOTLOADER_INPUT, simple_bootloader_input);
+    insert_task(exec_scopes, &input.verifier_task);
     exec_scopes.insert_value(vars::FOLD_TREE_BOOTLOADER_INPUT, input);
     Ok(())
 }
@@ -266,7 +257,7 @@ pub fn compute_and_configure_fact_topologies(
     configure_fact_topologies(fact_topologies, &mut tasks_output, vm.get_output_builtin_mut()?)
         .map_err(Into::<HintError>::into)?;
 
-    if let Some(path) = &bootloader_input.simple_bootloader_input.fact_topologies_path {
+    if let Some(path) = &bootloader_input.fact_topologies_path {
         write_to_fact_topologies_file(path.as_path(), fact_topologies)
             .map_err(Into::<HintError>::into)?;
     }
@@ -314,11 +305,9 @@ fn check_fact_topologies_match_tasks(
     Ok(())
 }
 
-// Implements hint:
-// %{
-// # Sanity check.
-// assert ids.program_address == program_address"
-// %}
+/// Implements hint: %{ EXECUTE_TASK_ASSERT_PROGRAM_ADDRESS %}
+///
+/// Sanity check: fails unless ids.program_address is the address the program's code was loaded at.
 pub fn assert_program_address(
     vm: &mut VirtualMachine,
     exec_scopes: &mut ExecutionScopes,
@@ -355,7 +344,7 @@ mod tests {
     use super::*;
     use crate::hints::codes::*;
     use crate::hints::hint_processors::MinimalBootloaderHintProcessor;
-    use crate::hints::types::{FoldTreeUnpackerConfig, SimpleBootloaderInput};
+    use crate::hints::types::FoldTreeUnpackerConfig;
     use crate::test_utils::{fill_ids_data_for_test, prepare_non_continuous_ids_data_for_test};
     use crate::{PROGRAM_INPUT, ProgramInput};
 
@@ -403,16 +392,13 @@ mod tests {
         ]
     }
 
-    /// An input with the three-leaf tree's topologies (the tasks are irrelevant to the hints under
+    /// An input with the three-leaf tree's topologies (the task is irrelevant to the hints under
     /// test).
     #[fixture]
     fn bootloader_input() -> BootloaderInput {
         BootloaderInput {
-            simple_bootloader_input: SimpleBootloaderInput {
-                fact_topologies_path: None,
-                single_page: false,
-                tasks: vec![],
-            },
+            task: serde_json::from_value(bootloader_task()).unwrap(),
+            fact_topologies_path: None,
             fact_topologies: sample_fact_topologies(),
         }
     }
@@ -580,13 +566,12 @@ mod tests {
     }
 
     /// The bootloader's task is loaded with a segment for its output, and checked as it is
-    /// loaded: exactly one, a program hashed with poseidon that takes the bootloader's builtins.
+    /// loaded: a program hashed with poseidon that takes the bootloader's builtins.
     #[test]
     fn test_load_bootloader_task() {
         let input = serde_json::json!({
-            "tasks": [bootloader_task()],
+            "task": bootloader_task(),
             "fact_topologies_path": null,
-            "single_page": false,
             "fact_topologies": serde_json::to_value(sample_fact_topologies()).unwrap(),
         });
         // ids.program_header is the program segment pointer, cast.
@@ -629,22 +614,15 @@ mod tests {
         assert_eq!(task_output_start.offset, 0);
         assert!(vm.get_maybe(&task_output_start).is_none());
 
-        for n_tasks in [0, 2] {
-            let mut input = input.clone();
-            input["tasks"] = serde_json::json!(vec![bootloader_task(); n_tasks]);
-            let error = load(&input).map(|_| ()).unwrap_err();
-            assert!(error.to_string().contains("exactly one task"), "{error}");
-        }
         for program_hash_function in ["pedersen", "blake"] {
             let mut input = input.clone();
-            input["tasks"] =
-                serde_json::json!([program_task("builtin_usage_all_cairo", program_hash_function)]);
+            input["task"] = program_task("builtin_usage_all_cairo", program_hash_function);
             let error = load(&input).map(|_| ()).unwrap_err();
             assert!(error.to_string().contains("hashed with poseidon"), "{error}");
         }
         // The fibonacci program takes the output builtin alone.
         let mut input = input.clone();
-        input["tasks"] = serde_json::json!([program_task("fibonacci", "poseidon")]);
+        input["task"] = program_task("fibonacci", "poseidon");
         let error = load(&input).map(|_| ()).unwrap_err();
         assert!(error.to_string().contains("the bootloader's builtins"), "{error}");
     }
@@ -654,9 +632,8 @@ mod tests {
     #[test]
     fn test_call_and_exit_bootloader_task() {
         let input = serde_json::json!({
-            "tasks": [bootloader_task()],
+            "task": bootloader_task(),
             "fact_topologies_path": null,
-            "single_page": false,
             "fact_topologies": [],
         });
         let ids_data = prepare_non_continuous_ids_data_for_test(&[
@@ -722,10 +699,11 @@ mod tests {
             exec_scopes.get(vars::FOLD_TREE_BOOTLOADER_INPUT).unwrap();
         assert_eq!(loaded.unpacker_config, config);
         assert_eq!(loaded.packed_tree, fold_tree_bootloader_input.packed_tree);
-        // The simple bootloader runs the verifier task alone.
-        let simple_bootloader_input: SimpleBootloaderInput =
-            exec_scopes.get(vars::SIMPLE_BOOTLOADER_INPUT).unwrap();
-        assert_eq!(simple_bootloader_input.tasks, [loaded.verifier_task]);
+        // The simple bootloader runs the verifier task.
+        let task: std::rc::Rc<Task> = exec_scopes.get(vars::TASK).unwrap();
+        assert_eq!(&task, loaded.verifier_task.load_task());
+        let program_hash_function: HashFunc = exec_scopes.get(vars::PROGRAM_HASH_FUNCTION).unwrap();
+        assert_eq!(program_hash_function, HashFunc::Poseidon);
         let config_ptr = get_ptr_from_var_name("config", &vm, &ids_data, &ap_tracking).unwrap();
         assert_eq!(
             *vm.get_integer((config_ptr + 4u32).unwrap()).unwrap(),
@@ -749,6 +727,26 @@ mod tests {
                 hashes.iter().flat_map(|hash| hash.0).map(FieldElement252::from).collect();
             assert_eq!(words, expected, "list at config offset {offset} mismatch");
         }
+    }
+
+    #[rstest]
+    fn test_load_fold_tree_bootloader_input_rejects_a_non_poseidon_verifier_task(
+        fold_tree_bootloader_input: FoldTreeBootloaderInput,
+    ) {
+        let input = serde_json::json!({
+            "verifier_task": program_task("builtin_usage_all_cairo", "blake"),
+            "unpacker_config":
+                serde_json::to_value(&fold_tree_bootloader_input.unpacker_config).unwrap(),
+            "packed_tree": serde_json::to_value(&fold_tree_bootloader_input.packed_tree).unwrap(),
+        });
+        let (mut vm, ids_data, ap_tracking) = vm_with_ids(&["config"]);
+        let mut exec_scopes = ExecutionScopes::new();
+        exec_scopes.insert_value(PROGRAM_INPUT, ProgramInput::Json(input.to_string()));
+
+        let error =
+            load_fold_tree_bootloader_input(&mut vm, &mut exec_scopes, &ids_data, &ap_tracking)
+                .unwrap_err();
+        assert!(error.to_string().contains("with poseidon"), "{error}");
     }
 
     #[rstest]

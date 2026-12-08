@@ -7,9 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use anyhow::Result;
-use cairo_program_runner_lib::types::{
-    HashFunc, PrivacySimpleBootloaderInput, SimpleBootloaderInput,
-};
+use cairo_program_runner_lib::types::{HashFunc, PrivacySimpleBootloaderInput};
 use cairo_program_runner_lib::{ProgramInput, Task, TaskSpec};
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::vm::runners::cairo_pie::CairoPie;
@@ -112,11 +110,7 @@ fn build_privacy_bootloader_input(
     let pie_task_spec =
         TaskSpec { task: Rc::new(Task::Pie(pie)), program_hash_function: HashFunc::Blake };
     PrivacySimpleBootloaderInput {
-        simple_bootloader_input: SimpleBootloaderInput {
-            fact_topologies_path: None,
-            single_page: true,
-            tasks: vec![pie_task_spec],
-        },
+        task: pie_task_spec,
         output_preimage_dump_path: output_preimage_path.to_path_buf(),
     }
 }
