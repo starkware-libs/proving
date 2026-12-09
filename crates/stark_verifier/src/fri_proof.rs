@@ -4,7 +4,7 @@ use circuits::ivalue::{IValue, NoValue};
 use circuits::ops::Guess;
 use circuits::wrappers::U32Wrapper;
 use itertools::zip_eq;
-pub use stwo::core::fri::{FriConfig, FriParams};
+use stwo::core::fri::{FriConfig, FriParams};
 
 use crate::channel::N_POW_NONCE_WORDS;
 use crate::merkle::{AuthPath, AuthPaths};

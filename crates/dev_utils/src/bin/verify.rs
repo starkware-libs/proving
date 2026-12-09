@@ -8,7 +8,7 @@ use stwo::core::vcs_lifted::blake2_merkle::{Blake2sMerkleChannel, Blake2sMerkleH
 use stwo::core::vcs_lifted::poseidon252_merkle::{
     Poseidon252MerkleChannel, Poseidon252MerkleHasher,
 };
-use stwo_cairo_prover::prover::ChannelHash;
+use stwo_cairo_common::prover_params::ChannelHash;
 use tracing::{Level, span};
 use tracing_subscriber::fmt::format::FmtSpan;
 

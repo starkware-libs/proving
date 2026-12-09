@@ -37,9 +37,7 @@ use stwo_cairo_common::preprocessed_columns::preprocessed_trace::{
     PreProcessedTrace, PreProcessedTraceVariant,
 };
 use stwo_cairo_common::preprocessed_columns::simd_prelude::CircleEvaluation;
-// TODO(yairv): drop this re-export of the params' historical home and have users import them
-// from `stwo_cairo_common::prover_params` directly.
-pub use stwo_cairo_common::prover_params::{ChannelHash, LiftingSizePolicy, ProverParameters};
+use stwo_cairo_common::prover_params::{ChannelHash, LiftingSizePolicy, ProverParameters};
 use stwo_cairo_serialize::CairoSerialize;
 use tracing::{Level, event, span};
 
@@ -513,6 +511,7 @@ pub mod tests {
     use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
     use stwo_cairo_adapter::ExecutionResources;
     use stwo_cairo_common::preprocessed_columns::preprocessed_trace::PreProcessedTrace;
+    use stwo_cairo_common::prover_params::{ChannelHash, LiftingSizePolicy, ProverParameters};
     use stwo_cairo_dev_utils::utils::get_compiled_cairo_program_path;
     use stwo_cairo_dev_utils::vm_utils::{ProgramType, run_and_adapt};
 
@@ -548,10 +547,7 @@ pub mod tests {
         }
     }
 
-    use crate::prover::{
-        CairoProver, ChannelHash, LiftingSizePolicy, PreProcessedTraceVariant, ProverParameters,
-        ProvingError,
-    };
+    use crate::prover::{CairoProver, PreProcessedTraceVariant, ProvingError};
 
     #[test]
     fn test_all_cairo_constraints_small_ppt() {

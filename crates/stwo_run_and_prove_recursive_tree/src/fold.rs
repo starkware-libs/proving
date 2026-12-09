@@ -4,9 +4,7 @@
 use circuit_cairo_serialize::prepare_circuit_proof_for_cairo_verifier;
 use circuit_common::finalize::pad_to_targets;
 use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_prover::prover::{
-    CircuitProver, SimdBackend, prepare_circuit_proof_for_circuit_verifier,
-};
+use circuit_prover::prover::{CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 use circuit_serialize::deserialize::deserialize_proof_with_config;
 use circuit_verifier::circuit_proof::CircuitProof;
 use circuit_verifier::multiverifier::{CircuitVerifierInput, build_multiverifier_circuit};
@@ -24,6 +22,7 @@ use stwo::core::vcs_lifted::hasher::Hasher;
 use stwo::core::vcs_lifted::merkle_hasher::MerkleHasherLifted;
 use stwo::core::verifier::PREPROCESSED_TRACE_IDX;
 use stwo::prover::backend::BackendForChannel;
+use stwo::prover::backend::simd::SimdBackend;
 use stwo_cairo_serialize::{CairoDeserialize, CairoSerialize};
 use tracing::{Level, span};
 

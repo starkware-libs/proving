@@ -21,8 +21,8 @@ use leaf_proof_format::{DigestHex, SerializedLeafProof};
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo::core::verifier::PREPROCESSED_TRACE_IDX;
 use stwo_cairo_adapter::adapter::adapt;
+use stwo_cairo_common::prover_params::LiftingSizePolicy;
 use stwo_cairo_common::prover_types::cpu::M31;
-use stwo_cairo_prover::prover::LiftingSizePolicy;
 use stwo_cairo_prover::witness::prelude::Felt252;
 use tracing::info;
 

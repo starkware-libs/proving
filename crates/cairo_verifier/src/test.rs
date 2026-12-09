@@ -23,9 +23,10 @@ use stwo::core::vcs_lifted::blake2_merkle::{Blake2sMerkleChannel, Blake2sMerkleH
 use stwo_cairo_common::preprocessed_columns::preprocessed_trace::{
     PreProcessedTraceVariant, SMALL_MAX_SEQUENCE_LOG_SIZE,
 };
+use stwo_cairo_common::prover_params::{ChannelHash, LiftingSizePolicy, ProverParameters};
 use stwo_cairo_dev_utils::utils::get_compiled_cairo_program_path;
 use stwo_cairo_dev_utils::vm_utils::{ProgramType, run_and_adapt};
-use stwo_cairo_prover::prover::{CairoProver, ChannelHash, LiftingSizePolicy, ProverParameters};
+use stwo_cairo_prover::prover::CairoProver;
 
 use crate::all_components::all_components;
 use crate::statement::{AUX_DATA_FIXED_LEN, CairoStatement, MEMORY_VALUES_LIMBS};

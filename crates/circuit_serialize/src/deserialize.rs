@@ -5,13 +5,14 @@ use circuits::ivalue::IValue;
 use circuits::wrappers::{M31Wrapper, U32Wrapper};
 use circuits_stark_verifier::channel::N_POW_NONCE_WORDS;
 use circuits_stark_verifier::fri_proof::{
-    FriCommitProof, FriConfig, FriParams, FriProof, FriWitness, compute_all_fold_steps,
+    FriCommitProof, FriProof, FriWitness, compute_all_fold_steps,
 };
 use circuits_stark_verifier::merkle::{AuthPath, AuthPaths};
 use circuits_stark_verifier::oods::{EvalDomainSamples, N_COMPOSITION_COLUMNS};
 use circuits_stark_verifier::proof::{InteractionAtOods, N_TRACES, Proof, ProofConfig};
 use stwo::core::fields::m31::{M31, P};
 use stwo::core::fields::qm31::QM31;
+use stwo::core::fri::{FriConfig, FriParams};
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 
 #[derive(Debug)]

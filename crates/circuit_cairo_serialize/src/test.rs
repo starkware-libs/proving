@@ -4,7 +4,7 @@
 //! `CairoSerialize` impls, deserializes the felt252 stream back via `CairoDeserialize`,
 //! and asserts the result equals the original.
 
-use circuit_prover::prover::{CircuitProver, SimdBackend};
+use circuit_prover::prover::CircuitProver;
 use circuit_verifier::statement::{all_circuit_components, circuit_component_log_sizes};
 use circuits::context::Context;
 use circuits::hash::HashValue;
@@ -21,6 +21,7 @@ use stwo::core::vcs_lifted::Hasher;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
 use stwo::core::vcs_lifted::merkle_hasher::MerkleHasherLifted;
 use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleChannel;
+use stwo::prover::backend::simd::SimdBackend;
 use stwo_cairo_serialize::{CairoDeserialize, CairoSerialize};
 
 use crate::claim::{CairoCircuitClaim, CairoCircuitInteractionClaim};

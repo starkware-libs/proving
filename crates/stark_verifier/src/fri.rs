@@ -8,6 +8,7 @@ use circuits::utils::select_by_index;
 use circuits::wrappers::U32Wrapper;
 use itertools::{Itertools, zip_eq};
 use stwo::core::circle::CirclePoint;
+use stwo::core::fri::{FriConfig, FriParams};
 use stwo::core::vcs_lifted::verifier::{LOG_PACKED_LEAF_SIZE, PACKED_LEAF_SIZE};
 
 use crate::channel::Channel;
@@ -15,7 +16,7 @@ use crate::circle::{
     compute_half_coset_points, double_x, generator_point_simd, repeated_double_point_simd,
     sub_points_simd,
 };
-use crate::fri_proof::{FriCommitProof, FriConfig, FriParams, FriProof, FriWitness};
+use crate::fri_proof::{FriCommitProof, FriProof, FriWitness};
 use crate::merkle::{hash_leaf_qm31, hash_node, hash_packed_leaf_qm31s, verify_merkle_path};
 use crate::select_queries::Queries;
 

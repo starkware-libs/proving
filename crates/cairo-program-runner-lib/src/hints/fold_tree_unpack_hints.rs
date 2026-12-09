@@ -12,11 +12,10 @@ use cairo_vm::serde::deserialize_program::ApTracking;
 use cairo_vm::types::exec_scope::ExecutionScopes;
 use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::vm_core::VirtualMachine;
-use leaf_proof_format::N_DIGEST_WORDS;
+use leaf_proof_format::{N_DIGEST_WORDS, PackedNode};
 use num_traits::ToPrimitive;
 use starknet_types_core::felt::Felt as FieldElement252;
 
-use super::types::PackedNode;
 use super::vars;
 
 /// Enters a scope holding `node` as the fold tree's current node, which the `CIRCUIT_UNPACK_*`
