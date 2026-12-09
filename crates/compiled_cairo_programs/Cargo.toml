@@ -1,0 +1,15 @@
+[package]
+name = "compiled_cairo_programs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Compiled Cairo programs and their Blake program hashes"
+
+[dependencies]
+starknet-types-core.workspace = true
+
+[dev-dependencies]
+cairo-program-runner-lib.workspace = true
+expect-test.workspace = true
+serde_json.workspace = true

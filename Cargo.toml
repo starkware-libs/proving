@@ -29,6 +29,7 @@ members = [
     "crates/stark_verifier_examples",
     "crates/unpacker",
     # proving-utils
+    "crates/compiled_cairo_programs",
     "crates/cairo-program-runner-lib",
     "crates/cairo-program-runner",
     "crates/circuit_params",
@@ -173,6 +174,7 @@ circuits-stark-verifier-examples = { path = "crates/stark_verifier_examples" }
 circuits-unpacker = { path = "crates/unpacker" }
 
 cairo-program-runner-lib = { path = "crates/cairo-program-runner-lib" }
+compiled_cairo_programs = { path = "crates/compiled_cairo_programs" }
 circuit-registry = { path = "crates/circuit_registry" }
 privacy-circuit-verify = { path = "crates/privacy_circuit_verify" }
 privacy_common = { path = "crates/privacy_common" }

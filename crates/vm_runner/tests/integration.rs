@@ -9,10 +9,8 @@ const BINARY: &str = env!("CARGO_BIN_EXE_stwo-vm-runner");
 /// the output preimage to. The task carries the simple output program inline, not as a path, so
 /// the run covers that form of a task.
 fn privacy_bl_input_json(output_preimage_dump_path: &Path) -> String {
-    let task_program_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../cairo-program-runner-lib/resources/compiled_programs/test_programs/\
-         simple_output_compiled.json",
-    );
+    let task_program_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../compiled_cairo_programs/programs/simple_output_compiled.json");
     let task_program: serde_json::Value = serde_json::from_slice(
         &std::fs::read(&task_program_path).expect("failed to read the simple output program"),
     )
@@ -38,7 +36,7 @@ fn runs_with_all_optional_args() {
     let output_preimage_dump = tempdir.path().join("output_preimage_dump.json");
 
     let program = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../compiled_cairo_programs/privacy_simple_bootloader_compiled.json");
+        .join("../compiled_cairo_programs/programs/privacy_simple_bootloader_compiled.json");
     let program_input = tempdir.path().join("bl_input.json");
     std::fs::write(&program_input, privacy_bl_input_json(&output_preimage_dump))
         .expect("failed to write the program input");

@@ -37,10 +37,10 @@ pub fn privacy_components() -> HashSet<&'static str> {
 }
 
 pub fn get_privacy_bootloader_program() -> Result<Program, Box<dyn Error>> {
-    // See the comment in privacy_prove::tests::test_privacy_bootloader_program_hash_snapshot for
-    // how this file was compiled.
     let bootloader_program = Program::from_bytes(
-        include_bytes!("../../../compiled_cairo_programs/privacy_simple_bootloader_compiled.json"),
+        include_bytes!(
+            "../../compiled_cairo_programs/programs/privacy_simple_bootloader_compiled.json"
+        ),
         Some("main"),
     )?;
     Ok(bootloader_program)

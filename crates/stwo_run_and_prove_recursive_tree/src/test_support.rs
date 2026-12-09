@@ -1,7 +1,7 @@
 //! Generates the leaf the e2e tests fold, for the lib tests and the CLI test alike. Compiled under
 //! the `slow-tests` feature only.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use leaf_proof_format::LeafOutputHashType;
 use leaf_prover::prove_leaf::prove_leaf_from_files;
@@ -19,7 +19,7 @@ pub const LEAF_TASK_OUTPUT: [u32; 3] = [11, 13, 17];
 /// hash, the path to dump the output preimage to, and blake as the output hash.
 fn leaf_bl_input_json(dump_path: &Path, task_output: &[u32]) -> String {
     let task_path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test_data/simple_output_compiled.json");
+        repo_root().join("crates/compiled_cairo_programs/programs/simple_output_compiled.json");
     serde_json::to_string_pretty(&serde_json::json!({
         "task": {
             "type": "RunProgramTask",
@@ -42,7 +42,8 @@ pub fn generate_leaf(dir: &Path, task_output: &[u32]) -> LeafInput {
     std::fs::write(&input_path, leaf_bl_input_json(&dump_path, task_output)).unwrap();
 
     let leaf = prove_leaf_from_files(
-        &repo_root().join("compiled_cairo_programs/leaf_simple_bootloader_compiled.json"),
+        &repo_root()
+            .join("crates/compiled_cairo_programs/programs/leaf_simple_bootloader_compiled.json"),
         &Some(input_path),
         &canonical_small_for_tests_circuit_registry_path(),
     );

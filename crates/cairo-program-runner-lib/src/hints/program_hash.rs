@@ -219,8 +219,8 @@ mod tests {
     #[case::poseidon(HashFunc::Poseidon)]
     #[case::blake(HashFunc::Blake)]
     fn test_bootloader_program_hash_matches_rust_impl(#[case] hash_func: HashFunc) {
-        let leaf_bootloader_path =
-            repo_root().join("compiled_cairo_programs/leaf_simple_bootloader_compiled.json");
+        let leaf_bootloader_path = repo_root()
+            .join("crates/compiled_cairo_programs/programs/leaf_simple_bootloader_compiled.json");
         let fibonacci_path =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/fibonacci.json");
 

@@ -32,6 +32,5 @@ cairo-vm.workspace = true
 circuits.workspace = true
 
 [dev-dependencies]
-expect-test.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt"] }

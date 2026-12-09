@@ -35,7 +35,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         output_hash_func: LeafOutputHashType::Blake2s,
     };
     let leaf_bootloader_program = Program::from_file(
-        &repo_root().join("compiled_cairo_programs/leaf_simple_bootloader_compiled.json"),
+        &repo_root()
+            .join("crates/compiled_cairo_programs/programs/leaf_simple_bootloader_compiled.json"),
         Some("main"),
     )?;
     let cairo_run_config = RunMode::Proof {

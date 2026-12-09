@@ -98,7 +98,7 @@ RUST_GROUPS: dict[str, Group] = {
             # The privacy fixtures of the circuit tests (`test_data/privacy`,
             # `test_data/multiverifier`) are proofs of this program, so a new build of it must
             # re-run them.
-            "compiled_cairo_programs/privacy_simple_bootloader_compiled.json",
+            "crates/compiled_cairo_programs/programs/privacy_simple_bootloader_compiled.json",
         ],
     ),
     "proving_utils": Group(
@@ -112,13 +112,13 @@ RUST_GROUPS: dict[str, Group] = {
             Crate("crates/privacy_common", "privacy_common"),
             Crate("crates/leaf_prover", "leaf-prover", stable_check=False),
             Crate("crates/leaf_proof_format", "leaf-proof-format"),
+            Crate("crates/compiled_cairo_programs", "compiled_cairo_programs"),
             Crate("crates/circuit_params", "circuit-params", stable_check=False),
             Crate("crates/circuit_registry", "circuit-registry"),
         ],
         extra_paths=[
             ".github/workflows/proving-utils-ci.yml",
             "circuit_registry_definitions/",
-            "compiled_cairo_programs/",
         ],
     ),
     "stwo_air_infra": Group(

@@ -83,10 +83,7 @@ mod tests {
         let input_json = serde_json::json!({
             "task": {
                 "type": "RunProgramTask",
-                "path": format!(
-                    "{}/resources/compiled_programs/test_programs/simple_output_compiled.json",
-                    env!("CARGO_MANIFEST_DIR")
-                ),
+                "path": repo_root().join("crates/compiled_cairo_programs/programs/simple_output_compiled.json"),
                 "program_hash_function": "blake",
             },
             "output_preimage_dump_path": "/tmp/test_dump.json",
@@ -170,11 +167,11 @@ mod tests {
     /// dumped to file, and that the preimage structure is correct.
     #[test]
     fn test_privacy_simple_bootloader_output_hash() {
-        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let privacy_bl_path =
-            repo_root().join("compiled_cairo_programs/privacy_simple_bootloader_compiled.json");
-        let simple_output_path = manifest_dir
-            .join("resources/compiled_programs/test_programs/simple_output_compiled.json");
+        let privacy_bl_path = repo_root().join(
+            "crates/compiled_cairo_programs/programs/privacy_simple_bootloader_compiled.json",
+        );
+        let simple_output_path =
+            repo_root().join("crates/compiled_cairo_programs/programs/simple_output_compiled.json");
 
         let privacy_bl_program = Program::from_file(privacy_bl_path.as_path(), Some("main"))
             .expect("Could not load privacy simple bootloader program.");

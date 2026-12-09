@@ -116,12 +116,7 @@ pub(crate) fn validate_applicative_inputs<'a>(
         });
     }
 
-    // The first leaf is a well-formed wrapper leaf.
-    // TODO(yairv): consider computing the aggregator wrapper's program hash from the committed
-    // `compiled_cairo_programs/aggregator_wrapper_compiled.json`, as the registry generation does
-    // (`blake_program_hash`), and comparing it with the wrapper leaf's preimage here, so a wrapper
-    // from another program fails before the fold rather than as `UnpackingVerifierCircuitHash`
-    // after building the entire tree.
+    // TODO(yairv): Check the wrapper program hash before folding the tree.
     let wrapper = WrapperLeaf::parse(&leaves[0].output)?;
 
     // The task leaves follow the wrapper's task order. The unpacking verifier opens the wrapper's

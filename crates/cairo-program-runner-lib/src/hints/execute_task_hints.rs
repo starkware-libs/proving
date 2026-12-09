@@ -692,7 +692,9 @@ mod tests {
 
     fn get_leaf_simple_bootloader_program() -> Program {
         Program::from_file(
-            &repo_root().join("compiled_cairo_programs/leaf_simple_bootloader_compiled.json"),
+            &repo_root().join(
+                "crates/compiled_cairo_programs/programs/leaf_simple_bootloader_compiled.json",
+            ),
             Some("main"),
         )
         .expect("Loading the leaf simple bootloader program failed unexpectedly")

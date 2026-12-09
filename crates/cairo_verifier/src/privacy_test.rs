@@ -76,8 +76,9 @@ fn test_verify_privacy() {
 #[test]
 fn test_verify_privacy_with_recursion() {
     // Regenerate `test_data/privacy/proof.bin` from the repo root with:
+    // programs=crates/compiled_cairo_programs/programs
     // cargo run -r --bin stwo-vm-runner -- \
-    //     --program ./compiled_cairo_programs/privacy_simple_bootloader_compiled.json \
+    //     --program "$programs/privacy_simple_bootloader_compiled.json" \
     //     --program_input ./test_data/privacy/program_input.json --layout all_cairo_stwo \
     //     --output_execution_resources_path /tmp/privacy_execution_resources.json \
     //     --output_prover_input_path /tmp/privacy_prover_input.json

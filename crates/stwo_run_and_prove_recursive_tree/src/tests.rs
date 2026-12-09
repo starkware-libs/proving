@@ -7,7 +7,6 @@ use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode, SerializedLea
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
-use stwo_cairo_utils::file_utils::repo_root;
 
 use crate::canonical::CanonicalCircuit;
 use crate::test_data::canonical_small_for_tests_circuit_registry_path;
@@ -358,80 +357,6 @@ fn circuit_registry() -> CircuitRegistry {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Program-hash snapshots of the compiled programs the tests run. A snapshot pins the exact
-// program a fixture holds; regenerating a fixture must reproduce the hash (or knowingly change it
-// here).
-//
-// Each fixture is built (with debug info) via its standard BUILD target in
-// https://github.com/starkware-industries/starkware (see the per-test comments), then stripped of
-// debug info to keep the checked-in file small — from the starkware repo root:
-//   bazel build <target>
-//   jq --indent 4 '.debug_info = null' "$(bazel info bazel-bin)/<artifact>.json" > <fixture>.json
-// ------------------------------------------------------------------------------------------------
-
-/// The Blake program-hash chain of a compiled program, as the decimal string the snapshots pin.
-fn program_hash(path: &std::path::Path) -> String {
-    use cairo_program_runner_lib::compiled_program_hash;
-    use cairo_program_runner_lib::types::HashFunc;
-
-    compiled_program_hash(path, HashFunc::Blake)
-        .expect("Failed to compute the program hash.")
-        .to_string()
-}
-
-// The leaf simple bootloader the e2e folds run, built with compiler 0.14.5 at starkware PR #41715,
-// not yet on dev, from
-// //src/starkware/cairo/bootloaders/simple_bootloader:leaf_simple_bootloader_program.
-#[test]
-fn test_leaf_simple_bootloader_program_hash_snapshot() {
-    let expected = expect_test::expect![
-        "3345453731998507470130943324170350771778064028829832465388304823510903899956"
-    ];
-    expected.assert_eq(&program_hash(
-        &repo_root().join("compiled_cairo_programs/leaf_simple_bootloader_compiled.json"),
-    ));
-}
-
-// Built at dev commit "c9180c2c9d9dd6df31fcdafcb86ede8a44402a73" from
-// //src/starkware/cairo/bootloaders/bootloader:simple_output_program.
-#[test]
-fn test_simple_output_program_hash_snapshot() {
-    let expected = expect_test::expect![
-        "1433852663250257978909904594223798547176815246431631498282706690602142197827"
-    ];
-    expected.assert_eq(&program_hash(
-        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("test_data/simple_output_compiled.json"),
-    ));
-}
-
-// Built at starkware PR #41715, not yet on dev, from
-// //src/starkware/cairo/bootloaders/simple_bootloader:aggregator_wrapper_program.
-#[test]
-fn test_aggregator_wrapper_program_hash_snapshot() {
-    let expected = expect_test::expect![
-        "643006375448607403665737312720694888069771730427865246132881369298027416953"
-    ];
-    expected.assert_eq(&program_hash(
-        &repo_root().join("compiled_cairo_programs/aggregator_wrapper_compiled.json"),
-    ));
-}
-
-// Built at the pre-merge starkware branch "yair/aggregator_simple_bootloader" (commit
-// "4c56ac0e689") from
-// //src/starkware/cairo/bootloaders/applicative_bootloader/test_utils:concat_aggregator_program.
-#[test]
-fn test_concat_aggregator_program_hash_snapshot() {
-    let expected = expect_test::expect![
-        "1554726174270058396665791700878496117514229730010818533966500003869418874662"
-    ];
-    expected.assert_eq(&program_hash(
-        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("test_data/concat_aggregator_compiled.json"),
-    ));
-}
-
-// ------------------------------------------------------------------------------------------------
 // End-to-end folds (gated behind the `slow-tests` feature; run in RELEASE mode, one test at a
 // time: `cargo test --release --features slow-tests -- --test-threads=1`).
 //
@@ -440,22 +365,18 @@ fn test_concat_aggregator_program_hash_snapshot() {
 // the tree. The committed registry pins the circuit hashes (the `circuit_params` tests check it
 // against its definition), and Cairo-verifier-format root proofs are checked by running the Cairo
 // circuit verifier in `stwo_cairo_verifier/` on them.
-//
-// The compiled programs are inputs: `simple_output_compiled.json` in `test_data/`, and the
-// aggregator wrapper and the leaf simple bootloader in `compiled_cairo_programs/`.
-// They are compiled from the main starkware repo via `bazel run
-// //src/services/gps/bin/rust/test:compile_cairo_run_programs_with_rust_hints_script`.
 // ------------------------------------------------------------------------------------------------
 
 #[cfg(feature = "slow-tests")]
 mod e2e {
     use std::num::NonZeroUsize;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use blake2::{Blake2s256, Digest};
     use circuit_cairo_serialize::claim::CairoCircuitClaim;
     use circuit_prover::circuit_hash::preprocessed_circuit_hash;
     use circuits::hash::DIGEST_N_WORDS;
+    use compiled_cairo_programs::program_hashes;
     use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode};
     use starknet_types_core::felt::Felt as FieldElement252;
     use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleChannel;
@@ -691,10 +612,10 @@ mod e2e {
         poseidon_dump_path: &Path,
         output_preimage_dump_path: &Path,
     ) -> String {
-        let wrapper_path =
-            repo_root().join("compiled_cairo_programs/aggregator_wrapper_compiled.json");
-        let task_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("test_data/concat_aggregator_compiled.json");
+        let wrapper_path = repo_root()
+            .join("crates/compiled_cairo_programs/programs/aggregator_wrapper_compiled.json");
+        let task_path = repo_root()
+            .join("crates/compiled_cairo_programs/programs/concat_aggregator_compiled.json");
         // A bootloader output: [config (one felt, skipped), n_tasks, records...], one
         // [record_size, program_hash, output...] record per task. Felts go in as quoted `0x`-hex
         // strings.
@@ -758,7 +679,9 @@ mod e2e {
         )
         .unwrap();
         let wrapper = prove_leaf_from_files(
-            &repo_root().join("compiled_cairo_programs/leaf_simple_bootloader_compiled.json"),
+            &repo_root().join(
+                "crates/compiled_cairo_programs/programs/leaf_simple_bootloader_compiled.json",
+            ),
             &Some(input_path),
             &canonical_small_for_tests_circuit_registry_path(),
         );
@@ -771,10 +694,7 @@ mod e2e {
         let wrapper_program_hash = FieldElement252::from_hex(&preimage_felts[0]).unwrap();
         assert_eq!(
             wrapper_program_hash,
-            FieldElement252::from_dec_str(&super::program_hash(
-                &repo_root().join("compiled_cairo_programs/aggregator_wrapper_compiled.json"),
-            ))
-            .unwrap(),
+            program_hashes::AGGREGATOR_WRAPPER,
             "the leaf hashed a different wrapper program"
         );
         // The wrapper's output words: the other tree slots' digests, then the final digest.
@@ -797,16 +717,11 @@ mod e2e {
             dumped_poseidon.iter().map(|f| FieldElement252::from_hex(f).unwrap()).collect();
         // It opens with the concat aggregator's modified program hash, blake("AGGREGATOR",
         // program hash), as its task is blake-hashed.
-        let aggregator_program_hash = FieldElement252::from_dec_str(&super::program_hash(
-            &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("test_data/concat_aggregator_compiled.json"),
-        ))
-        .unwrap();
         assert_eq!(
             poseidon_felts[0],
             starknet_types_core::hash::Blake2Felt252::encode_felt252_data_and_calc_blake_hash(&[
                 FieldElement252::from_bytes_be_slice(b"AGGREGATOR"),
-                aggregator_program_hash,
+                program_hashes::CONCAT_AGGREGATOR,
             ]),
             "aggregated output opens with another aggregator's program hash"
         );

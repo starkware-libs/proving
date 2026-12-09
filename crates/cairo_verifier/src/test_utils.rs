@@ -70,7 +70,7 @@ pub fn privacy_cairo_verifier_config(
     // The production privacy bootloader. `test_data/privacy/proof.bin` proves a run of it, so a new
     // build needs the proof regenerated with the command in `test_verify_privacy_with_recursion`.
     let program_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../compiled_cairo_programs/privacy_simple_bootloader_compiled.json");
+        .join("../compiled_cairo_programs/programs/privacy_simple_bootloader_compiled.json");
     let program = load_program(&program_path);
 
     CairoVerifierConfig {

@@ -1,32 +1,3 @@
-#[test]
-fn test_privacy_bootloader_program_hash_snapshot() {
-    use cairo_program_runner_lib::compute_program_hash_chain;
-    use cairo_program_runner_lib::types::HashFunc;
-    use expect_test::expect;
-    use privacy_common::get_privacy_bootloader_program;
-
-    let bootloader_program = get_privacy_bootloader_program().unwrap();
-    let stripped_program = bootloader_program.get_stripped_program().unwrap();
-    let program_hash = compute_program_hash_chain(&stripped_program, 0, HashFunc::Blake)
-        .expect("Failed to compute program hash.");
-
-    // Source code for this compiled privacy bootloader can be found at:
-    // repo: https://github.com/starkware-industries/starkware
-    // PR: #41715, not yet on dev
-    // Built (with debug info) via the standard BUILD target, then stripped of debug info to keep
-    // the checked-in file small, from the starkware repo root:
-    //   bazel build
-    // //src/starkware/cairo/bootloaders/simple_bootloader:privacy_simple_bootloader_program
-    //   jq --indent 4 '.debug_info = null' \
-    //     "$(bazel info
-    // bazel-bin)/src/starkware/cairo/bootloaders/simple_bootloader/
-    // privacy_simple_bootloader_compiled.json" \
-    //     > privacy_simple_bootloader_compiled.json
-    let expected_hash_str =
-        expect!["2091102107080128578226244374291876403043678416728700251995304327115797742746"];
-    expected_hash_str.assert_eq(&program_hash.to_string());
-}
-
 #[cfg(feature = "slow-tests")]
 pub mod slow_tests {
     use std::path::PathBuf;
