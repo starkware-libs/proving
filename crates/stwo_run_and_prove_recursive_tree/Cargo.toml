@@ -21,7 +21,7 @@ path = "src/lib.rs"
 # Too heavy for the regular `tests` CI job. Gates:
 # - the end-to-end fold tests, which prove real circuits;
 # - `test_support`, which proves the leaf they fold.
-slow-tests = ["dep:leaf-prover"]
+slow-tests = ["dep:leaf-prover", "leaf-prover/slow-tests"]
 
 [dependencies]
 # Host Blake2s for recomputing a leaf's output digests from its output preimage.

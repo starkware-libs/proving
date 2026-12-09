@@ -690,9 +690,6 @@ mod e2e {
         )
         .unwrap();
         let wrapper = prove_leaf_from_files(
-            &repo_root().join(
-                "crates/compiled_cairo_programs/programs/leaf_simple_bootloader_compiled.json",
-            ),
             &Some(input_path),
             &canonical_small_for_tests_circuit_registry_path(),
         );

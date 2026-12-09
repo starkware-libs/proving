@@ -1,7 +1,7 @@
 //! A binary used to convert Cairo programs to circuit proofs
 //!
 //! Operates in two steps:
-//!     1. Runs the given Cairo program and proves it
+//!     1. Runs the registry's bootloader on the given input and proves it
 //!     2. Uses a circuit to verify the proof from (1)
 //!     3. Proves the execution of the circuit from (2)
 //!
@@ -20,8 +20,6 @@ use stwo_cairo_utils::binary_utils::run_binary;
 
 #[derive(Parser)]
 struct Args {
-    #[clap(long = "program", help = "Absolute path to the compiled program.")]
-    program: PathBuf,
     #[clap(long = "program_input", help = "Absolute path to the program input file.")]
     program_input: Option<PathBuf>,
     #[clap(
@@ -41,8 +39,7 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     let args = Args::parse();
-    let output =
-        prove_leaf_from_files(&args.program, &args.program_input, &args.circuit_registry_json);
+    let output = prove_leaf_from_files(&args.program_input, &args.circuit_registry_json);
 
     fs::write(&args.output_path, serde_json::to_string_pretty(&output).unwrap()).unwrap_or_else(
         |err| panic!("Cannot write output to {}: {err}", args.output_path.display()),

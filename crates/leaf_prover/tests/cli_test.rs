@@ -1,27 +1,28 @@
 #![cfg(feature = "slow-tests")]
 
 use std::fs;
-use std::path::PathBuf;
 use std::process::Command;
+
+use leaf_prover::test_support::leaf_bl_input_json;
+use stwo_cairo_utils::file_utils::repo_root;
 
 #[test]
 fn run_leaf_prover_binary() {
     let tmp_dir = tempfile::tempdir().expect("Cannot create temporary directory");
     let tmp_dir_path = tmp_dir.path();
-    let crate_root = PathBuf::from(
-        std::env::var("CARGO_MANIFEST_DIR")
-            .expect("Missing environment variable CARGO_MANIFEST_DIR"),
+    let program_input = tmp_dir_path.join("leaf_input.json");
+    let dump_path = tmp_dir_path.join("preimage.json");
+    fs::write(&program_input, leaf_bl_input_json(&dump_path, &[11, 13, 17])).unwrap();
+    let registry = repo_root().join(
+        "crates/stwo_run_and_prove_recursive_tree/test_data/\
+         canonical_small_for_tests_circuit_registry.json",
     );
-    let test_data_dir = crate_root.join("tests/data");
-    let binary_path = std::env::var("CARGO_BIN_EXE_leaf-prover")
-        .expect("Missing environment variable CARGO_BIN_EXE_leaf-prover");
-
     let output_path = tmp_dir_path.join("leaf_prover_output.json");
-    let status = Command::new(binary_path)
-        .arg("--program")
-        .arg(test_data_dir.join("use_all_opcodes_and_builtins_compiled.json"))
+    let status = Command::new(env!("CARGO_BIN_EXE_leaf-prover"))
+        .arg("--program_input")
+        .arg(&program_input)
         .arg("--circuit_registry_json")
-        .arg(test_data_dir.join("circuit_registry_canonical_small.json"))
+        .arg(registry)
         .arg("--output_path")
         .arg(&output_path)
         .status()
@@ -29,7 +30,8 @@ fn run_leaf_prover_binary() {
     assert!(status.success(), "binary exited with status: {status}");
 
     let output = fs::read_to_string(output_path).unwrap();
-    let expected_output_path = test_data_dir.join("expected_output.json");
+    let expected_output_path =
+        repo_root().join("crates/leaf_prover/tests/data/expected_output.json");
     if std::env::var("FIX").is_ok() {
         fs::write(&expected_output_path, &output).unwrap_or_else(|err| {
             panic!("Error writing to {}: {err}", expected_output_path.display())

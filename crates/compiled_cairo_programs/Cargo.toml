@@ -7,6 +7,7 @@ repository.workspace = true
 description = "Compiled Cairo programs and their Blake program hashes"
 
 [dependencies]
+cairo-vm.workspace = true
 starknet-types-core.workspace = true
 
 [dev-dependencies]

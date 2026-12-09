@@ -11,10 +11,11 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use circuit_cairo_verifier::utils::load_program;
 use circuit_common::finalize::{ComponentSizes, compute_padded_sizes};
 use circuit_common::preprocessed::layout_from_component_sizes;
-use circuit_params::{CircuitsBuilder, RegistryDefinition, padded_shared_target_sizes};
+use circuit_params::{
+    RegistryDefinition, circuits_builder_from_definition, padded_shared_target_sizes,
+};
 use circuits::hash::HashValue;
 use stwo::core::fri::FriParams;
 use stwo_cairo_utils::file_utils::repo_root;
@@ -52,15 +53,7 @@ use stwo_constraint_framework::PreprocessedColumnIdx;";
 // TODO(yair): Consider using the real roots, as the binary does, and moving this test to
 // `slow-tests`: a dummy cannot guarantee the same target sizes, however unlikely a difference.
 fn shared_target_sizes(definition: &RegistryDefinition) -> ComponentSizes {
-    let cairo_params = definition.cairo_prover_params;
-    let circuits_builder = CircuitsBuilder {
-        cairo_roots_cache: Default::default(),
-        leaf_program: load_program(&definition.program),
-        cairo_component_names: definition.cairo_components.clone(),
-        cairo_prover_params: cairo_params,
-        circuit_fri_params: definition.circuit_fri_params,
-        add_zk_blinding: definition.add_zk_blinding,
-    };
+    let circuits_builder = circuits_builder_from_definition(definition);
     let leaves_max_sizes = (definition.min_trace_log_size..=definition.max_trace_log_size)
         .map(|trace_log_size| {
             let dummy_root = HashValue::from([0; 8]);

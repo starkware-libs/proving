@@ -10,8 +10,8 @@ from pathlib import Path
 
 # Each registry's `circuit_registry_definitions/<name>/definition.json` holds the params its
 # proofs are produced with (recorded in the registry, so they are also what the proving binaries
-# then run with), the program its leaves attest to, and the (inclusive) range of verified Cairo
-# trace log sizes it covers:
+# then run with), the registry kind that selects the leaf bootloader, and the (inclusive) range
+# of verified Cairo trace log sizes it covers:
 # - `min_trace_log_size` is bounded below by the preprocessed-trace variant's sequence-column log
 #   height (20 for canonical_small, 25 for canonical).
 # - Changing the range, the params or the program changes every circuit hash (all of a

@@ -1878,6 +1878,7 @@ name = "compiled_cairo_programs"
 version = "2.4.0"
 dependencies = [
  "cairo-program-runner-lib",
+ "cairo-vm",
  "expect-test",
  "serde_json",
  "starknet-types-core",
@@ -3086,6 +3087,7 @@ dependencies = [
  "circuits",
  "circuits-stark-verifier",
  "clap",
+ "compiled_cairo_programs",
  "indexmap 2.14.0",
  "itertools 0.12.1",
  "leaf-proof-format",
@@ -3639,7 +3641,6 @@ dependencies = [
  "anyhow",
  "cairo-program-runner-lib",
  "cairo-vm",
- "circuit-registry",
  "circuits",
  "itertools 0.12.1",
  "leaf-proof-format",
@@ -3658,7 +3659,6 @@ dependencies = [
 name = "privacy_common"
 version = "2.4.0"
 dependencies = [
- "cairo-vm",
  "circuit-cairo-verifier",
  "circuit-registry",
  "circuits",

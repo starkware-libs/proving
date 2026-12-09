@@ -21,6 +21,7 @@ leaf-proof-format.workspace = true
 
 circuit-cairo-verifier.workspace = true
 circuit-registry.workspace = true
+compiled_cairo_programs.workspace = true
 circuits.workspace = true
 circuits-stark-verifier.workspace = true
 circuit-prover.workspace = true

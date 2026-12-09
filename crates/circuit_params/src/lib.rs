@@ -16,7 +16,6 @@ use applicative_unpacking_verifier::unpacking_verifier::{
 };
 use circuit_cairo_verifier::all_components::all_components;
 use circuit_cairo_verifier::statement::MEMORY_VALUES_LIMBS;
-use circuit_cairo_verifier::utils::load_program;
 use circuit_cairo_verifier::verify::{NON_QUERY_INFO_LEAK, build_cairo_verifier_circuit};
 use circuit_common::finalize::{
     ComponentSizes, compute_padded_sizes, pad_to_targets, raw_component_sizes,
@@ -35,7 +34,8 @@ use circuit_verifier::multiverifier::{
 use circuits::context::FinalizedContext;
 use circuits::hash::HashValue;
 use circuits::ivalue::NoValue;
-use compiled_cairo_programs::program_hashes;
+use compiled_cairo_programs::{bootloader_program, program_hashes};
+use leaf_prover::prove_leaf::program_felts;
 use leaf_prover::verifier_config::leaf_verifier_config;
 use stwo::core::fri::{FriConfig, FriParams};
 use stwo::core::pcs::PcsConfig;
@@ -62,9 +62,8 @@ pub fn raw_and_padded_component_sizes(
     (raw_component_sizes(context), compute_padded_sizes(context))
 }
 
-/// Builds the circuits of one registry definition: holds the definition's inputs (program, prover
-/// params), so that a leaf verifier circuit can be specified and built from just the trace log
-/// size of the Cairo proof it verifies.
+/// Builds leaf verifier circuits across Cairo trace sizes. The registry kind selects the bundled
+/// bootloader, and the registry definition supplies the prover parameters.
 pub struct CircuitsBuilder {
     /// The root of the Cairo preprocessed trace for each supported trace size.
     pub cairo_roots_cache: BTreeMap<u32, HashValue<QM31>>,
@@ -136,11 +135,12 @@ pub fn circuits_builder_from_definition(definition: &RegistryDefinition) -> Circ
 
     definition.check_id_to_big_components();
 
-    let program = load_program(&definition.program);
+    let bootloader = bootloader_program(definition.is_privacy_registry)
+        .expect("the bundled bootloader must be a valid Cairo program");
 
     CircuitsBuilder {
         cairo_roots_cache: Default::default(),
-        leaf_program: program,
+        leaf_program: program_felts(&bootloader).into(),
         cairo_component_names: definition.cairo_components.clone(),
         cairo_prover_params,
         circuit_fri_params,
@@ -446,8 +446,6 @@ pub struct RegistryDefinition {
     /// The FRI params of the root proof a Cairo circuit verifier verifies (`None` for registries
     /// without this flow).
     pub cairo_verifier_root_fri_params: Option<FriParams>,
-    /// The compiled program the leaf circuit verifies (the leaf prover's `--program`).
-    pub program: std::path::PathBuf,
     /// The set of components used by the program. The circuit will assume the Cairo AIR contains
     /// exactly this set of components.
     pub cairo_components: Vec<String>,
@@ -466,13 +464,9 @@ pub struct RegistryDefinition {
 }
 
 impl RegistryDefinition {
-    /// Loads the definition at `relative_definition_path`. `relative_definition_path`
-    /// and the leaf program path are relative to `repo_root`.
+    /// Loads a registry definition relative to the repo root.
     pub fn load(repo_root: &Path, relative_definition_path: &str) -> Self {
-        let mut definition: RegistryDefinition =
-            read_params(&repo_root.join(relative_definition_path));
-        definition.program = repo_root.join(&definition.program);
-        definition
+        read_params(&repo_root.join(relative_definition_path))
     }
 
     /// Asserts that [`Self::cairo_components`] lists exactly the first

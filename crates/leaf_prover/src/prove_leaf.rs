@@ -2,10 +2,9 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cairo_program_runner_lib::utils::{
-    get_cairo_run_config, get_program, get_program_input_from_path,
-};
+use cairo_program_runner_lib::utils::{get_cairo_run_config, get_program_input_from_path};
 use cairo_program_runner_lib::{ProgramInput, cairo_run_program};
+use cairo_vm::types::errors::program_errors::ProgramError;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::program::Program;
 use circuit_cairo_verifier::statement::{MEMORY_VALUES_LIMBS, N_OUTPUTS, N_WORDS_PER_OUTPUT_CELL};
@@ -17,6 +16,7 @@ use circuit_common::finalize::pad_to_targets;
 use circuit_prover::prover::prepare_circuit_proof_for_circuit_verifier;
 use circuit_registry::CircuitRegistry;
 use circuit_serialize::serialize::CircuitSerialize;
+use compiled_cairo_programs::bootloader_program;
 use leaf_proof_format::{DigestHex, SerializedLeafProof};
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo::core::verifier::PREPROCESSED_TRACE_IDX;
@@ -29,15 +29,11 @@ use tracing::info;
 use crate::precomputes::RecursiveProverPrecomputes;
 use crate::verifier_config::leaf_verifier_config;
 
-/// File-path front end of [`LeafProver`]: loads the program, program input and circuit registry
-/// from disk and makes one proof.
+/// Proves one run of the registry's bootloader with the supplied program input.
 pub fn prove_leaf_from_files(
-    program_path: &Path,
     program_input: &Option<PathBuf>,
     circuit_registry_json: &Path,
 ) -> SerializedLeafProof {
-    let program = get_program(program_path)
-        .unwrap_or_else(|err| panic!("Cannot get program from {}: {err}", program_path.display()));
     // Infallible: the input file is only wrapped here, not read (that happens inside the run).
     let program_input = get_program_input_from_path(program_input).unwrap();
     let circuit_registry =
@@ -50,7 +46,8 @@ pub fn prove_leaf_from_files(
     // only a small part of it, which it can allocate itself. With the current state of the code,
     // freeing them and keeping them give about the same peak memory for the process, since the
     // peak is reached during the Cairo proof on all but near-empty traces.
-    LeafProver::new(program, LayoutName::all_cairo_stwo, circuit_registry)
+    LeafProver::new(circuit_registry)
+        .expect("the bundled bootloader must be a valid Cairo program")
         .prove(program_input)
         .unwrap()
 }
@@ -74,16 +71,14 @@ pub struct LeafProver {
 }
 
 impl LeafProver {
-    /// Makes a prover with empty precomputes.
-    ///
-    /// `layout_name` is the Cairo VM layout of the runs. It sets which builtins a run has. The
-    /// registry needs a Cairo component for every builtin a run uses.
-    pub fn new(
-        program: Program,
-        layout_name: LayoutName,
-        circuit_registry: CircuitRegistry,
-    ) -> Self {
-        Self { program, layout_name, circuit_registry, precomputes: Default::default() }
+    /// Makes a prover for the registry's bootloader with empty precomputes.
+    pub fn new(circuit_registry: CircuitRegistry) -> Result<Self, ProgramError> {
+        let is_privacy_registry = circuit_registry.multiverifiers.is_empty();
+        let program = bootloader_program(is_privacy_registry)?;
+        // Privacy registries have no ec_op component. Their bootloader checks ec_op calls in Cairo.
+        let layout_name =
+            if is_privacy_registry { LayoutName::stwo_no_ecop } else { LayoutName::all_cairo_stwo };
+        Ok(Self { program, layout_name, circuit_registry, precomputes: Default::default() })
     }
 
     /// Proves the program's run on `program_input`, verifies that proof with the cairo-verifier

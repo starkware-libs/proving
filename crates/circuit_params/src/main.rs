@@ -34,8 +34,7 @@ use stwo_cairo_utils::binary_utils::run_binary;
 
 #[derive(Parser)]
 struct Args {
-    /// The registry definition JSON (see [`RegistryDefinition`]); the paths inside are resolved
-    /// against the working directory, so run from the repo root for the committed definitions.
+    /// Path to the registry definition JSON (see [`RegistryDefinition`]).
     #[clap(long)]
     definition: PathBuf,
     /// Write the registry JSON instead of the human-readable sizes report.
