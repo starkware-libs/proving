@@ -11,7 +11,8 @@ description: >
 
 ## Toolchain
 
-See `rust-toolchain.toml` for pinned nightly version. CI also runs on stable for verifier tests.
+See `rust-toolchain.toml` for pinned nightly version. CI also runs on stable for verifier tests;
+that version is pinned in `ensure-verifier-no_std/rust-toolchain.toml`.
 Nightly features used (behind `prover` feature): `stdarch_x86_avx512`, `array_chunks`,
 `iter_array_chunks`, `portable_simd`, `slice_ptr_get`.
 
@@ -31,7 +32,7 @@ on-chain verifier deployment.
 
 ## Formatting
 
-Configured in `rustfmt.toml`. Run: `scripts/rust_fmt.sh`.
+Configured in `rustfmt.toml`. Run: `cargo fmt --all`.
 Key: imports grouped `StdExternalCrate`, granularity `Module`, comments wrapped at 100.
 
 ## Clippy

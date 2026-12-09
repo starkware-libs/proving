@@ -11,10 +11,6 @@ on:
   workflow_dispatch:
     inputs: *crate_group_input
 
-env:
-  STABLE_VERSION: "1.94.0"
-  NIGHTLY_VERSION: "nightly-2026-01-15"
-
 jobs:
   js-typecheck:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
@@ -41,13 +37,12 @@ jobs:
       - uses: software-mansion/setup-scarb@2a96b748888e3329ee44ac9ac073d930e692b3cd # v1
         with:
           tool-versions: .tool-versions
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
           components: rustfmt
-          profile: minimal
-          toolchain: ${{ env.STABLE_VERSION }}
+          toolchain: stable
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-      - run: cargo +${{ env.STABLE_VERSION }} test --release ${{ inputs.crate_group }}
+      - run: cargo test --release ${{ inputs.crate_group }}
 
   codegen-tests:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
@@ -56,13 +51,12 @@ jobs:
       - uses: software-mansion/setup-scarb@2a96b748888e3329ee44ac9ac073d930e692b3cd # v1
         with:
           tool-versions: .tool-versions
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
           components: rustfmt
-          profile: minimal
           # Nightly is needed for consistent formatting (the workspace rustfmt.toml contains
           # nightly features).
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - name: Test stwo-cairo codegen
         run: ./scripts/test_generated_code.py generate-stwo-cairo

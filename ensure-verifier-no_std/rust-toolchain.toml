@@ -1,3 +1,6 @@
+# The stable toolchain that the verifier crates must build on. The `channel` below is the single
+# source of truth for the stable toolchain version in the repo. CI, scripts and other tooling
+# should take it from here.
 [toolchain]
 channel = "1.94.0"
 components = ["rustfmt", "clippy"]

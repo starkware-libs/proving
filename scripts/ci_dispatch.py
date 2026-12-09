@@ -155,9 +155,12 @@ FULL_CI_GROUP: list[str] = [
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
+    # Pins the stable toolchain of every stable CI job, so a bump must run them all.
+    "ensure-verifier-no_std/rust-toolchain.toml",
     "rustfmt.toml",
     ".cargo/",
     "scripts/ci_dispatch.py",
+    "scripts/parse_rust_channel.py",
 ]
 
 # The flags written to GITHUB_OUTPUT that record whether to run or skip.

@@ -1,6 +1,10 @@
 # The prover crates use unstable features (mainly `portable_simd` for the SIMD backend), so
 # they need nightly. The verifier crates don't use these features and are built on stable
 # in CI.
+#
+# The `channel` below is the single source of truth for the nightly toolchain version in the
+# repo. CI, scripts and other tooling should take it from here. The stable version is pinned the
+# same way in ensure-verifier-no_std/rust-toolchain.toml.
 [toolchain]
 channel = "nightly-2026-01-15"
 profile = "default"

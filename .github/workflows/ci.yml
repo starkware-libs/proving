@@ -1,9 +1,5 @@
 name: CI
 
-env:
-  NIGHTLY_VERSION: "nightly-2026-01-15"
-  STABLE_VERSION: "1.94.0"
-
 on:
   push:
     branches:
@@ -23,9 +19,9 @@ jobs:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
           components: rustfmt
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - run: cargo fmt --check
@@ -35,9 +31,9 @@ jobs:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
           components: clippy
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - run: |
@@ -49,9 +45,9 @@ jobs:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       # TODO(Leo): run cargo doc with more restrictive flags, e.g.
       #   `RUSTDOCFLAGS="-Dwarnings" cargo doc --document-private-items --no-deps --all-features`
@@ -74,9 +70,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       # cargo-shear is a prebuilt binary, but it is invoked through `cargo` and runs
       # `cargo metadata`, so a toolchain is needed.
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
       - uses: taiki-e/install-action@3d7d7cd5ac7f994c1892ae0c06165095b9139094 # v2
         with:
           tool: cargo-shear@1.14.0
@@ -164,25 +160,20 @@ jobs:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.STABLE_VERSION }}
+          toolchain: stable
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - name: Check verifiers compile on stable
-        env:
-          # The repo's rust-toolchain.toml pins a nightly channel (see comment there), which
-          # would otherwise override the stable toolchain installed above. RUSTUP_TOOLCHAIN
-          # takes precedence over that file, so cargo actually runs on STABLE_VERSION here.
-          RUSTUP_TOOLCHAIN: ${{ env.STABLE_VERSION }}
         run: cargo check ${{ needs.dispatcher.outputs.stable_crates }}
 
   cargo-lock:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
       - name: Check Cargo.lock is up-to-date
         run: cargo fetch --locked
       - name: Check ensure-verifier-no_std/Cargo.lock is up-to-date

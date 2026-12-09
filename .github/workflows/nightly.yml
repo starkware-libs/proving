@@ -1,8 +1,5 @@
 name: nightly CI 
 
-env:
-  NIGHTLY_VERSION: "nightly-2026-01-15"
-
 on:
   schedule:
     - cron: "0 0 * * *" # Runs at midnight UTC every day
@@ -23,9 +20,9 @@ jobs:
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y build-essential
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
       - name: Install latest nextest release
         uses: taiki-e/install-action@3d7d7cd5ac7f994c1892ae0c06165095b9139094 # v2
         with:
@@ -52,9 +49,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
       - name: Run benchmark
         # `shell: bash` enables pipefail. This is needed so that CI fails if the bench script
         # panics.
@@ -84,9 +81,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
       - name: Run benchmark
         # `shell: bash` enables pipefail. This is needed so that CI fails if the bench script
         # panics.
@@ -113,9 +110,9 @@ jobs:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ env.NIGHTLY_VERSION }}
+          toolchain: nightly
           components: clippy
       - name: Run clippy
         run: ./scripts/clippy.sh
