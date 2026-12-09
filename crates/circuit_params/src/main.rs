@@ -1,9 +1,8 @@
 //! Builds the circuits a registry definition determines, and reports or records them.
 //!
-//! A circuit registry specifies which circuits may appear in a recursive proof tree:
-//! 1. a leaf (cairo-verifier) circuit per verified Cairo trace log size in the definition's range,
-//! 2. the multiverifier, which verifies two proofs of the registry's circuits,
-//! 3. the applicative unpacking verifier, when the definition specifies the aggregator wrapper.
+//! Each registry contains a leaf (Cairo verifier) circuit per verified Cairo trace log size in
+//! the definition's range. Applicative registries also contain the multiverifier, which verifies
+//! two proofs of the registry's circuits, and the unpacking verifier for the bundled wrapper.
 //!
 //! All are padded to a shared component-size target (the elementwise max over them), so one
 //! circuit shape verifies proofs of any of them.

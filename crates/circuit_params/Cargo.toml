@@ -15,7 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 applicative-unpacking-verifier.workspace = true
-cairo-program-runner-lib.workspace = true
+compiled_cairo_programs.workspace = true
 circuit-registry.workspace = true
 leaf-prover.workspace = true
 
@@ -24,7 +24,6 @@ circuit-common = { workspace = true, features = ["prover"] }
 circuit-prover.workspace = true
 circuit-verifier.workspace = true
 circuits.workspace = true
-starknet-types-core.workspace = true
 stwo.workspace = true
 stwo-cairo-common.workspace = true
 stwo-cairo-prover.workspace = true

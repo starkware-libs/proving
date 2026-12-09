@@ -14,8 +14,6 @@ use std::sync::Arc;
 use applicative_unpacking_verifier::unpacking_verifier::{
     UnpackingCircuitParams, build_applicative_unpacking_verifier_context,
 };
-use cairo_program_runner_lib::compiled_program_hash;
-use cairo_program_runner_lib::types::HashFunc;
 use circuit_cairo_verifier::all_components::all_components;
 use circuit_cairo_verifier::statement::MEMORY_VALUES_LIMBS;
 use circuit_cairo_verifier::utils::load_program;
@@ -37,8 +35,8 @@ use circuit_verifier::multiverifier::{
 use circuits::context::FinalizedContext;
 use circuits::hash::HashValue;
 use circuits::ivalue::NoValue;
+use compiled_cairo_programs::program_hashes;
 use leaf_prover::verifier_config::leaf_verifier_config;
-use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::fri::{FriConfig, FriParams};
 use stwo::core::pcs::PcsConfig;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
@@ -180,19 +178,19 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
         .map(|(_, padded)| padded.clone())
         .reduce(|max_sizes, sizes| max_sizes.elementwise_max(&sizes))
         .expect("the trace range is non-empty");
-    let (target_sizes, preprocessed_multiverifier) = if definition.include_multiverifier {
+    let (target_sizes, preprocessed_multiverifier) = if definition.is_privacy_registry {
+        let target_sizes = match &definition.pad_to_component_log_sizes {
+            Some(sizes) => leaves_max_sizes.elementwise_max(&sizes.to_component_sizes()),
+            None => leaves_max_sizes,
+        };
+        (target_sizes, None)
+    } else {
         let (target_sizes, preprocessed_multiverifier) = padded_shared_target(
             leaves_max_sizes,
             circuits_builder.circuit_fri_params,
             definition.pad_to_component_log_sizes.as_ref(),
         );
         (target_sizes, Some(preprocessed_multiverifier))
-    } else {
-        let target_sizes = match &definition.pad_to_component_log_sizes {
-            Some(sizes) => leaves_max_sizes.elementwise_max(&sizes.to_component_sizes()),
-            None => leaves_max_sizes,
-        };
-        (target_sizes, None)
     };
 
     // All circuits are padded to `target_sizes` and proven with
@@ -207,7 +205,7 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
         BTreeMap::from([(CONFIG_ID.to_string(), circuit_proof_config.clone())]);
     if let Some(fri_params) = definition.cairo_verifier_root_fri_params {
         assert!(
-            definition.include_multiverifier,
+            preprocessed_multiverifier.is_some(),
             "Cannot prove a Cairo verifier root without a multiverifier"
         );
         circuit_proof_configs.insert(
@@ -271,42 +269,37 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
     // The unpacking verifier's whitelists are the hashes computed above, baked in as circuit
     // constants — so it is built last and its own hash lives in no whitelist. It must fit the
     // target those circuits fixed: it never grows it.
-    let unpacking_verifiers = match definition.aggregator_wrapper_program_hash() {
-        Some(aggregator_wrapper_program_hash) => {
-            assert!(
-                !multiverifiers.is_empty(),
-                "Cannot build unpacking verifier without a multiverifier"
-            );
-            let leaf_set: Vec<HashValue<QM31>> = leaf_verifiers
-                .iter()
-                .map(|verifier| HashValue::from(verifier.circuit_hash.0))
-                .collect();
-            let internal_node_set = [HashValue::from(multiverifiers[0].circuit_hash.0)];
-            let unpacking_context = unpacking_verifier_context_for_params(
-                &circuit_proof_config,
-                &UnpackingCircuitParams {
-                    leaf_circuit_whitelist: &leaf_set,
-                    internal_node_circuit_whitelist: &internal_node_set,
-                    aggregator_wrapper_program_hash,
-                },
-            );
-            assert_eq!(
-                target_sizes.elementwise_max(&compute_padded_sizes(&unpacking_context)),
-                target_sizes,
-                "the unpacking verifier does not fit the shared target"
-            );
-            let (circuit_hash, preprocessed_root) = circuit_hash_and_preprocessed_root(
-                &padded_preprocessed_circuit(unpacking_context, &target_sizes),
-                circuit_log_blowup_factor,
-            );
-            vec![UnpackingVerifier {
-                config: CONFIG_ID.to_string(),
-                input_config: CONFIG_ID.to_string(),
-                preprocessed_root: DigestHex::from(preprocessed_root.0),
-                circuit_hash: DigestHex::from(circuit_hash.0),
-            }]
-        }
-        None => vec![],
+    let unpacking_verifiers = if let Some(multiverifier) = multiverifiers.first() {
+        let leaf_set: Vec<HashValue<QM31>> = leaf_verifiers
+            .iter()
+            .map(|verifier| HashValue::from(verifier.circuit_hash.0))
+            .collect();
+        let internal_node_set = [HashValue::from(multiverifier.circuit_hash.0)];
+        let unpacking_context = unpacking_verifier_context_for_params(
+            &circuit_proof_config,
+            &UnpackingCircuitParams {
+                leaf_circuit_whitelist: &leaf_set,
+                internal_node_circuit_whitelist: &internal_node_set,
+                aggregator_wrapper_program_hash: program_hashes::AGGREGATOR_WRAPPER,
+            },
+        );
+        assert_eq!(
+            target_sizes.elementwise_max(&compute_padded_sizes(&unpacking_context)),
+            target_sizes,
+            "the unpacking verifier does not fit the shared target"
+        );
+        let (circuit_hash, preprocessed_root) = circuit_hash_and_preprocessed_root(
+            &padded_preprocessed_circuit(unpacking_context, &target_sizes),
+            circuit_log_blowup_factor,
+        );
+        vec![UnpackingVerifier {
+            config: CONFIG_ID.to_string(),
+            input_config: CONFIG_ID.to_string(),
+            preprocessed_root: DigestHex::from(preprocessed_root.0),
+            circuit_hash: DigestHex::from(circuit_hash.0),
+        }]
+    } else {
+        vec![]
     };
 
     CircuitRegistry {
@@ -467,32 +460,19 @@ pub struct RegistryDefinition {
     pub pad_to_component_log_sizes: Option<LogSizes>,
     /// Whether to add ZK blinding to the leaf circuits
     pub add_zk_blinding: bool,
-    /// The compiled aggregator wrapper program, for registries of the applicative flow: its
-    /// (blake) program hash is baked into the unpacking verifier. Absent for registries without
-    /// that flow, which then have no unpacking verifier.
-    pub aggregator_wrapper_program: Option<std::path::PathBuf>,
-    /// Whether the registry should include a multiverifier that can verify all leaf circuits.
-    /// If `false`, the registry will include just the leaf circuits.
-    pub include_multiverifier: bool,
+    /// Privacy registries contain only leaf verifiers. Applicative registries also contain the
+    /// multiverifier and the unpacking verifier.
+    pub is_privacy_registry: bool,
 }
 
 impl RegistryDefinition {
     /// Loads the definition at `relative_definition_path`. `relative_definition_path`
-    /// and the program paths inside the definition are assumed to be relative to `repo_root`.
+    /// and the leaf program path are relative to `repo_root`.
     pub fn load(repo_root: &Path, relative_definition_path: &str) -> Self {
         let mut definition: RegistryDefinition =
             read_params(&repo_root.join(relative_definition_path));
         definition.program = repo_root.join(&definition.program);
-        if let Some(wrapper) = &mut definition.aggregator_wrapper_program {
-            *wrapper = repo_root.join(&*wrapper);
-        }
         definition
-    }
-
-    /// The (blake) program hash of the definition's aggregator wrapper, baked into the unpacking
-    /// verifier, or `None` when the definition names none.
-    pub fn aggregator_wrapper_program_hash(&self) -> Option<FieldElement252> {
-        self.aggregator_wrapper_program.as_deref().map(blake_program_hash)
     }
 
     /// Asserts that [`Self::cairo_components`] lists exactly the first
@@ -523,12 +503,6 @@ impl RegistryDefinition {
              opt_n_id_to_big_components to {n_id_to_big_components}"
         );
     }
-}
-
-/// The (blake) program hash of the compiled program at `path`.
-fn blake_program_hash(path: &Path) -> FieldElement252 {
-    compiled_program_hash(path, HashFunc::Blake)
-        .unwrap_or_else(|err| panic!("Cannot hash {}: {err}", path.display()))
 }
 
 /// Regenerates the given registry and asserts it matches the committed. Run with `FIX=1`

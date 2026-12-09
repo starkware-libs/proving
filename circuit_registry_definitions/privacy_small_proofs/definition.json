@@ -26,7 +26,7 @@
     "min_trace_log_size": 20,
     "max_trace_log_size": 20,
     "add_zk_blinding": true,
-    "include_multiverifier": false,
+    "is_privacy_registry": true,
     "cairo_components": [
         "add_opcode",
         "add_opcode_small",

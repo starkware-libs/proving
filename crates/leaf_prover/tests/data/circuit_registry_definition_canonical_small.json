@@ -26,8 +26,7 @@
     "min_trace_log_size": 20,
     "max_trace_log_size": 20,
     "add_zk_blinding": false,
-    "aggregator_wrapper_program": "crates/compiled_cairo_programs/programs/aggregator_wrapper_compiled.json",
-    "include_multiverifier": true,
+    "is_privacy_registry": false,
     "cairo_components": [
         "add_opcode",
         "add_opcode_small",

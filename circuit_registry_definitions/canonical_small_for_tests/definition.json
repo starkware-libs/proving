@@ -32,7 +32,6 @@
     "program": "crates/compiled_cairo_programs/programs/leaf_simple_bootloader_compiled.json",
     "min_trace_log_size": 20,
     "max_trace_log_size": 20,
-    "aggregator_wrapper_program": "crates/compiled_cairo_programs/programs/aggregator_wrapper_compiled.json",
     "pad_to_component_log_sizes": {
         "eq": 20,
         "qm31_ops": 23,
@@ -41,7 +40,7 @@
         "blake_g_gate": 23
     },
     "add_zk_blinding": false,
-    "include_multiverifier": true,
+    "is_privacy_registry": false,
     "cairo_components": [
         "add_opcode",
         "add_opcode_small",
