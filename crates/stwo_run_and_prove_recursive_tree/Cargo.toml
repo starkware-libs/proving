@@ -51,6 +51,7 @@ circuit-serialize.workspace = true
 circuits.workspace = true
 circuits-stark-verifier.workspace = true
 circuits-unpacker.workspace = true
+compiled_cairo_programs.workspace = true
 stwo.workspace = true
 
 # Used by `test_support` to prove a leaf.
@@ -60,4 +61,3 @@ leaf-prover = { workspace = true, optional = true }
 starknet-crypto.workspace = true
 tracing-subscriber.workspace = true
 tempfile.workspace = true
-compiled_cairo_programs.workspace = true

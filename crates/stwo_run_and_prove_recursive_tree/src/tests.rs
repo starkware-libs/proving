@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use circuit_registry::{CircuitRegistry, RegistryError};
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
+use compiled_cairo_programs::program_hashes;
 use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode, SerializedLeafProof};
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::fields::qm31::QM31;
@@ -261,8 +262,8 @@ fn test_cairo_verifier_root_needs_a_registry_cairo_verifier_root() {
 
 /// The applicative flow rejects, before any proving, what its unpacking verifier could not take:
 /// a leaf count outside two to `CAPACITY`, a leaf circuit outside the registry's whitelist, a
-/// malformed wrapper leaf, task leaves out of the wrapper's task order and a registry without an
-/// unpacking verifier.
+/// malformed wrapper leaf, a wrapper with the wrong program hash, task leaves out of the wrapper's
+/// task order and a registry without an unpacking verifier.
 #[test]
 fn test_applicative_inputs_are_checked_before_the_fold() {
     use applicative_unpacking_verifier::aggregator::CAPACITY;
@@ -285,7 +286,7 @@ fn test_applicative_inputs_are_checked_before_the_fold() {
     // The wrapper over `tasks`: its output is their digests in order, zero digests in the
     // remaining slots, then a zero aggregated-output digest.
     let wrapper_over = |tasks: &[&LeafInput]| {
-        let mut preimage = vec![FieldElement252::ZERO];
+        let mut preimage = vec![program_hashes::AGGREGATOR_WRAPPER];
         preimage.extend(
             tasks.iter().flat_map(|task| task.output_digest().0).map(FieldElement252::from),
         );
@@ -296,6 +297,16 @@ fn test_applicative_inputs_are_checked_before_the_fold() {
     let wrapper = wrapper_over(&[&task]);
     let two = [wrapper.clone(), task.clone()];
     validate_applicative_inputs(&two, &registry).unwrap();
+
+    let mut wrong_program = two.clone();
+    let wrong_hash = program_hashes::AGGREGATOR_WRAPPER + FieldElement252::ONE;
+    wrong_program[0].output.preimage[0] = wrong_hash;
+    let err = validate_applicative_inputs(&wrong_program, &registry).unwrap_err();
+    assert!(
+        matches!(err, RecursiveTreeError::WrapperProgramHashMismatch { expected, got }
+        if expected == program_hashes::AGGREGATOR_WRAPPER && got == wrong_hash),
+        "{err}"
+    );
 
     // Two tasks the wrapper aggregated as `[task, other]`: swapped, and with the second missing.
     let other = placeholder_leaf(leaf_circuit_hash, vec![FieldElement252::ONE]);

@@ -16,9 +16,9 @@ use circuit_serialize::serialize::CircuitSerialize;
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
 use circuits_unpacker::tree::BinaryTree;
 use circuits_unpacker::unpacker::Node;
+use compiled_cairo_programs::program_hashes;
 use itertools::chain;
 use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode, SerializedLeafProof};
-use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
 use tracing::{Level, info, span};
@@ -33,7 +33,6 @@ use crate::leaf_io::{LeafInput, LeafOutputPreimage};
 /// `CAPACITY - 1` task-slot digests, then the aggregated output's poseidon digest.
 #[derive(Debug)]
 pub(crate) struct WrapperLeaf {
-    program_hash: FieldElement252,
     task_slot_digests: Vec<[u32; DIGEST_N_WORDS]>,
     aggregated_output_digest: [u32; DIGEST_N_WORDS],
 }
@@ -57,7 +56,12 @@ impl WrapperLeaf {
                 ),
             });
         }
-        let program_hash = preimage[0];
+        if preimage[0] != program_hashes::AGGREGATOR_WRAPPER {
+            return Err(RecursiveTreeError::WrapperProgramHashMismatch {
+                expected: program_hashes::AGGREGATOR_WRAPPER,
+                got: preimage[0],
+            });
+        }
         let words = preimage[1..]
             .iter()
             .map(|felt| {
@@ -73,7 +77,7 @@ impl WrapperLeaf {
             .collect();
         let aggregated_output_digest =
             aggregated_words.try_into().expect("exactly DIGEST_N_WORDS words");
-        Ok(Self { program_hash, task_slot_digests, aggregated_output_digest })
+        Ok(Self { task_slot_digests, aggregated_output_digest })
     }
 }
 
@@ -116,7 +120,6 @@ pub(crate) fn validate_applicative_inputs<'a>(
         });
     }
 
-    // TODO(yairv): Check the wrapper program hash before folding the tree.
     let wrapper = WrapperLeaf::parse(&leaves[0].output)?;
 
     // The task leaves follow the wrapper's task order. The unpacking verifier opens the wrapper's
@@ -183,7 +186,7 @@ pub(crate) fn prove_unpacking_verifier(
     let params = UnpackingCircuitParams {
         leaf_circuit_whitelist: &leaf_set,
         internal_node_circuit_whitelist: &internal_node_set,
-        aggregator_wrapper_program_hash: wrapper.program_hash,
+        aggregator_wrapper_program_hash: program_hashes::AGGREGATOR_WRAPPER,
     };
 
     // Build the circuit over the witness and check it before proving, so a rejected tree fails
@@ -218,16 +221,13 @@ pub(crate) fn prove_unpacking_verifier(
         .prove_circuit(context.values())
         .map_err(|e| RecursiveTreeError::UnpackingVerifierProving(format!("{e:?}")))?;
 
-    // A circuit hash other than the registry's means this binary and the registry disagree on the
-    // unpacking verifier. One way is a wrapper leaf from another program than the
-    // aggregator_wrapper the registry's entry was built for (its program hash is a constant in the
-    // circuit).
+    // Make sure the registry didn't pin an unpacking verifier built for a different wrapper.
     let extracted = extract_root_and_outputs(&circuit_proof);
     if extracted.circuit_hash != unpacking_entry.circuit_hash {
         return Err(RecursiveTreeError::UnpackingVerifierCircuitHash {
             expected: unpacking_entry.circuit_hash,
             got: extracted.circuit_hash,
-            wrapper_program_hash: wrapper.program_hash,
+            wrapper_program_hash: program_hashes::AGGREGATOR_WRAPPER,
         });
     }
 

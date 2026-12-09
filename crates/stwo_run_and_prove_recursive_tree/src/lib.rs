@@ -120,6 +120,11 @@ pub enum RecursiveTreeError {
     #[error("Invalid aggregator wrapper leaf: {reason}")]
     BadWrapperLeaf { reason: String },
     #[error(
+        "Expected aggregator wrapper program {expected:#x}, but the first leaf has program \
+         {got:#x}."
+    )]
+    WrapperProgramHashMismatch { expected: FieldElement252, got: FieldElement252 },
+    #[error(
         "Task slot {slot} of the wrapper's output holds {slot_digest:?}, but the task leaves put \
          {leaf_digest:?} there; they must follow the wrapper's task order, with zero digests in \
          the slots past the last one."
@@ -136,10 +141,8 @@ pub enum RecursiveTreeError {
     #[error("Proving the applicative unpacking verifier failed: {0}")]
     UnpackingVerifierProving(String),
     #[error(
-        "The unpacking verifier built here hashes to {got:?}, but the circuit registry describes \
-         {expected:?}; the registry does not match the circuits this binary builds, for example \
-         because the wrapper leaf's program hash {wrapper_program_hash:#x} is not the aggregator \
-         wrapper's the registry was built for."
+        "The unpacking verifier built for wrapper program {wrapper_program_hash:#x} hashes to \
+         {got:?}, but the circuit registry expects {expected:?}."
     )]
     UnpackingVerifierCircuitHash {
         expected: DigestHex,
