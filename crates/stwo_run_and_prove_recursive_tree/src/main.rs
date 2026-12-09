@@ -1,7 +1,7 @@
 //! CLI entry point for the recursive circuit-proof tree binary.
 //!
 //! See `lib.rs` for the algorithm. The CLI takes the leaves list, the circuit prover params, and
-//! the two root output paths; the rest of the proving configuration is fixed by the canonical
+//! the root output paths; the rest of the proving configuration is fixed by the canonical
 //! circuit shape (see `canonical`).
 
 #[global_allocator]
@@ -35,9 +35,13 @@ struct Args {
     #[clap(long = "proof_path")]
     proof_path: PathBuf,
 
-    /// Output path for the nested `PackedNode` JSON tree of the fold.
-    #[clap(long = "packed_node_tree_path")]
-    packed_node_tree_path: PathBuf,
+    /// Packed tree JSON. Required for poseidon_cairo_verifier and optional for
+    /// applicative_circuit.
+    #[clap(
+        long = "packed_node_tree_path",
+        required_if_eq("proof_format", "poseidon_cairo_verifier")
+    )]
+    packed_node_tree_path: Option<PathBuf>,
 
     /// The circuit registry of the circuits being folded — the same file the leaf prover ran with.
     /// Supplies the circuit proofs' prover params, the registry's padding target and the
@@ -75,7 +79,10 @@ fn run() -> Result<(), RecursiveTreeError> {
     stwo_run_and_prove_recursive_tree(
         leaves,
         &registry,
-        &RootOutputPaths { proof: &args.proof_path, packed_node_tree: &args.packed_node_tree_path },
+        &RootOutputPaths {
+            proof: &args.proof_path,
+            packed_node_tree: args.packed_node_tree_path.as_deref(),
+        },
         args.max_concurrency,
         args.proof_format,
     )

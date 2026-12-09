@@ -205,6 +205,32 @@ fn test_canonical_circuit_rejects_cairo_verifier_root_config_of_other_sizes() {
     }
 }
 
+#[test]
+fn test_proof_only_output_writes_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let proof = dir.path().join("proof");
+    let paths = RootOutputPaths { proof: &proof, packed_node_tree: None };
+    let tree = PackedNode::Plain { output_preimage: vec![] };
+    crate::output::write_outputs(b"proof", &tree, &paths).unwrap();
+    assert_eq!(std::fs::read(proof).unwrap(), b"proof");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn test_poseidon_cairo_verifier_requires_a_packed_tree_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let (manifest, _) = write_one_leaf_manifest(dir.path(), r#"["0x2"]"#);
+    let err = stwo_run_and_prove_recursive_tree(
+        load_leaves(&manifest).unwrap(),
+        &circuit_registry(),
+        &RootOutputPaths { proof: &dir.path().join("proof"), packed_node_tree: None },
+        NonZeroUsize::MIN,
+        ProofFormat::PoseidonCairoVerifier,
+    )
+    .unwrap_err();
+    assert!(matches!(err, RecursiveTreeError::MissingPackedNodeTreePath), "{err}");
+}
+
 /// A root for the Cairo circuit verifier needs the registry's `cairo_verifier_root`; without one
 /// the fold fails before any proving, so the leaf's proof is a placeholder.
 #[test]
@@ -226,7 +252,7 @@ fn test_cairo_verifier_root_needs_a_registry_cairo_verifier_root() {
     let err = stwo_run_and_prove_recursive_tree(
         vec![leaf],
         &registry,
-        &RootOutputPaths { proof: unused, packed_node_tree: unused },
+        &RootOutputPaths { proof: unused, packed_node_tree: Some(unused) },
         NonZeroUsize::new(1).unwrap(),
         ProofFormat::PoseidonCairoVerifier,
     )
@@ -601,7 +627,7 @@ mod e2e {
             &circuit_registry(),
             &RootOutputPaths {
                 proof: &dir.join("root.proof"),
-                packed_node_tree: &dir.join("root_packed.json"),
+                packed_node_tree: Some(&dir.join("root_packed.json")),
             },
             max_concurrency,
             root_proof_format,

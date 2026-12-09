@@ -25,14 +25,14 @@
 //! compared to the registry's multiverifier entry: an internal node's to its Blake2s identity,
 //! such a root's to its Poseidon252 felt.
 //!
-//! Outputs written for the root layer: the root proof (see above) and a nested packed JSON tree
-//! mirroring the fold, with `Composite` verifier nodes down to each leaf's `Plain` node carrying
-//! the raw hashed-output preimage, from which the unpacker bootloader verifying the root
-//! recomputes every digest in the tree.
+//! The `PoseidonCairoVerifier` format requires paths for both the root proof and the packed JSON
+//! tree. The tree mirrors the fold, with `Composite` verifier nodes down to each leaf's `Plain`
+//! node. Each leaf carries the raw hashed-output preimage the unpacker bootloader uses to
+//! recompute the tree's digests.
 //!
 //! In the `ApplicativeCircuit` format the fold continues into the applicative unpacking verifier.
 //! The proof written is that verifier's, its output being the aggregated output's digest, while
-//! the packed tree is still the fold's, rooted at the multiverifier.
+//! the packed tree is optional because the unpacking verifier consumes it in memory.
 //!
 //! Within each layer, the independent pair reductions are folded in parallel on `max_concurrency`
 //! dedicated rayon sub-pools. `max_concurrency == 1` skips threading and sub-pools entirely.
@@ -65,6 +65,8 @@ pub use leaf_io::{LeafOutputPreimage, load_leaves};
 pub enum RecursiveTreeError {
     #[error("Empty leaves list; expected at least one leaf entry.")]
     EmptyLeaves,
+    #[error("The poseidon_cairo_verifier format requires a packed node tree output path.")]
+    MissingPackedNodeTreePath,
     #[error("IO error on file '{1:?}': {0}")]
     PathIO(std::io::Error, PathBuf),
     #[error("Failed to parse the leaf input file '{1:?}': {0}")]
@@ -152,10 +154,9 @@ pub struct RootOutputPaths<'a> {
     /// The root node's proof in the requested [`ProofFormat`], or, in the `ApplicativeCircuit`
     /// format, the unpacking verifier's as a `SerializedLeafProof` JSON.
     pub proof: &'a Path,
-    /// The nested `PackedNode` JSON tree of the fold, rooted at the multiverifier in every format.
-    // TODO(yairv): Consider not writing it in the `ApplicativeCircuit` format, where the unpacking
-    // verifier has already consumed it in-process.
-    pub packed_node_tree: &'a Path,
+    /// `PoseidonCairoVerifier` requires this path for the outer bootloader. `ApplicativeCircuit`
+    /// consumes the tree in memory and writes a copy only when the caller supplies a path.
+    pub packed_node_tree: Option<&'a Path>,
 }
 
 /// Entry point: folds the entire recursive tree above `leaves` (consumed in order by the layer-0
@@ -176,6 +177,10 @@ pub fn stwo_run_and_prove_recursive_tree(
 ) -> Result<(), RecursiveTreeError> {
     let _span = span!(Level::INFO, "stwo_run_and_prove_recursive_tree").entered();
 
+    if root_proof_format == ProofFormat::PoseidonCairoVerifier && outputs.packed_node_tree.is_none()
+    {
+        return Err(RecursiveTreeError::MissingPackedNodeTreePath);
+    }
     if leaves.is_empty() {
         return Err(RecursiveTreeError::EmptyLeaves);
     }
