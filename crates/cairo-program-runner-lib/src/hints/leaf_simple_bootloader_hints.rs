@@ -4,6 +4,7 @@
 use cairo_vm::types::exec_scope::ExecutionScopes;
 use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::vm_core::VirtualMachine;
+use leaf_proof_format::LeafOutputHashType;
 
 use super::simple_bootloader_hints::insert_task;
 use super::utils::{get_program_input_value, scope_usize_to_ap};
@@ -18,16 +19,14 @@ pub fn load_leaf_simple_bootloader_input(
     exec_scopes: &mut ExecutionScopes,
 ) -> Result<(), HintError> {
     let input: LeafSimpleBootloaderInput = get_program_input_value(exec_scopes)?;
-    if input.output_hash_func == HashFunc::Pedersen {
-        return Err(HintError::CustomHint(
-            "The leaf simple bootloader hashes its output with blake or poseidon, not pedersen."
-                .into(),
-        ));
-    }
     insert_task(exec_scopes, &input.task);
     exec_scopes.insert_value(vars::OUTPUT_PREIMAGE_DUMP_PATH, input.output_preimage_dump_path);
     exec_scopes.insert_value(vars::FACT_TOPOLOGIES_PATH, input.fact_topologies_path);
-    exec_scopes.insert_value(vars::OUTPUT_HASH_FUNC, input.output_hash_func as usize);
+    let hash = match input.output_hash_func {
+        LeafOutputHashType::Blake2s => HashFunc::Blake,
+        LeafOutputHashType::Poseidon => HashFunc::Poseidon,
+    };
+    exec_scopes.insert_value(vars::OUTPUT_HASH_FUNC, hash as usize);
     Ok(())
 }
 
@@ -83,7 +82,7 @@ mod tests {
 
     #[test]
     fn test_load_leaf_simple_bootloader_input() {
-        let exec_scopes = load(input_json(Some("poseidon"))).unwrap();
+        let exec_scopes = load(input_json(Some("POSEIDON"))).unwrap();
 
         assert!(exec_scopes.get_ref::<Rc<Task>>(vars::TASK).is_ok());
         let fact_topologies_path: Option<PathBuf> =
@@ -114,7 +113,7 @@ mod tests {
 
     #[test]
     fn test_blake_output_hash_func_is_the_programs_blake_hash() {
-        let exec_scopes = load(input_json(Some("blake"))).unwrap();
+        let exec_scopes = load(input_json(Some("BLAKE"))).unwrap();
         let output_hash_func: usize = exec_scopes.get(vars::OUTPUT_HASH_FUNC).unwrap();
         assert_eq!(output_hash_func, HashFunc::Blake as usize);
         // The program's `BLAKE_HASH` constant.
@@ -130,6 +129,6 @@ mod tests {
     #[test]
     fn test_pedersen_output_hash_func_is_rejected() {
         let err = load(input_json(Some("pedersen"))).unwrap_err();
-        assert!(err.to_string().contains("not pedersen"), "{err}");
+        assert!(err.to_string().contains("unknown variant `pedersen`"), "{err}");
     }
 }

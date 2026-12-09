@@ -7,6 +7,7 @@ use cairo_program_runner_lib::types::{HashFunc, LeafSimpleBootloaderInput, RunMo
 use cairo_program_runner_lib::{ProgramInput, Task, TaskSpec, cairo_run_program};
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::program::Program;
+use leaf_proof_format::LeafOutputHashType;
 use stwo_cairo_utils::file_utils::repo_root;
 
 fn prepare_fibonnaci_pie_task_spec(project_dir: &Path) -> Result<TaskSpec, Box<dyn Error>> {
@@ -31,7 +32,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         task: pie_task_spec,
         output_preimage_dump_path: preimage_dump.path().to_path_buf(),
         fact_topologies_path: None,
-        output_hash_func: HashFunc::Blake,
+        output_hash_func: LeafOutputHashType::Blake2s,
     };
     let leaf_bootloader_program = Program::from_file(
         &repo_root().join("compiled_cairo_programs/leaf_simple_bootloader_compiled.json"),

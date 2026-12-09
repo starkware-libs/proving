@@ -13,7 +13,7 @@ use cairo_vm::types::layout::CairoLayoutParams;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::program::Program;
 use cairo_vm::vm::runners::cairo_pie::{CairoPie, StrippedProgram};
-use leaf_proof_format::{DigestHex, PackedNode};
+use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode};
 use serde::de::Error as SerdeError;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Number, Value};
@@ -256,9 +256,7 @@ pub struct LeafSimpleBootloaderInput {
     pub task: TaskSpec,
     pub output_preimage_dump_path: PathBuf,
     pub fact_topologies_path: Option<PathBuf>,
-    /// `blake` or `poseidon`.
-    // TODO(yairv): Consider using `LeafOutputHashType` instead.
-    pub output_hash_func: HashFunc,
+    pub output_hash_func: LeafOutputHashType,
 }
 
 /// The aggregator wrapper task's program input: the aggregator task it runs, and the dump paths

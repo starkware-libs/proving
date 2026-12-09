@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use circuit_registry::{CircuitRegistry, RegistryError};
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
-use leaf_proof_format::{DigestHex, PackedNode, SerializedLeafProof};
+use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode, SerializedLeafProof};
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
@@ -12,8 +12,8 @@ use stwo_cairo_utils::file_utils::repo_root;
 use crate::canonical::CanonicalCircuit;
 use crate::test_data::canonical_small_for_tests_circuit_registry_path;
 use crate::{
-    LeafInput, LeafOutputHashType, LeafOutputPreimage, ProofFormat, RecursiveTreeError,
-    RootOutputPaths, load_leaves, stwo_run_and_prove_recursive_tree,
+    LeafInput, LeafOutputPreimage, ProofFormat, RecursiveTreeError, RootOutputPaths, load_leaves,
+    stwo_run_and_prove_recursive_tree,
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -430,7 +430,7 @@ mod e2e {
     use circuit_cairo_serialize::claim::CairoCircuitClaim;
     use circuit_prover::circuit_hash::preprocessed_circuit_hash;
     use circuits::hash::DIGEST_N_WORDS;
-    use leaf_proof_format::{DigestHex, PackedNode};
+    use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode};
     use starknet_types_core::felt::Felt as FieldElement252;
     use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleChannel;
     use stwo_cairo_serialize::CairoDeserialize;
@@ -441,7 +441,7 @@ mod e2e {
     use crate::test_data::canonical_small_for_tests_circuit_registry_path;
     use crate::test_support::{LEAF_TASK_OUTPUT, generate_leaf};
     use crate::{
-        LeafInput, LeafOutputHashType, LeafOutputPreimage, ProofFormat, RootOutputPaths,
+        LeafInput, LeafOutputPreimage, ProofFormat, RootOutputPaths,
         stwo_run_and_prove_recursive_tree,
     };
 

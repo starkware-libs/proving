@@ -3,12 +3,13 @@
 
 use std::path::{Path, PathBuf};
 
+use leaf_proof_format::LeafOutputHashType;
 use leaf_prover::prove_leaf::prove_leaf_from_files;
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo_cairo_utils::file_utils::repo_root;
 
 use crate::test_data::canonical_small_for_tests_circuit_registry_path;
-use crate::{LeafInput, LeafOutputHashType, LeafOutputPreimage};
+use crate::{LeafInput, LeafOutputPreimage};
 
 /// The simple-output task's input for the leaf most tests fold; the program copies it to its
 /// output.

@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use blake2::{Blake2s256, Digest};
-use leaf_proof_format::{DigestHex, SerializedLeafProof};
+use leaf_proof_format::{DigestHex, LeafOutputHashType, SerializedLeafProof};
 use serde::{Deserialize, Serialize};
 use starknet_types_core::felt::Felt as FieldElement252;
 use starknet_types_core::hash::{Blake2Felt252, Poseidon, StarkHash};
@@ -30,14 +30,6 @@ pub struct LeafOutputPreimage {
     pub hash_type: LeafOutputHashType,
     /// The preimage's felts, as the leaf's run dumped them.
     pub preimage: Vec<FieldElement252>,
-}
-
-/// The hash a leaf's output preimage opens with; see [`LeafInput::output_digest`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LeafOutputHashType {
-    Blake2s,
-    Poseidon,
 }
 
 impl LeafInput {

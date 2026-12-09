@@ -46,6 +46,16 @@ impl<'de> Deserialize<'de> for DigestHex {
     }
 }
 
+/// The hash function the leaf bootloader applies to its output preimage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LeafOutputHashType {
+    #[serde(alias = "blake", alias = "BLAKE")]
+    Blake2s,
+    #[serde(alias = "POSEIDON")]
+    Poseidon,
+}
+
 /// Describes the structure of the output JSON file of the leaf prover.
 #[serde_as]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

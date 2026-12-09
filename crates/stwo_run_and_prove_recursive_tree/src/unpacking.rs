@@ -17,7 +17,7 @@ use circuits::hash::{DIGEST_N_WORDS, HashValue};
 use circuits_unpacker::tree::BinaryTree;
 use circuits_unpacker::unpacker::Node;
 use itertools::chain;
-use leaf_proof_format::{DigestHex, PackedNode, SerializedLeafProof};
+use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode, SerializedLeafProof};
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
@@ -26,7 +26,7 @@ use tracing::{Level, info, span};
 use crate::RecursiveTreeError;
 use crate::canonical::CanonicalCircuit;
 use crate::fold::{NodeProofData, build_circuit_verifier_input, extract_root_and_outputs};
-use crate::leaf_io::{LeafInput, LeafOutputHashType, LeafOutputPreimage};
+use crate::leaf_io::{LeafInput, LeafOutputPreimage};
 
 /// What the applicative flow takes from the aggregator wrapper's leaf. The wrapper's
 /// hashed-output preimage is `[program_hash, output...]`, its output one `u32` word per felt:

@@ -59,7 +59,7 @@ pub use fold::ProofFormat;
 use fold::{LayerEntry, reduce_pair, reduce_root_single};
 use itertools::Itertools;
 use leaf_io::LeafInput;
-pub use leaf_io::{LeafOutputHashType, LeafOutputPreimage, load_leaves};
+pub use leaf_io::{LeafOutputPreimage, load_leaves};
 
 #[derive(Debug, Error)]
 pub enum RecursiveTreeError {
