@@ -27,17 +27,6 @@ pub fn proof_from_stark_proof(
     let sampled_values = &proof.proof.sampled_values;
     let fri_proof = &proof.proof.fri_proof;
 
-    let oods_pow: u64 = proof.proof.oods_proof_of_work;
-    let oods_pow_high = (oods_pow >> 32) as u32;
-    let oods_pow_low = (oods_pow & 0xFFFFFFFF) as u32;
-
-    let pow: u64 = proof.proof.fri_proof.proof_of_work;
-    let pow_high = (pow >> 32) as u32;
-    let pow_low = (pow & 0xFFFFFFFF) as u32;
-
-    let interaction_pow_high = (interaction_pow_nonce >> 32) as u32;
-    let interaction_pow_low = (interaction_pow_nonce & 0xFFFFFFFF) as u32;
-
     let all_fold_steps = config.fri.fold_steps().expect("Invalid FRI configuration.");
 
     Proof {
@@ -65,16 +54,27 @@ pub fn proof_from_stark_proof(
                     fri_proof.inner_layers.iter().map(|layer| layer.commitment.into()),
                 )
                 .collect(),
+                fold_pow_nonces: fri_proof
+                    .fold_proofs_of_work
+                    .iter()
+                    .map(|&nonce| qm31_from_u64(nonce))
+                    .collect(),
                 last_layer_coefs: (*fri_proof.last_layer_poly).to_vec(),
             },
-            pow_nonce: qm31_from_u32s(pow_low, pow_high, 0, 0),
+            pow_nonce: qm31_from_u64(proof.proof.fri_proof.proof_of_work),
             auth_paths: construct_fri_auth_paths(proof, config, &all_fold_steps),
             witness: construct_fri_witness(proof, &all_fold_steps),
         },
-        oods_pow_nonce: qm31_from_u32s(oods_pow_low, oods_pow_high, 0, 0),
-        interaction_pow_nonce: qm31_from_u32s(interaction_pow_low, interaction_pow_high, 0, 0),
+        oods_pow_nonce: qm31_from_u64(proof.proof.oods_proof_of_work),
+        interaction_pow_nonce: qm31_from_u64(interaction_pow_nonce),
         channel_salt: qm31_from_u32s(channel_salt, 0, 0, 0),
     }
+}
+
+fn qm31_from_u64(n: u64) -> QM31 {
+    let low = (n & 0xFFFFFFFF) as u32;
+    let high = (n >> 32) as u32;
+    qm31_from_u32s(low, high, 0, 0)
 }
 
 /// Converts a 2D vector of singletons to a 1D vector.

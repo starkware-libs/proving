@@ -168,7 +168,7 @@ pub mod builtin_tests {
                 .unwrap();
         let prover_params = ProverParameters {
             channel_hash: ChannelHash::Blake2s,
-            fri_params: FriParams::new(10, 0, 1, 1000, 1),
+            fri_params: FriParams::new(10, 0, 1, 1000, 1, 0),
             preprocessed_trace: PreProcessedTraceVariant::CanonicalSmall,
             channel_salt: 20,
             store_polynomials_coefficients: false,
@@ -447,7 +447,7 @@ fn test_prove_all_opcode_components_proof_regression() {
             .unwrap();
     let prover_params = ProverParameters {
         channel_hash: ChannelHash::Blake2s,
-        fri_params: FriParams::new(26, 0, 1, 70, 3),
+        fri_params: FriParams::new(26, 0, 1, 70, 3, 0),
         preprocessed_trace: PreProcessedTraceVariant::Canonical,
         channel_salt: 0,
         store_polynomials_coefficients: false,
@@ -489,7 +489,7 @@ fn test_prove_verify_all_builtins_non_default_fri_params() {
             .unwrap();
     let prover_params = ProverParameters {
         channel_hash: ChannelHash::Blake2s,
-        fri_params: FriParams::new(26, 0, 1, 70, 1),
+        fri_params: FriParams::new(26, 0, 1, 70, 1, 0),
         preprocessed_trace: PreProcessedTraceVariant::Canonical,
         channel_salt: 0,
         store_polynomials_coefficients: false,

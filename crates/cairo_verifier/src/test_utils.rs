@@ -103,6 +103,7 @@ pub const fn privacy_pcs_config(trace_log_size: u32, log_blowup_factor: u32) -> 
         log_last_layer_degree_bound: 0,
         n_queries,
         fold_step: 4,
+        fold_pow_bits: 0,
     };
     PcsConfig::from_fri_config(FriConfig { params: fri_params, trace_log_size })
 }

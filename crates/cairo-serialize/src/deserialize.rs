@@ -108,7 +108,8 @@ where
         let inner_layers = Vec::deserialize(data);
         let last_layer_poly = LinePoly::deserialize(data);
         let proof_of_work = u64::deserialize(data);
-        FriProof { first_layer, inner_layers, last_layer_poly, proof_of_work }
+        let fold_proofs_of_work = Vec::deserialize(data);
+        FriProof { first_layer, inner_layers, last_layer_poly, proof_of_work, fold_proofs_of_work }
     }
 }
 
@@ -125,7 +126,15 @@ impl CairoDeserialize for FriParams {
         let log_last_layer_degree_bound = u32::deserialize(data);
         let n_queries = usize::deserialize(data);
         let fold_step = u32::deserialize(data);
-        FriParams { pow_bits, log_blowup_factor, log_last_layer_degree_bound, n_queries, fold_step }
+        let fold_pow_bits = u32::deserialize(data);
+        FriParams {
+            pow_bits,
+            log_blowup_factor,
+            log_last_layer_degree_bound,
+            n_queries,
+            fold_step,
+            fold_pow_bits,
+        }
     }
 }
 

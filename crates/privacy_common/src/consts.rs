@@ -36,6 +36,7 @@ pub const CAIRO_FRI_CONFIG: FriConfig = FriConfig {
         log_last_layer_degree_bound: 0,
         n_queries: 23,
         fold_step: 4,
+        fold_pow_bits: 0,
     },
     trace_log_size: CAIRO_TRACE_LOG_SIZE,
 };
@@ -49,6 +50,7 @@ pub const CIRCUIT_FRI_CONFIG: FriConfig = FriConfig {
         log_last_layer_degree_bound: 0,
         n_queries: 35,
         fold_step: 4,
+        fold_pow_bits: 0,
     },
     trace_log_size: CIRCUIT_TRACE_LOG_SIZE,
 };

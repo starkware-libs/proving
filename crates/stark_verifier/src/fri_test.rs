@@ -43,11 +43,11 @@ fn test_fri_commit_regression() {
                 1663098736,
             ]),
         ],
+        fold_pow_nonces: vec![],
         last_layer_coefs: vec![qm31_from_u32s(1802004671, 1018373769, 131996621, 1575090881)],
     };
     let proof_vars = proof.guess(&mut context);
-
-    let alphas = fri_commit(&mut context, &mut channel, &proof_vars);
+    let alphas = fri_commit(&mut context, &mut channel, &proof_vars, &[0, 0, 0, 0]);
     assert_eq!(alphas.len(), 4);
     assert_eq!(context.get(alphas[0]), qm31_from_u32s(2095340924, 55847775, 622739305, 1487645426));
     assert_eq!(context.get(alphas[1]), qm31_from_u32s(1841835271, 88682846, 943566863, 1832748979));

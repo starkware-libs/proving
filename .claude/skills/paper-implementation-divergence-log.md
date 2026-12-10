@@ -221,6 +221,45 @@ byte-identical across implementations; a mismatch in that position or in
 difficulty is a global constant, independent of `FriParams::pow_bits`, and is
 therefore not mixed into the channel.
 
+### DIVERGENCE-012: Proof of Work Before Each FRI Folding Challenge
+
+Paper: `.agents/papers/llm/Circle_STARKs.llm.md` (`prot:IOP:proximity`, the FRI
+commit phase) draws each folding challenge directly after the corresponding layer
+commitment; `.agents/papers/llm/Stwo_Whitepaper.llm.md` Section "6. Parameter
+Rules" (`s:example:params`) describes grinding only in the FRI query phase.
+Neither describes grinding in the commit phase.
+
+Code: `FriParams::fold_pow_bits` and `FriParams::fold_rounds_pow_bits` (wrapped by
+`FriConfig::fold_rounds_pow_bits`) in `crates/stwo/src/core/fri.rs`; ground in
+`FriProver::commit_inner_layers` (`crates/stwo/src/prover/fri.rs`) and checked in
+`FriVerifier::commit`, mirrored in `crates/stark_verifier/src/fri.rs` (`fri_commit`,
+given the per-round bits by `verify`) and
+`stwo_cairo_verifier/crates/verifier_core/src/fri.cairo` (`commit`). The nonces
+travel in `FriProof::fold_proofs_of_work`, declared last so the serialized layout
+stays append-only.
+
+Type: Intentional deviation (defense in depth)
+Risk: NEUTRAL for completeness (an honest prover always finds a nonce);
+strictly raises the cost of re-rolling any folding challenge by perturbing the
+layer committed before it.
+Status: OPEN
+Notes: Round 0 grinds `fold_pow_bits` bits, and each later round grinds its
+predecessor's bits minus the predecessor's fold step, floored at 0. A round's
+commit-phase error is proportional to the size of the domain it folds, so every
+round keeps at least the first round's (conjectured) security (rounds floored at 0
+have more); rounds whose bits reach 0 are skipped entirely (no nonce, nothing
+mixed). Like DIVERGENCE-011 it is *not* counted in `FriParams::security_bits()`,
+which bounds the query phase. The prover grinds, and all three verifiers verify,
+the round's PoW and mix its nonce after mixing the round's layer commitment and
+before drawing its folding alpha. They derive the per-round bits through the same
+rule: in Rust, all from `FriParams::fold_rounds_pow_bits`; in Cairo, by an inline
+port in `commit` that decrements the bits by each round's fold step, exercised
+against stwo-generated grinding proofs in `fri_test.cairo`. `fold_pow_bits` is
+mixed into the channel only when nonzero, so `fold_pow_bits = 0` leaves the
+transcript byte-identical to configs that predate the parameter. Bounded by
+`FriParams::MAX_FOLD_POW_BITS = 30` (the in-circuit PoW check handles at most 30
+bits).
+
 ## Resolved Divergences
 
 ### DIVERGENCE-005 (see above)

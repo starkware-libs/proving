@@ -17,7 +17,12 @@ use crate::per_component::PerComponent;
 /// `security_bits >= SECURITY_BITS` floor).
 /// Note `pow_bits + log_blowup_factor * n_queries = 26 + 1 * 70 = 96 = SECURITY_BITS`.
 pub const CIRCUIT_FRI_PARAMS: FriParams = FriParams {
-    pow_bits: 26, log_blowup_factor: 1, log_last_layer_degree_bound: 0, n_queries: 70, fold_step: 4,
+    pow_bits: 26,
+    log_blowup_factor: 1,
+    log_last_layer_degree_bound: 0,
+    n_queries: 70,
+    fold_step: 4,
+    fold_pow_bits: 0,
 };
 
 /// Each component's log size.

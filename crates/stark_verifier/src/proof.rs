@@ -35,7 +35,8 @@ pub struct ProofInfo {
     pub claim: usize,
     // OODS evaluations (QM31 per column, plus cumulative sum prev-point samples).
     pub oods: usize,
-    // FRI commitments: one HashValue (32 bytes each) per layer.
+    // FRI commit phase: one HashValue (32 bytes each) per layer, plus a proof-of-work nonce
+    // (QM31) per folding round that grinds.
     pub fri_commitments: usize,
     // FRI last layer coefs (QM31).
     pub fri_last_layer: usize,
@@ -77,7 +78,9 @@ impl ProofInfo {
         let all_fold_steps = config.fri.fold_steps().expect("Invalid FRI configuration.");
         let n_fri_layers = all_fold_steps.len();
 
-        let fri_commitments = n_fri_layers * hash_size;
+        let n_fold_pow_nonces = config.fri.n_fold_pow_nonces();
+        let fri_commitments =
+            n_fri_layers * hash_size + n_fold_pow_nonces * SECURE_EXTENSION_DEGREE * N_U8S_PER_U32;
 
         let fri_last_layer = (1 << config.fri.params.log_last_layer_degree_bound)
             * SECURE_EXTENSION_DEGREE

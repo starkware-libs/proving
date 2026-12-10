@@ -194,6 +194,7 @@ fn deserialize_fri_proof(
     let n_last_layer_coefs = 1 << fri_config.params.log_last_layer_degree_bound;
     let commit = FriCommitProof {
         layer_commitments: deserialize_vec(data, n_layers)?,
+        fold_pow_nonces: deserialize_vec(data, fri_config.n_fold_pow_nonces())?,
         last_layer_coefs: deserialize_vec(data, n_last_layer_coefs)?,
     };
     let pow_nonce = QM31::deserialize(data)?;

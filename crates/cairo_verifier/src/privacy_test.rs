@@ -214,6 +214,7 @@ fn test_privacy_proof_info() {
             log_last_layer_degree_bound: 0,
             n_queries: 35,
             fold_step: 4,
+            fold_pow_bits: 0,
         },
         lifting_log_size,
     );

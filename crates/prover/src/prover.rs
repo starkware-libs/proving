@@ -392,6 +392,7 @@ pub fn create_and_serialize_proof(
                 // Proving time is not affected much by increasing this value.
                 n_queries: 70,
                 fold_step: 1,
+                fold_pow_bits: 0,
             },
             preprocessed_trace: PreProcessedTraceVariant::Canonical,
             store_polynomials_coefficients: false,

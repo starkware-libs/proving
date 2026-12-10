@@ -186,13 +186,16 @@ pub fn create_proof() -> (
     u64,
     u32,
 ) {
-    create_proof_with_fold_step(1)
+    let (fold_step, fold_pow_bits) = (1, 0);
+    create_proof_with_fri_params(fold_step, fold_pow_bits)
 }
 
 #[allow(clippy::type_complexity)]
-/// Creates a proof for the simple AIR with a configurable FRI fold step.
-pub fn create_proof_with_fold_step(
+/// Creates a proof for the simple AIR with configurable FRI fold step and folding proof-of-work
+/// bits.
+pub fn create_proof_with_fri_params(
     fold_step: u32,
+    fold_pow_bits: u32,
 ) -> (
     Vec<Box<dyn Component>>,
     Vec<QM31>,
@@ -202,7 +205,12 @@ pub fn create_proof_with_fold_step(
     u32,
 ) {
     let config = PcsConfig::from_fri_config(FriConfig {
-        params: FriParams { log_blowup_factor: 2, fold_step, ..FriParams::test_params() },
+        params: FriParams {
+            log_blowup_factor: 2,
+            fold_step,
+            fold_pow_bits,
+            ..FriParams::test_params()
+        },
         trace_log_size: LOG_SIZE_LONG,
     });
     let lifting_log_size = config.trace_lifting_log_size;
