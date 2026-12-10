@@ -4,9 +4,7 @@ use circuits::ops::Guess;
 use circuits::simd::Simd;
 use circuits::test_utils::simd_from_u32s;
 use circuits_stark_verifier::fri::fri_decommit;
-use circuits_stark_verifier::fri_proof::{
-    FriCommitProof, FriProof, FriWitness, compute_all_fold_steps,
-};
+use circuits_stark_verifier::fri_proof::{FriCommitProof, FriProof, FriWitness};
 use circuits_stark_verifier::merkle::{AuthPath, AuthPaths};
 use circuits_stark_verifier::proof::ProofConfig;
 use circuits_stark_verifier::select_queries::select_queries;
@@ -72,7 +70,7 @@ fn test_fri_decommit_with_jumps(
         queries.bits.iter().map(|simd| Simd::unpack(&mut context, simd)).collect();
 
     // Compute the circuit FriProof.
-    let all_fold_steps = compute_all_fold_steps(trace_log_size, fold_step);
+    let all_fold_steps = config.fri.fold_steps().unwrap();
     let witness = test_construct_fri_witness(&fri_proof, &all_fold_steps, &query_indices);
     let auth_paths =
         test_construct_fri_auth_paths(&fri_proof, &config, &query_indices, &all_fold_steps);

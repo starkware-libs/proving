@@ -93,6 +93,34 @@ impl FriParams {
         self.pow_bits + self.log_blowup_factor * self.n_queries as u32
     }
 
+    /// The fold step of each FRI round for a trace of size `2^trace_log_size`, in round order: one
+    /// entry per FRI layer commitment. Every round folds `fold_step` times except the last, which
+    /// folds whatever remains to reach the last layer degree bound.
+    ///
+    /// The first round always folds a full `fold_step`, so there is at least one round.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FriVerificationError::InvalidFriConfiguration`] if `fold_step` is zero, or if
+    /// `log_last_layer_degree_bound + fold_step` is greater than `trace_log_size`, i.e. the first
+    /// round cannot fold a full `fold_step`.
+    pub fn fold_steps(&self, trace_log_size: u32) -> Result<Vec<u32>, FriVerificationError> {
+        let degree_log_ratio = trace_log_size
+            .checked_sub(self.log_last_layer_degree_bound)
+            .ok_or(FriVerificationError::InvalidFriConfiguration)?;
+        let fold_step = self.fold_step;
+        if fold_step == 0 || degree_log_ratio < fold_step {
+            return Err(FriVerificationError::InvalidFriConfiguration);
+        }
+        let n_folds = degree_log_ratio.div_ceil(fold_step).try_into().unwrap();
+        let rem = degree_log_ratio % fold_step;
+        let mut fold_steps = vec![fold_step; n_folds];
+        if rem != 0 {
+            *fold_steps.last_mut().unwrap() = rem;
+        }
+        Ok(fold_steps)
+    }
+
     /// Parameters for tests and benchmarks. Their security is nowhere near enough for a real
     /// proof: they are 13 bits, against the 96 a production config is held to.
     pub fn test_params() -> Self {
@@ -117,16 +145,61 @@ impl FriConfig {
     pub const fn log_evaluation_domain_size(&self) -> u32 {
         self.trace_log_size + self.params.log_blowup_factor
     }
+
+    /// See [`FriParams::fold_steps`].
+    pub fn fold_steps(&self) -> Result<Vec<u32>, FriVerificationError> {
+        self.params.fold_steps(self.trace_log_size)
+    }
 }
 
 #[cfg(test)]
 mod config_tests {
-    use super::FriParams;
+    use super::{FriConfig, FriParams, FriVerificationError};
 
     #[test]
     fn test_security_bits() {
         let config = FriParams::new(42, 10, 10, 70, 1);
         assert!(config.security_bits() == 10 * 70 + 42);
+    }
+
+    #[test]
+    fn test_fold_steps() {
+        // Degree ratio divisible by the fold step.
+        assert_eq!(fri_config(10, 1, 3).fold_steps().unwrap(), [3, 3, 3]);
+        assert_eq!(fri_config(4, 0, 1).fold_steps().unwrap(), [1, 1, 1, 1]);
+        // A remainder shortens the last step.
+        assert_eq!(fri_config(10, 2, 3).fold_steps().unwrap(), [3, 3, 2]);
+        // A ratio equal to the fold step gives a single round.
+        assert_eq!(fri_config(6, 2, 4).fold_steps().unwrap(), [4]);
+    }
+
+    #[test]
+    fn test_fold_steps_errors() {
+        let assert_is_invalid = |res| {
+            assert!(
+                matches!(res, Err(FriVerificationError::InvalidFriConfiguration)),
+                "Got {:?}",
+                res.err()
+            );
+        };
+        // The last layer bound exceeds the trace size.
+        assert_is_invalid(fri_config(2, 3, 1).fold_steps());
+        // No folding: the trace is already at the last layer bound.
+        assert_is_invalid(fri_config(3, 3, 2).fold_steps());
+        // The first round cannot fold a full fold step.
+        assert_is_invalid(fri_config(2, 0, 4).fold_steps());
+        // A zero fold step (only reachable by bypassing `FriParams::new`).
+        let params = FriParams { fold_step: 0, ..FriParams::test_params() };
+        assert_is_invalid(params.fold_steps(10));
+    }
+
+    fn fri_config(
+        trace_log_size: u32,
+        log_last_layer_degree_bound: u32,
+        fold_step: u32,
+    ) -> FriConfig {
+        let params = FriParams::new(0, log_last_layer_degree_bound, 1, 1, fold_step);
+        FriConfig { params, trace_log_size }
     }
 }
 
@@ -154,6 +227,7 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
     /// # Errors
     ///
     /// An `Err` will be returned if:
+    /// * The FRI configuration is invalid for the given trace size.
     /// * The proof contains an invalid number of FRI layers.
     /// * The degree of the last layer polynomial is too high.
     pub fn commit(
@@ -168,46 +242,32 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
             CanonicCoset::new(column_bound.log_degree_bound + params.log_blowup_factor)
                 .circle_domain();
 
+        // The fold step of every round: the first layer's, then one per inner layer.
+        let fold_steps = params.fold_steps(column_bound.log_degree_bound)?;
+        let (&first_fold_step, inner_fold_steps) = fold_steps.split_first().unwrap();
+        if proof.inner_layers.len() != inner_fold_steps.len() {
+            return Err(FriVerificationError::InvalidNumFriLayers);
+        }
+
         let first_layer = FriFirstLayerVerifier {
             column_commitment_domain,
             proof: proof.first_layer,
             folding_alpha: channel.draw_secure_felt(),
-            fold_step: params.fold_step,
+            fold_step: first_fold_step,
             pack_leaves: column_commitment_domain.log_size() >= LOG_PACKED_LEAF_SIZE
-                && params.fold_step > 1,
+                && first_fold_step > 1,
         };
 
         let mut inner_layers = Vec::new();
-        let initial_line_log_degree = column_bound
-            .log_degree_bound
-            .checked_sub(params.fold_step)
-            .ok_or(FriVerificationError::InvalidNumFriLayers)?;
-        let mut layer_bound = LinePolyDegreeBound { log_degree_bound: initial_line_log_degree };
-        let mut layer_domain = LineDomain::new(Coset::half_odds(
-            layer_bound.log_degree_bound + params.log_blowup_factor,
-        ));
+        // `fold_steps` guarantees the first fold does not go below the last layer degree bound.
+        let initial_line_log_degree = column_bound.log_degree_bound - first_fold_step;
+        let mut layer_domain =
+            LineDomain::new(Coset::half_odds(initial_line_log_degree + params.log_blowup_factor));
 
-        let n_inner_layers = proof.inner_layers.len();
-        for (layer_index, proof) in proof.inner_layers.into_iter().enumerate() {
+        for (layer_index, (proof, &fold_step)) in
+            zip(proof.inner_layers, inner_fold_steps).enumerate()
+        {
             MC::mix_root(channel, proof.commitment);
-
-            // Compute the folding step.
-            let is_last = layer_index == n_inner_layers - 1;
-            // If we're not at the last inner layer, fold by `params.fold_step`.
-            let fold_step = if !is_last {
-                params.fold_step
-            } else {
-                // At the last inner layer, fold by the number required to get exactly to the last
-                // layer size.
-                let res = (layer_bound.log_degree_bound)
-                    .checked_sub(params.log_last_layer_degree_bound)
-                    .ok_or(FriVerificationError::InvalidNumFriLayers)?;
-                // `res` should be in (0, fold_step].
-                if !(1..=params.fold_step).contains(&res) {
-                    return Err(FriVerificationError::InvalidNumFriLayers);
-                }
-                res
-            };
 
             inner_layers.push(FriInnerLayerVerifier {
                 domain: layer_domain,
@@ -217,13 +277,7 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
                 fold_step,
                 pack_leaves: layer_domain.log_size() >= LOG_PACKED_LEAF_SIZE && fold_step > 1,
             });
-            layer_bound =
-                layer_bound.fold(fold_step).ok_or(FriVerificationError::InvalidNumFriLayers)?;
             layer_domain = layer_domain.repeated_double(fold_step);
-        }
-
-        if layer_bound.log_degree_bound != params.log_last_layer_degree_bound {
-            return Err(FriVerificationError::InvalidNumFriLayers);
         }
 
         let last_layer_domain = layer_domain;
@@ -363,6 +417,8 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
 pub enum FriVerificationError {
     #[error("proof contains an invalid number of FRI layers")]
     InvalidNumFriLayers,
+    #[error("invalid combination of fold step, trace size and last layer size")]
+    InvalidFriConfiguration,
     #[error("evaluations are invalid in the first layer")]
     FirstLayerEvaluationsInvalid,
     #[error("queries do not resolve to their commitment in the first layer")]
@@ -387,35 +443,6 @@ pub struct CirclePolyDegreeBound {
 impl CirclePolyDegreeBound {
     pub const fn new(log_degree_bound: u32) -> Self {
         Self { log_degree_bound }
-    }
-}
-
-impl PartialOrd<LinePolyDegreeBound> for CirclePolyDegreeBound {
-    fn partial_cmp(&self, other: &LinePolyDegreeBound) -> Option<core::cmp::Ordering> {
-        Some(self.log_degree_bound.cmp(&other.log_degree_bound))
-    }
-}
-
-impl PartialEq<LinePolyDegreeBound> for CirclePolyDegreeBound {
-    fn eq(&self, other: &LinePolyDegreeBound) -> bool {
-        self.log_degree_bound == other.log_degree_bound
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct LinePolyDegreeBound {
-    log_degree_bound: u32,
-}
-
-impl LinePolyDegreeBound {
-    /// Returns [None] if the unfolded degree bound is smaller than the folding factor.
-    const fn fold(self, n_folds: u32) -> Option<Self> {
-        if self.log_degree_bound < n_folds {
-            return None;
-        }
-
-        let log_degree_bound = self.log_degree_bound - n_folds;
-        Some(Self { log_degree_bound })
     }
 }
 

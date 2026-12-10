@@ -109,6 +109,8 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
     /// Panics if:
     /// * The evaluation is not from a sufficiently low degree circle polynomial.
     /// * The evaluation domain is not a canonic circle domain.
+    /// * The FRI configuration is invalid (e.g. the blowup factor or fold step are too large for
+    ///   the evaluation domain).
     #[instrument(skip_all)]
     pub fn commit(
         channel: &mut MC::C,
@@ -117,10 +119,16 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
         twiddles: &TwiddleTree<B>,
     ) -> Self {
         assert!(column.domain.is_canonic(), "not canonic");
+        let trace_log_size = column
+            .domain
+            .log_size()
+            .checked_sub(params.log_blowup_factor)
+            .expect("The evaluation domain is smaller than the blowup factor.");
+        let fold_steps = params.fold_steps(trace_log_size).expect("Invalid FRI configuration.");
 
-        let first_layer = Self::commit_first_layer(channel, &params, column);
+        let first_layer = Self::commit_first_layer(channel, fold_steps[0], column);
         let (inner_layers, last_layer_evaluation) =
-            Self::commit_inner_layers(channel, params, column, twiddles);
+            Self::commit_inner_layers(channel, &fold_steps, column, twiddles);
         let last_layer_poly = Self::commit_last_layer(channel, params, last_layer_evaluation);
 
         Self { params, first_layer, inner_layers, last_layer_poly }
@@ -129,12 +137,10 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
     /// Commits to the first FRI layer.
     fn commit_first_layer(
         channel: &mut MC::C,
-        params: &FriParams,
+        fold_step: u32,
         column: &'a SecureEvaluation<B, BitReversedOrder>,
     ) -> FriFirstLayerProver<'a, B, MC::H> {
-        // The circle-to-line fold is always equal to `params.fold_step`.
-        // TODO(Leo): consider support for smaller steps.
-        let layer = FriFirstLayerProver::new(column, params.fold_step);
+        let layer = FriFirstLayerProver::new(column, fold_step);
         MC::mix_root(channel, layer.merkle_tree.root());
         layer
     }
@@ -144,53 +150,31 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
     /// Returns all inner layers and the evaluation of the last layer.
     fn commit_inner_layers(
         channel: &mut MC::C,
-        params: FriParams,
+        fold_steps: &[u32],
         column: &SecureEvaluation<B, BitReversedOrder>,
         twiddles: &TwiddleTree<B>,
     ) -> (Vec<FriInnerLayerProver<B, MC::H>>, LineEvaluation<B>) {
-        let mut layers = Vec::new();
         let folding_alpha = channel.draw_secure_felt();
-
         let mut layer_evaluation = B::fold_circle_into_line(column, folding_alpha, twiddles);
-        let mut line_log_size = layer_evaluation.domain().log_size();
+        let (&first_fold_step, inner_fold_steps) = fold_steps.split_first().unwrap();
 
         // Apply any additional line folds requested for the first stage.
-        if params.fold_step > 1 {
-            let extra_line_folds = params.fold_step - 1;
+        if first_fold_step > 1 {
+            let extra_line_folds = first_fold_step - 1;
             let alpha_sq_powers =
                 squared_alpha_powers(folding_alpha * folding_alpha, extra_line_folds);
             layer_evaluation = B::fold_line(&layer_evaluation, &alpha_sq_powers, twiddles);
-            line_log_size -= extra_line_folds;
         }
 
-        let last_layer_log_domain_size = params.last_layer_domain_size().ilog2();
-        assert!(
-            line_log_size >= last_layer_log_domain_size,
-            "The circle-to-line fold results in a smaller line domain than the last layer."
-        );
-        // If we're already at the last layer, there are no inner layers to compute.
-        if line_log_size == last_layer_log_domain_size {
-            return (layers, layer_evaluation);
-        }
-        // While we can, skip `params.fold_step` layers.
-        while line_log_size > last_layer_log_domain_size + params.fold_step {
-            let layer = FriInnerLayerProver::new(layer_evaluation, params.fold_step);
+        let mut layers = Vec::with_capacity(inner_fold_steps.len());
+        for &fold_step in inner_fold_steps {
+            let layer = FriInnerLayerProver::new(layer_evaluation, fold_step);
             MC::mix_root(channel, layer.merkle_tree.root());
             let folding_alpha = channel.draw_secure_felt();
-            let alpha_sq_powers = squared_alpha_powers(folding_alpha, params.fold_step);
+            let alpha_sq_powers = squared_alpha_powers(folding_alpha, fold_step);
             layer_evaluation = B::fold_line(&layer.evaluation, &alpha_sq_powers, twiddles);
             layers.push(layer);
-            line_log_size -= params.fold_step;
         }
-
-        // Do one last fold (of size 0 < k <= params.fold_step) to reach the correct size.
-        let last_fold_step = line_log_size - last_layer_log_domain_size;
-        let layer = FriInnerLayerProver::new(layer_evaluation, last_fold_step);
-        MC::mix_root(channel, layer.merkle_tree.root());
-        let folding_alpha = channel.draw_secure_felt();
-        let alpha_sq_powers = squared_alpha_powers(folding_alpha, last_fold_step);
-        layer_evaluation = B::fold_line(&layer.evaluation, &alpha_sq_powers, twiddles);
-        layers.push(layer);
 
         (layers, layer_evaluation)
     }

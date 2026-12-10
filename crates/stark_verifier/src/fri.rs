@@ -85,10 +85,9 @@ pub fn fri_decommit<Value: IValue>(
     let mut base_point = queries.points.clone();
     let mut packed_bits = queries.bits.as_slice();
 
-    let mut log_degree_bound = config.trace_log_size;
-    let mut step = config.params.fold_step;
-    assert!(log_degree_bound >= step);
     assert_eq!(config.params.log_last_layer_degree_bound, 0);
+    let mut fold_steps = config.fold_steps().expect("Invalid FRI configuration.").into_iter();
+    let mut step = fold_steps.next().unwrap();
 
     // Translate base_point to the base of the current circle domain.
     let mut packed_lowest_bits = packed_bits.split_off(..usize::try_from(step).unwrap()).unwrap();
@@ -176,19 +175,15 @@ pub fn fri_decommit<Value: IValue>(
             })
             .collect();
 
-        log_degree_bound = log_degree_bound.saturating_sub(step);
-        if log_degree_bound == 0 {
+        if tree_idx == layer_commitments.len() - 1 {
             break;
         }
-
         // Double the base point to get the query domain point corresponding to `layer_values` for
         // the next step. This is done after the early exit check because the query domain
         // points are not needed after we exit the loop.
         let query_domain_point = repeated_double_point_simd(context, &base_point, n_doubles);
-
-        // Update the number of times to double the base point for the next step.
+        step = fold_steps.next().unwrap();
         n_doubles = step;
-        step = std::cmp::min(step, log_degree_bound);
 
         packed_lowest_bits = packed_bits.split_off(..usize::try_from(step).unwrap()).unwrap();
 
@@ -198,6 +193,7 @@ pub fn fri_decommit<Value: IValue>(
         // Compute twiddles for the next step.
         twiddles_per_fold = compute_twiddles_from_base_point(context, &base_point, step);
     }
+    assert!(fold_steps.next().is_none());
     // The last fri layer log size is equal to the log blowup factor.
     let log_blowup_factor: usize = config.params.log_blowup_factor.try_into().unwrap();
     assert_eq!(bits.len(), log_blowup_factor);

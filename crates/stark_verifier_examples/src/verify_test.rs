@@ -2,7 +2,6 @@ use circuit_serialize::serialize::CircuitSerialize;
 use circuits::context::{Context, TraceContext};
 use circuits::ivalue::NoValue;
 use circuits::ops::Guess;
-use circuits_stark_verifier::fri_proof::compute_all_fold_steps;
 use circuits_stark_verifier::proof::{ProofConfig, ProofInfo, empty_proof};
 use circuits_stark_verifier::proof_from_stark_proof::proof_from_stark_proof;
 use circuits_stark_verifier::verify::verify;
@@ -106,10 +105,7 @@ fn test_verify(#[case] proof_modifier: ProofModifier) {
             // The error should be when validating the query position inside its witness
             // coset. `validate_query_position_in_coset` selects the value at the query's
             // local index (`queried_pos`'s low `last_step` bits) in the last-layer coset.
-            let fold_steps = compute_all_fold_steps(
-                config.log_trace_size() - config.fri.params.log_last_layer_degree_bound,
-                config.fri.params.fold_step,
-            );
+            let fold_steps = config.fri.fold_steps().unwrap();
             let last_step = *fold_steps.last().unwrap();
             let shift = fold_steps.iter().sum::<u32>() - last_step;
             let queried_pos = first_query >> shift;

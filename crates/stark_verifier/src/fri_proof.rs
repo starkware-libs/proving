@@ -16,12 +16,12 @@ pub struct FriCommitProof<T> {
 
 impl<T> FriCommitProof<T> {
     /// Validates that the size of the members of the struct are consistent with the config.
-    pub fn validate_structure(&self, config: &FriParams, all_fold_steps: &[u32]) {
-        // The computation of `all_fold_step` guarantees also that
+    pub fn validate_structure(&self, config: &FriConfig) {
+        // The computation of `config.fold_steps` guarantees also that
         // `log_trace_size = log_last_layer_degree_bound + ∑ fold_step_for_layer`, where
         // the sum runs over the FRI layers.
-        assert_eq!(self.layer_commitments.len(), all_fold_steps.len());
-        assert_eq!(self.last_layer_coefs.len(), 1 << config.log_last_layer_degree_bound);
+        assert_eq!(self.layer_commitments.len(), config.fold_steps().unwrap().len());
+        assert_eq!(self.last_layer_coefs.len(), 1 << config.params.log_last_layer_degree_bound);
     }
 }
 
@@ -79,11 +79,8 @@ impl<T> FriProof<T> {
     /// Validates that the size of the members of the struct are consistent with the config.
     pub fn validate_structure(&self, config: &FriConfig) {
         let FriProof { commit, pow_nonce: _, auth_paths, witness } = self;
-        let all_fold_steps = compute_all_fold_steps(
-            config.trace_log_size.checked_sub(config.params.log_last_layer_degree_bound).unwrap(),
-            config.params.fold_step,
-        );
-        commit.validate_structure(&config.params, &all_fold_steps);
+        let all_fold_steps = config.fold_steps().expect("Invalid FRI configuration.");
+        commit.validate_structure(config);
 
         // Build `tree_heights` so that `tree_heights[i]` is the Merkle authentication-path
         // length for FRI layer `i`, to validate against the proof.
@@ -117,10 +114,7 @@ impl<Value: IValue> Guess<Value> for FriProof<Value> {
 }
 
 pub fn empty_fri_proof(config: &FriConfig) -> FriProof<NoValue> {
-    let all_fold_steps = compute_all_fold_steps(
-        config.trace_log_size - config.params.log_last_layer_degree_bound,
-        config.params.fold_step,
-    );
+    let all_fold_steps = config.fold_steps().expect("Invalid FRI configuration.");
     let mut log_layer_size = config.log_evaluation_domain_size();
     let mut auth_paths = vec![];
 
@@ -147,20 +141,4 @@ pub fn empty_fri_proof(config: &FriConfig) -> FriProof<NoValue> {
         auth_paths,
         witness: FriWitness(witness_per_query_per_tree),
     }
-}
-
-/// Computes all the FRI folding steps.
-///
-/// # Arguments
-///
-/// - `degree_log_ratio`: (log degree of committed polynomial) - (log degree of FRI's last layer).
-/// - `fold_step`: the folding step of all the FRI folds except possibly the last.
-pub fn compute_all_fold_steps(degree_log_ratio: u32, fold_step: u32) -> Vec<u32> {
-    let n_folds = degree_log_ratio.div_ceil(fold_step);
-    let rem = degree_log_ratio % fold_step;
-    let mut all_fold_steps = vec![fold_step; n_folds.try_into().unwrap()];
-    if rem != 0 {
-        *all_fold_steps.last_mut().unwrap() = rem;
-    }
-    all_fold_steps
 }

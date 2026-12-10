@@ -9,7 +9,7 @@ use stwo::core::fri::FriConfig;
 use stwo::core::pcs::PcsConfig;
 
 use crate::constraint_eval::CircuitEval;
-use crate::fri_proof::{FriProof, compute_all_fold_steps, empty_fri_proof};
+use crate::fri_proof::{FriProof, empty_fri_proof};
 use crate::merkle::{AuthPath, AuthPaths};
 use crate::oods::{EvalDomainSamples, N_COMPOSITION_COLUMNS, empty_eval_domain_samples};
 
@@ -74,9 +74,7 @@ impl ProofInfo {
 
         let eval_auth_per_query = N_TRACES * log_eval_domain * hash_size;
 
-        let degree_log_ratio =
-            config.log_trace_size() - config.fri.params.log_last_layer_degree_bound;
-        let all_fold_steps = compute_all_fold_steps(degree_log_ratio, config.fri.params.fold_step);
+        let all_fold_steps = config.fri.fold_steps().expect("Invalid FRI configuration.");
         let n_fri_layers = all_fold_steps.len();
 
         let fri_commitments = n_fri_layers * hash_size;

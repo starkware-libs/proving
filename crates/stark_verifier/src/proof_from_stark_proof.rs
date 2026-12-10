@@ -10,7 +10,7 @@ use stwo::core::proof::ExtendedStarkProof;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
 use stwo::core::vcs_lifted::verifier::LOG_PACKED_LEAF_SIZE;
 
-use crate::fri_proof::{FriCommitProof, FriProof, FriWitness, compute_all_fold_steps};
+use crate::fri_proof::{FriCommitProof, FriProof, FriWitness};
 use crate::merkle::{AuthPath, AuthPaths};
 use crate::oods::EvalDomainSamples;
 use crate::proof::{InteractionAtOods, N_TRACES, Proof, ProofConfig};
@@ -38,10 +38,7 @@ pub fn proof_from_stark_proof(
     let interaction_pow_high = (interaction_pow_nonce >> 32) as u32;
     let interaction_pow_low = (interaction_pow_nonce & 0xFFFFFFFF) as u32;
 
-    let all_fold_steps = compute_all_fold_steps(
-        config.log_trace_size() - config.fri.params.log_last_layer_degree_bound,
-        config.fri.params.fold_step,
-    );
+    let all_fold_steps = config.fri.fold_steps().expect("Invalid FRI configuration.");
 
     Proof {
         trace_root: commitments[1].into(),

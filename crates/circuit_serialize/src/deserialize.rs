@@ -2,9 +2,7 @@ use std::fmt;
 
 use circuits::blake::HashValue;
 use circuits::wrappers::M31Wrapper;
-use circuits_stark_verifier::fri_proof::{
-    FriCommitProof, FriConfig, FriParams, FriProof, FriWitness, compute_all_fold_steps,
-};
+use circuits_stark_verifier::fri_proof::{FriCommitProof, FriConfig, FriProof, FriWitness};
 use circuits_stark_verifier::merkle::{AuthPath, AuthPaths};
 use circuits_stark_verifier::oods::{EvalDomainSamples, N_COMPOSITION_COLUMNS};
 use circuits_stark_verifier::proof::{InteractionAtOods, N_TRACES, Proof, ProofConfig};
@@ -187,38 +185,27 @@ fn deserialize_eval_domain_auth_paths(
     Ok(AuthPaths { data: trees })
 }
 
-fn deserialize_fri_commit_proof(
-    data: &mut &[u8],
-    config: &FriParams,
-    all_fold_steps: &[u32],
-) -> DeserializeResult<FriCommitProof<QM31>> {
-    let n_layers = all_fold_steps.len();
-    let n_last_layer_coefs = 1 << config.log_last_layer_degree_bound;
-    Ok(FriCommitProof {
-        layer_commitments: deserialize_vec(data, n_layers)?,
-        last_layer_coefs: deserialize_vec(data, n_last_layer_coefs)?,
-    })
-}
-
 fn deserialize_fri_proof(
     data: &mut &[u8],
     fri_config: &FriConfig,
 ) -> DeserializeResult<FriProof<QM31>> {
-    let fri_params = &fri_config.params;
-    let all_fold_steps = compute_all_fold_steps(
-        fri_config.trace_log_size - fri_params.log_last_layer_degree_bound,
-        fri_params.fold_step,
-    );
-    let commit = deserialize_fri_commit_proof(data, fri_params, &all_fold_steps)?;
+    let all_fold_steps = fri_config.fold_steps().expect("Invalid FRI configuration.");
+    let n_layers = all_fold_steps.len();
+    let n_last_layer_coefs = 1 << fri_config.params.log_last_layer_degree_bound;
+    let commit = FriCommitProof {
+        layer_commitments: deserialize_vec(data, n_layers)?,
+        last_layer_coefs: deserialize_vec(data, n_last_layer_coefs)?,
+    };
     let pow_nonce = QM31::deserialize(data)?;
+    let n_queries = fri_config.params.n_queries;
 
     let mut log_layer_size = fri_config.log_evaluation_domain_size();
     let mut auth_path_trees = Vec::with_capacity(all_fold_steps.len());
     for step in all_fold_steps.iter() {
         log_layer_size -= step;
         let path_len: usize = log_layer_size.try_into().unwrap();
-        let mut paths = Vec::with_capacity(fri_params.n_queries);
-        for _ in 0..fri_params.n_queries {
+        let mut paths = Vec::with_capacity(n_queries);
+        for _ in 0..n_queries {
             let hashes: Vec<HashValue<QM31>> = deserialize_vec(data, path_len)?;
             paths.push(AuthPath(hashes));
         }
@@ -229,7 +216,7 @@ fn deserialize_fri_proof(
 
     for step in all_fold_steps.iter() {
         let mut witness_per_query = vec![];
-        for _ in 0..fri_params.n_queries {
+        for _ in 0..n_queries {
             let witness: Vec<QM31> = deserialize_vec(data, 1 << step)?;
             witness_per_query.push(witness);
         }
