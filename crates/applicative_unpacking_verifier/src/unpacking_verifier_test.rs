@@ -52,13 +52,14 @@ fn circuit_is_fixed_across_tree_shapes() {
     };
     let shared_config = test_shared_config();
 
-    let zero_node = || Node::<QM31> {
-        circuit_hash: HashValue::from([0u32; 8]),
-        subtree_hash: HashValue::from([0u32; 8]),
+    let leaf = || {
+        BinaryTree::Leaf(Node {
+            circuit_hash: HashValue::no_value(),
+            subtree_hash: HashValue::no_value(),
+        })
     };
-    let leaf = || BinaryTree::Leaf(zero_node());
-    let node = |children: [BinaryTree<Node<QM31>, HashValue<QM31>>; 2]| {
-        BinaryTree::Internal(HashValue::from([0u32; 8]), Box::new(children))
+    let node = |children: [BinaryTree<Node<NoValue>, HashValue<NoValue>>; 2]| {
+        BinaryTree::Internal(HashValue::no_value(), Box::new(children))
     };
     // Two, three (caterpillar), and four (balanced) leaves at the same capacity.
     let trees = [
@@ -67,7 +68,7 @@ fn circuit_is_fixed_across_tree_shapes() {
         node([node([leaf(), leaf()]), node([leaf(), leaf()])]),
     ];
 
-    let circuit_for = |tree: &BinaryTree<Node<QM31>, HashValue<QM31>>| {
+    let circuit_for = |tree: &BinaryTree<Node<NoValue>, HashValue<NoValue>>| {
         let empty_input = CircuitVerifierInput {
             proof: empty_proof(&shared_config.proof_config),
             preprocessed_root: HashValue::no_value(),

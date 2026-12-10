@@ -70,7 +70,8 @@ mod test;
 /// A tree entry: `circuit_hash` (which circuit produced this position) paired with `subtree_hash`
 /// (the Merkle hash of the subtree rooted here). Both are eight-word [`HashValue`]s.
 ///
-/// `T` is the per-element type: [`Var`] inside a [`Context`], or `QM31` for concrete values.
+/// Each hash word has type `T`, which is [`Var`] inside a [`Context`], [`QM31`] for a concrete
+/// witness, or [`NoValue`](circuits::ivalue::NoValue) when building only the circuit topology.
 #[derive(Clone)]
 pub struct Node<T> {
     pub circuit_hash: HashValue<T>,
@@ -189,7 +190,7 @@ fn node_value_of<Value: IValue>(context: &Context<Value>, node: &Node<Var>) -> N
 /// and changes the root. (The padding slot's `circuit_hash` is *not* free: like every other slot's,
 /// it is checked against the whitelist.)
 fn guess_zero_hash<Value: IValue>(context: &mut Context<Value>) -> HashValue<Var> {
-    guess_hash_value(context, &zero_hash())
+    from_hash_value_qm31(&zero_hash()).guess(context)
 }
 
 /// The all-zero `subtree_hash` that marks a padding leaf slot.
@@ -197,24 +198,10 @@ fn zero_hash() -> HashValue<QM31> {
     HashValue::from([0u32; DIGEST_N_WORDS])
 }
 
-/// Guesses a concrete [`HashValue<QM31>`] as witness, lifting each word through
-/// [`IValue::from_qm31`]. Each word is range-constrained like any other [`HashValue`] guess.
-fn guess_hash_value<Value: IValue>(
-    context: &mut Context<Value>,
-    hash: &HashValue<QM31>,
-) -> HashValue<Var> {
-    let value: HashValue<Value> = HashValue(std::array::from_fn(|i| {
-        U32Wrapper::new_unsafe(Value::from_qm31(*hash[i].raw()))
-    }));
-    value.guess(context)
-}
-
-/// Guesses a concrete [`Node<QM31>`] (both hashes) as witness. See [`guess_hash_value`].
-fn guess_node<Value: IValue>(context: &mut Context<Value>, node: &Node<QM31>) -> Node<Var> {
-    Node {
-        circuit_hash: guess_hash_value(context, &node.circuit_hash),
-        subtree_hash: guess_hash_value(context, &node.subtree_hash),
-    }
+/// Converts each hash word to the context's value type. `QM31` preserves the word's value and
+/// `NoValue` discards it.
+fn from_hash_value_qm31<Value: IValue>(hash: &HashValue<QM31>) -> HashValue<Value> {
+    HashValue(hash.0.map(U32Wrapper::from_u32wrapper_qm31))
 }
 
 /// Returns a `0/1` selector that is `1` iff `node`'s `subtree_hash` is all-zero — the padding
@@ -404,7 +391,7 @@ struct NodeSlot {
 /// never topologically.
 fn push_node<Value: IValue>(
     context: &mut Context<Value>,
-    circuit_hash: &HashValue<QM31>,
+    circuit_hash: &HashValue<Value>,
     left: &Node<Var>,
     right: &Node<Var>,
     internal_node_set: &[HashValue<QM31>],
@@ -412,7 +399,7 @@ fn push_node<Value: IValue>(
 ) -> Node<Var> {
     let left = node_value_of(context, left).guess(context);
     let right = node_value_of(context, right).guess(context);
-    let circuit_hash = guess_hash_value(context, circuit_hash);
+    let circuit_hash = circuit_hash.guess(context);
     let out = handle_node(context, &circuit_hash, &left, &right, internal_node_set);
     slots.push(NodeSlot { left, right, out: out.clone() });
     out
@@ -426,7 +413,7 @@ fn push_node<Value: IValue>(
 /// variable layout identical across all tree shapes of a given `capacity`.
 fn build_tree<Value: IValue>(
     context: &mut Context<Value>,
-    tree: &BinaryTree<Node<QM31>, HashValue<QM31>>,
+    tree: &BinaryTree<Node<Value>, HashValue<Value>>,
     leaves: &mut impl Iterator<Item = Node<Var>>,
     internal_node_set: &[HashValue<QM31>],
     slots: &mut Vec<NodeSlot>,
@@ -458,11 +445,9 @@ fn build_tree<Value: IValue>(
 /// copy-up yet still appears in the returned `leaves`, so a prover can place a whitelisted
 /// `circuit_hash` beside a zero `subtree_hash` and have that entry show up uncommitted. **Callers
 /// must treat a zero `subtree_hash` in `leaves` as padding** rather than as a committed leaf.
-// TODO(yair): take the witness as `BinaryTree<Node<Value>, HashValue<Value>>`, like
-// `CircuitVerifierInput`, so topology builders can pass `HashValue::no_value()` placeholders.
 pub fn unpack_recursion_tree<Value: IValue>(
     context: &mut Context<Value>,
-    tree: &BinaryTree<Node<QM31>, HashValue<QM31>>,
+    tree: &BinaryTree<Node<Value>, HashValue<Value>>,
     params: &RecursionTreeParams<'_>,
 ) -> UnpackedRecursionTree {
     let (capacity, leaf_set, internal_node_set) =
@@ -473,11 +458,10 @@ pub fn unpack_recursion_tree<Value: IValue>(
     assert!(n <= capacity, "got {n} leaves but capacity is only {capacity}");
 
     // Guess all `capacity` leaf nodes up front (real then padding) — see `build_tree` for why.
-    let real_leaves: Vec<Node<Var>> =
-        leaf_values.iter().map(|node| guess_node(context, node)).collect();
+    let real_leaves: Vec<Node<Var>> = leaf_values.iter().map(|node| node.guess(context)).collect();
     let pads: Vec<Node<Var>> = (n..capacity)
         .map(|_| Node {
-            circuit_hash: guess_hash_value(context, &leaf_set[0]),
+            circuit_hash: from_hash_value_qm31(&leaf_set[0]).guess(context),
             subtree_hash: guess_zero_hash(context),
         })
         .collect();
@@ -496,12 +480,12 @@ pub fn unpack_recursion_tree<Value: IValue>(
     // (`right = Z`, so `out = left`), chaining the real root up: `capacity - 1` uniform slots
     // either way. A copy-up node discards its `circuit_hash`, so any `internal_node_set` member
     // does.
-    let pad_circuit_hash = &internal_node_set[0];
+    let pad_circuit_hash = from_hash_value_qm31(&internal_node_set[0]);
     let mut leaves = real_leaves.iter().cloned();
     let mut chain = build_tree(context, tree, &mut leaves, internal_node_set, &mut slots);
     assert!(leaves.next().is_none(), "the tree walk did not consume every guessed leaf");
     for pad in &pads {
-        chain = push_node(context, pad_circuit_hash, &chain, pad, internal_node_set, &mut slots);
+        chain = push_node(context, &pad_circuit_hash, &chain, pad, internal_node_set, &mut slots);
     }
 
     // The consumed children must equal, as a multiset, the leaves plus the outputs — minus the

@@ -5,13 +5,12 @@ use circuits::context::{Context, TraceContext, Var};
 use circuits::hash::HashValue;
 use circuits::ivalue::{IValue, NoValue, qm31_from_u32s};
 use circuits::ops::{Guess, eq};
-use circuits::wrappers::U32Wrapper;
 use rstest::rstest;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs::blake2_hash::{Blake2sHash, Blake2sHasher};
 
 use crate::tree::BinaryTree;
-use crate::unpacker::{Node, RecursionTreeParams, unpack_recursion_tree};
+use crate::unpacker::{Node, RecursionTreeParams, from_hash_value_qm31, unpack_recursion_tree};
 
 /// The tree the unpacker consumes: leaves carry a full [`Node`], internal nodes only their supplied
 /// circuit hash.
@@ -206,14 +205,22 @@ fn bind_node_eq<Value: IValue>(context: &mut Context<Value>, a: &Node<Var>, b: &
     bind_hash_eq(context, &a.subtree_hash, &b.subtree_hash);
 }
 
-/// Re-encodes a [`HashValue<QM31>`] as a `HashValue<Value>`, so one build runs under both.
-fn hash_as<Value: IValue>(hash: &HashValue<QM31>) -> HashValue<Value> {
-    HashValue(std::array::from_fn(|i| U32Wrapper::new_unsafe(Value::from_qm31(*hash[i].raw()))))
+/// Re-encodes a concrete [`Node<QM31>`] as a `Node<Value>`.
+fn from_node_qm31<Value: IValue>(node: &Node<QM31>) -> Node<Value> {
+    Node {
+        circuit_hash: from_hash_value_qm31(&node.circuit_hash),
+        subtree_hash: from_hash_value_qm31(&node.subtree_hash),
+    }
 }
 
-/// Re-encodes a concrete [`Node<QM31>`] as a `Node<Value>`.
-fn node_as<Value: IValue>(node: &Node<QM31>) -> Node<Value> {
-    Node { circuit_hash: hash_as(&node.circuit_hash), subtree_hash: hash_as(&node.subtree_hash) }
+/// Converts a test tree's hashes so the same tree can be used in `QM31` and `NoValue` builds.
+fn witness<Value: IValue>(tree: InputTree) -> BinaryTree<Node<Value>, HashValue<Value>> {
+    match tree {
+        BinaryTree::Leaf(node) => BinaryTree::Leaf(from_node_qm31(&node)),
+        BinaryTree::Internal(hash, children) => {
+            BinaryTree::Internal(from_hash_value_qm31(&hash), Box::new((*children).map(witness)))
+        }
+    }
 }
 
 /// Runs the commitment circuit over `tree`, binds its resolved root to the claimed `root`, and
@@ -367,8 +374,8 @@ fn build_circuit<Value: IValue>(n: usize, capacity: usize) -> Circuit {
     let (tree, root) = build_balanced_tree(&example_leaves(n as u32));
     // The value-carrying build must satisfy the binding equality, so bind to the real root. The
     // topology does not depend on that value, so the `NoValue` build emits the same gates.
-    let root_var = node_as::<Value>(&root).guess(&mut ctx);
-    let computed = unpack_recursion_tree(&mut ctx, &tree, &params(capacity));
+    let root_var = from_node_qm31::<Value>(&root).guess(&mut ctx);
+    let computed = unpack_recursion_tree(&mut ctx, &witness(tree), &params(capacity));
     bind_node_eq(&mut ctx, &computed.root, &root_var);
     ctx.finalize(false).context.circuit
 }

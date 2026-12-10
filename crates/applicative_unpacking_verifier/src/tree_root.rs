@@ -5,7 +5,6 @@ use circuits::ops::eq;
 use circuits_unpacker::tree::BinaryTree;
 use circuits_unpacker::unpacker::{Node, RecursionTreeParams, unpack_recursion_tree};
 use itertools::zip_eq;
-use stwo::core::fields::qm31::QM31;
 
 #[cfg(test)]
 #[path = "tree_root_test.rs"]
@@ -19,7 +18,7 @@ mod test;
 /// `root_circuit_hash`/`root_output_digest` the root proof's contribution from `verify_child`.
 pub fn unpack_verified_tree<Value: IValue>(
     context: &mut Context<Value>,
-    tree: &BinaryTree<Node<QM31>, HashValue<QM31>>,
+    tree: &BinaryTree<Node<Value>, HashValue<Value>>,
     params: &RecursionTreeParams<'_>,
     root_circuit_hash: &HashValue<Var>,
     root_output_digest: &HashValue<Var>,

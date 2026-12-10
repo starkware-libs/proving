@@ -40,7 +40,7 @@ pub struct UnpackingCircuitParams<'a> {
 pub fn build_applicative_unpacking_verifier_circuit<Value: IValue>(
     tree_root_input: CircuitVerifierInput<Value>,
     shared_config: &SharedConfig,
-    tree: &BinaryTree<Node<QM31>, HashValue<QM31>>,
+    tree: &BinaryTree<Node<Value>, HashValue<Value>>,
     aggregated_output_digest: [u32; 8],
     params: &UnpackingCircuitParams<'_>,
 ) -> FinalizedContext<Value> {
@@ -91,14 +91,13 @@ pub fn build_applicative_unpacking_verifier_context(
         preprocessed_root: HashValue::no_value(),
         output_digest: HashValue::no_value(),
     };
-    let zero_node = || Node::<QM31> {
-        circuit_hash: HashValue::from([0u32; 8]),
-        subtree_hash: HashValue::from([0u32; 8]),
+    let leaf = || {
+        BinaryTree::Leaf(Node {
+            circuit_hash: HashValue::no_value(),
+            subtree_hash: HashValue::no_value(),
+        })
     };
-    let tree = BinaryTree::Internal(
-        HashValue::from([0u32; 8]),
-        Box::new([BinaryTree::Leaf(zero_node()), BinaryTree::Leaf(zero_node())]),
-    );
+    let tree = BinaryTree::Internal(HashValue::no_value(), Box::new([leaf(), leaf()]));
     build_applicative_unpacking_verifier_circuit::<NoValue>(
         empty_input,
         shared_config,
