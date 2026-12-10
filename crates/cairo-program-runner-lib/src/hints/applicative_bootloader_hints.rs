@@ -181,8 +181,7 @@ pub fn prepare_root_task_unpacker_bootloader_output_segment(
 
     let bootloader_input = BootloaderInput {
         simple_bootloader_input,
-        bootloader_config: applicative_bootloader_input.bootloader_input.bootloader_config.clone(),
-        packed_outputs: applicative_bootloader_input.bootloader_input.packed_outputs.clone(),
+        fact_topologies: applicative_bootloader_input.bootloader_input.fact_topologies.clone(),
     };
 
     exec_scopes.insert_value(vars::BOOTLOADER_INPUT, bootloader_input);

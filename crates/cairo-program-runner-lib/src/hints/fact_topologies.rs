@@ -11,9 +11,8 @@ use cairo_vm::vm::runners::cairo_pie::{
     BuiltinAdditionalData, OutputBuiltinAdditionalData, Pages, PublicMemoryPage,
 };
 use serde::{Deserialize, Serialize};
-use starknet_types_core::felt::Felt as FieldElement252;
 
-use crate::hints::types::{PackedOutput, Task};
+use crate::hints::types::Task;
 
 const MAX_PAGE_SIZE: usize = 3800;
 
@@ -94,15 +93,6 @@ pub enum FactTopologyError {
     #[error(transparent)]
     TreeStructure(#[from] TreeStructureError),
 
-    #[error("Expected {0} fact topologies but got {1}")]
-    WrongNumberOfFactTopologies(usize, usize),
-
-    #[error("Composite packed outputs are not supported yet")]
-    CompositePackedOutputNotSupported(PackedOutput),
-
-    #[error("Composite packed parsing failed: {0}")]
-    CompositePackedParsingFailed(Box<str>),
-
     #[error("Could not add page to output: {0}")]
     FailedToAddOutputPage(#[from] RunnerError),
 
@@ -117,9 +107,6 @@ impl From<FactTopologyError> for HintError {
     fn from(value: FactTopologyError) -> Self {
         match value {
             FactTopologyError::Math(e) => HintError::Math(e),
-            FactTopologyError::WrongNumberOfFactTopologies(_, _) => {
-                HintError::AssertionFailed(value.to_string().into_boxed_str())
-            }
             _ => HintError::CustomHint(value.to_string().into_boxed_str()),
         }
     }
@@ -137,47 +124,6 @@ impl From<WriteFactTopologiesError> for HintError {
     fn from(value: WriteFactTopologiesError) -> Self {
         HintError::CustomHint(value.to_string().into_boxed_str())
     }
-}
-
-/// Flattens and extracts the fact topologies from packed outputs.
-///
-/// Note that `packed_outputs` and `fact_topologies` must have the same length.
-///
-/// * `packed_outputs`: Packed outputs.
-/// * `fact_topologies`: Fact topologies.
-pub fn compute_fact_topologies(
-    packed_outputs: &Vec<PackedOutput>,
-    fact_topologies: &Vec<FactTopology>,
-    circuit_applicative_bootloader_program_hash: FieldElement252,
-) -> Result<Vec<FactTopology>, FactTopologyError> {
-    if packed_outputs.len() != fact_topologies.len() {
-        return Err(FactTopologyError::WrongNumberOfFactTopologies(
-            packed_outputs.len(),
-            fact_topologies.len(),
-        ));
-    }
-
-    let mut plain_fact_topologies = vec![];
-
-    for (packed_output, fact_topology) in std::iter::zip(packed_outputs, fact_topologies) {
-        match packed_output {
-            PackedOutput::Plain => {
-                plain_fact_topologies.push(fact_topology.clone());
-            }
-            PackedOutput::Composite(composite_packed_output) => {
-                let subtask_plain_fact_topologies = composite_packed_output
-                    .get_plain_fact_topologies(circuit_applicative_bootloader_program_hash)
-                    .map_err(|e| {
-                        FactTopologyError::CompositePackedParsingFailed(
-                            format!("{e:?}").into_boxed_str(),
-                        )
-                    })?;
-                plain_fact_topologies.extend(subtask_plain_fact_topologies);
-            }
-        }
-    }
-
-    Ok(plain_fact_topologies)
 }
 
 /// Adds page to the output builtin for the specified fact topology.
@@ -444,12 +390,6 @@ mod tests {
     use rstest::{fixture, rstest};
 
     use super::*;
-    use crate::hints::types::CompositePackedOutput;
-
-    #[fixture]
-    fn packed_outputs() -> Vec<PackedOutput> {
-        vec![PackedOutput::Plain, PackedOutput::Plain, PackedOutput::Plain]
-    }
 
     #[fixture]
     fn fact_topologies() -> Vec<FactTopology> {
@@ -458,78 +398,6 @@ mod tests {
             FactTopology { tree_structure: vec![], page_sizes: vec![1usize, 2usize] },
             FactTopology { tree_structure: vec![], page_sizes: vec![3usize] },
         ]
-    }
-
-    #[rstest]
-    fn test_compute_fact_topologies(
-        packed_outputs: Vec<PackedOutput>,
-        fact_topologies: Vec<FactTopology>,
-    ) {
-        let circuit_applicative_bootloader_program_hash = FieldElement252::from(1234);
-        let plain_fact_topologies = compute_fact_topologies(
-            &packed_outputs,
-            &fact_topologies,
-            circuit_applicative_bootloader_program_hash,
-        )
-        .expect("Failed to compute fact topologies");
-        for (topology, plain_topology) in std::iter::zip(&fact_topologies, plain_fact_topologies) {
-            assert_eq!(*topology, plain_topology);
-        }
-    }
-
-    // TODO(idanh) Consider editing this test to have realistic scenario.
-    #[test]
-    fn test_compute_fact_topologies_composite_output() {
-        // Create two plain fact topologies for subtasks
-        let subtask_fact_topologies = vec![
-            FactTopology { tree_structure: vec![1, 0], page_sizes: vec![5] },
-            FactTopology { tree_structure: vec![1, 0], page_sizes: vec![7] },
-        ];
-        // CompositePackedOutput with two subtasks and two outputs
-        let composite_packed_output = CompositePackedOutput {
-            outputs: vec![
-                FieldElement252::from(2),
-                FieldElement252::from(2),
-                FieldElement252::from(1234),
-                FieldElement252::from(2),
-                FieldElement252::from(1234),
-            ],
-            subtasks: vec![PackedOutput::Plain, PackedOutput::Plain],
-            fact_topologies: subtask_fact_topologies.clone(),
-        };
-        let packed_outputs = vec![PackedOutput::Composite(composite_packed_output)];
-        let fact_topologies = vec![FactTopology {
-            tree_structure: vec![], // Not used for composite, but required by API
-            page_sizes: vec![],
-        }];
-        let circuit_applicative_bootloader_program_hash = FieldElement252::from(1234);
-        let result = compute_fact_topologies(
-            &packed_outputs,
-            &fact_topologies,
-            circuit_applicative_bootloader_program_hash,
-        )
-        .expect("Composite packed output should be supported and return subtask fact topologies");
-        let expected_subtask_fact_topologies = vec![
-            FactTopology { tree_structure: vec![1, 0], page_sizes: vec![3] },
-            FactTopology { tree_structure: vec![1, 0], page_sizes: vec![5] },
-        ];
-        assert_eq!(result, expected_subtask_fact_topologies);
-    }
-
-    #[test]
-    /// Both arguments to `compute_fact_topologies` must have the same length.
-    fn test_compute_fact_topologies_arg_len_mismatch() {
-        let packed_outputs = vec![PackedOutput::Plain];
-        let fact_topologies = vec![];
-        let circuit_applicative_bootloader_program_hash = FieldElement252::from(1234);
-        let result = compute_fact_topologies(
-            &packed_outputs,
-            &fact_topologies,
-            circuit_applicative_bootloader_program_hash,
-        );
-        assert!(
-            matches!(result, Err(FactTopologyError::WrongNumberOfFactTopologies(n_outputs, n_topologies)) if n_outputs == packed_outputs.len() && n_topologies == fact_topologies.len())
-        )
     }
 
     #[rstest]

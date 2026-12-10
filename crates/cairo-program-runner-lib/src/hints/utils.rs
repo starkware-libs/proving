@@ -16,7 +16,9 @@ use cairo_vm::vm::errors::memory_errors::MemoryError;
 use cairo_vm::vm::runners::builtin_runner::OutputBuiltinRunner;
 use cairo_vm::vm::runners::cairo_pie::StrippedProgram;
 use cairo_vm::vm::vm_core::VirtualMachine;
+use leaf_proof_format::{DigestHex, N_DIGEST_WORDS};
 use serde::de::DeserializeOwned;
+use starknet_types_core::felt::Felt as FieldElement252;
 
 use super::PROGRAM_INPUT;
 use super::types::Task;
@@ -153,6 +155,36 @@ pub fn gen_arg(
 
 pub fn get_program_from_task(task: &Task) -> Result<StrippedProgram, HintError> {
     task.get_program().map_err(|e| HintError::CustomHint(e.to_string().into_boxed_str()))
+}
+
+/// Loads u32 words into a fresh memory segment and returns its base.
+pub fn load_words_segment(
+    vm: &mut VirtualMachine,
+    words: &[u32],
+) -> Result<MaybeRelocatable, HintError> {
+    let base = vm.add_memory_segment();
+    let data: Vec<MaybeRelocatable> =
+        words.iter().map(|w| MaybeRelocatable::from(FieldElement252::from(*w))).collect();
+    vm.load_data(base, &data).map_err(HintError::Memory)?;
+    Ok(MaybeRelocatable::from(base))
+}
+
+/// Loads circuit hashes, flattened to words, into a fresh memory segment and returns its base.
+pub fn load_circuit_hashes_segment(
+    vm: &mut VirtualMachine,
+    circuit_hashes: &[[u32; N_DIGEST_WORDS]],
+) -> Result<MaybeRelocatable, HintError> {
+    let flat: Vec<u32> = circuit_hashes.iter().flatten().copied().collect();
+    load_words_segment(vm, &flat)
+}
+
+/// [`load_circuit_hashes_segment`] for hashes in the [`DigestHex`] wire encoding.
+pub fn load_digests_segment(
+    vm: &mut VirtualMachine,
+    digests: &[DigestHex],
+) -> Result<MaybeRelocatable, HintError> {
+    let flat: Vec<u32> = digests.iter().flat_map(|digest| digest.0).collect();
+    load_words_segment(vm, &flat)
 }
 
 // Splits the outputs into pages of a given size, starting from `output_start` and

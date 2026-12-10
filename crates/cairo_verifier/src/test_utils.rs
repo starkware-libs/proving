@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use cairo_air::CairoProof;
 use cairo_air::air::PubMemoryValue;
@@ -19,7 +20,7 @@ use stwo_cairo_common::prover_types::felt::split_f252;
 
 use crate::all_components::all_components;
 use crate::statement::{N_OUTPUTS, N_WORDS_PER_OUTPUT_CELL, to_component_vec};
-use crate::utils::{get_test_data_dir, load_program};
+use crate::utils::load_program;
 use crate::verify::{
     CairoVerifierConfig, INTERACTION_POW_BITS, get_preprocessed_root,
     prepare_cairo_proof_for_circuit_verifier, verify_fixed_cairo_circuit,
@@ -66,7 +67,10 @@ pub fn privacy_cairo_verifier_config(
         INTERACTION_POW_BITS,
     );
 
-    let program_path = get_test_data_dir().join("privacy/privacy_simple_bootloader_compiled.json");
+    // The production privacy bootloader. `test_data/privacy/proof.bin` proves a run of it, so a new
+    // build needs the proof regenerated with the command in `test_verify_privacy_with_recursion`.
+    let program_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../compiled_cairo_programs/privacy_simple_bootloader_compiled.json");
     let program = load_program(&program_path);
 
     CairoVerifierConfig {

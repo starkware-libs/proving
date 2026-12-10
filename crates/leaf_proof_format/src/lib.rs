@@ -96,6 +96,21 @@ impl PackedNode {
             subtasks: vec![PackedNode::Plain { output_preimage }],
         }
     }
+
+    /// The leaves' preimages in leaf order. A `Composite` over one `Plain` is a leaf, over two
+    /// children a fold, and over one `Composite` the single-leaf tree's root self-fold, whose leaf
+    /// counts once; any other shape is an error.
+    pub fn leaf_preimages(&self) -> Result<Vec<&[FieldElement252]>, String> {
+        match self {
+            PackedNode::Plain { .. } => Err("a Plain node outside a leaf".to_string()),
+            PackedNode::Composite { subtasks, .. } => match subtasks.as_slice() {
+                [PackedNode::Plain { output_preimage }] => Ok(vec![output_preimage.as_slice()]),
+                [self_folded] => self_folded.leaf_preimages(),
+                [left, right] => Ok([left.leaf_preimages()?, right.leaf_preimages()?].concat()),
+                subtasks => Err(format!("a node with {} children", subtasks.len())),
+            },
+        }
+    }
 }
 
 #[cfg(test)]
@@ -143,5 +158,53 @@ mod tests {
     fn test_packed_node_rejects_wrong_length_circuit_hash() {
         let json = r#"{"Composite":{"circuit_hash":["0x1","0x2","0x3"],"subtasks":[]}}"#;
         assert!(serde_json::from_str::<PackedNode>(json).is_err());
+    }
+
+    fn leaf(preimage: &[FieldElement252]) -> PackedNode {
+        PackedNode::leaf(DigestHex([1; N_DIGEST_WORDS]), preimage.to_vec())
+    }
+
+    fn fold(subtasks: Vec<PackedNode>) -> PackedNode {
+        PackedNode::Composite { circuit_hash: DigestHex([2; N_DIGEST_WORDS]), subtasks }
+    }
+
+    /// Leaves come out in fold order through folds and the root self-fold, which counts its leaf
+    /// once.
+    #[test]
+    fn test_leaf_preimages_in_leaf_order() {
+        let tree = fold(vec![
+            fold(vec![
+                leaf(&[FieldElement252::from(7), FieldElement252::from(11)]),
+                leaf(&[FieldElement252::from(7), FieldElement252::from(13)]),
+            ]),
+            leaf(&[FieldElement252::from(7)]),
+        ]);
+        let preimages: Vec<Vec<FieldElement252>> =
+            tree.leaf_preimages().unwrap().iter().map(|preimage| preimage.to_vec()).collect();
+        assert_eq!(
+            preimages,
+            [
+                vec![FieldElement252::from(7), FieldElement252::from(11)],
+                vec![FieldElement252::from(7), FieldElement252::from(13)],
+                vec![FieldElement252::from(7)],
+            ]
+        );
+
+        let self_fold = fold(vec![leaf(&[FieldElement252::from(7), FieldElement252::from(17)])]);
+        assert_eq!(self_fold.leaf_preimages().unwrap().len(), 1);
+    }
+
+    /// A bare `Plain`, a `Plain` beside a sibling and a node with three children are malformed.
+    #[test]
+    fn test_leaf_preimages_rejects_malformed_trees() {
+        let plain = PackedNode::Plain { output_preimage: vec![] };
+        assert!(plain.leaf_preimages().is_err());
+        let seven_as_felt = leaf(&[FieldElement252::from(7)]);
+        assert!(fold(vec![seven_as_felt.clone(), plain.clone()]).leaf_preimages().is_err());
+        assert!(
+            fold(vec![seven_as_felt.clone(), seven_as_felt.clone(), seven_as_felt])
+                .leaf_preimages()
+                .is_err()
+        );
     }
 }

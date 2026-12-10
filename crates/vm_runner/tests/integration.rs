@@ -17,7 +17,8 @@ fn runs_with_all_optional_args() {
     let vm_exec_resources = tempdir.path().join("vm_execution_resources.json");
     let output_preimage_dump = tempdir.path().join("output_preimage_dump.json");
 
-    let program = resource_path("privacy_simple_bootloader_compiled.json");
+    let program = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../compiled_cairo_programs/privacy_simple_bootloader_compiled.json");
     // The fixture input contains a `__OUTPUT_PREIMAGE_DUMP_PATH__` placeholder so the
     // hard-coded absolute path does not leak into CI; substitute a tempfile here.
     let program_input_template = std::fs::read_to_string(resource_path("bl_input.json"))
