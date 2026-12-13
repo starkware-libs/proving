@@ -3,12 +3,13 @@ use num_traits::Zero;
 use rstest::rstest;
 use stwo::core::fields::cm31::CM31;
 use stwo::core::fields::m31::P;
+use stwo::core::fields::qm31::QM31;
 
 use crate::context::TraceContext;
 use crate::eval;
 use crate::ivalue::qm31_from_u32s;
 use crate::ops::{
-    Guess, add, cond_flip, conj, eq, from_partial_evals, guess, im, inv, mul, pointwise_mul,
+    Guess, add, cond_flip, conj, div, eq, from_partial_evals, guess, im, inv, mul, pointwise_mul,
 };
 use crate::stats::Stats;
 
@@ -93,6 +94,35 @@ fn test_inv_zero() {
     let y = guess(&mut context, 0.into());
     let y_inv = inv(&mut context, y);
     assert_eq!(context.get(y_inv), 0.into());
+
+    context.circuit.check(context.values()).unwrap_err();
+}
+
+/// `div` guesses `a / b` if `b != 0` and zero otherwise, and the resulting values satisfy the
+/// circuit.
+#[rstest]
+#[case::nonzero_denominator(qm31_from_u32s(1, 2, 3, 4), qm31_from_u32s(5, 6, 7, 8))]
+#[case::zero_over_zero(0.into(), 0.into())]
+fn test_div(#[case] a_val: QM31, #[case] b_val: QM31) {
+    let mut context = TraceContext::default();
+    let a = guess(&mut context, a_val);
+    let b = guess(&mut context, b_val);
+    let out = div(&mut context, a, b);
+
+    let expected = if b_val.is_zero() { QM31::zero() } else { a_val / b_val };
+    assert_eq!(context.get(out), expected);
+    context.circuit.check(context.values()).unwrap();
+}
+
+/// Dividing a nonzero value by zero must not panic while the circuit is built: the guessed
+/// quotient is zero, and `0 * 0 = a` does not hold for these values.
+#[test]
+fn test_div_zero_denominator() {
+    let mut context = TraceContext::default();
+    let a = guess(&mut context, qm31_from_u32s(1, 2, 3, 4));
+    let b = guess(&mut context, 0.into());
+    let out = div(&mut context, a, b);
+    assert_eq!(context.get(out), 0.into());
 
     context.circuit.check(context.values()).unwrap_err();
 }
