@@ -24,11 +24,11 @@ pub const LOG_BLOWUP_FACTOR: u32 = 3;
 pub const PCS_CONFIG: PcsConfig =
     privacy_pcs_config(PRIVACY_CAIRO_VERIFIER_TRACE_LOG_SIZE, LOG_BLOWUP_FACTOR);
 pub const TARGET_PADDING_SIZES: ComponentSizes = ComponentSizes {
-    eq: 1 << 17,
+    eq: 1 << 18,
     qm31_ops: 1 << 21,
     m31_to_u32: 1 << 18,
     triple_xor: 1 << 17,
-    blake_g_gate: 1 << 20,
+    blake_g_gate: 1 << 21,
 };
 /// The number of preprocessed columns in a trace of a circuit.
 pub const CIRCUIT_N_PREPROCESSED_COLUMNS: usize = 45;
@@ -40,11 +40,11 @@ pub const PRIVACY_CAIRO_VERIFIER_OUTPUT_DIGEST: [u32; 8] =
 
 /// The preprocessed root of the privacy Cairo verifier circuit.
 pub const PRIVACY_CAIRO_VERIFIER_PREPROCESSED_ROOT: [u32; 8] =
-    [1920774459, 2542543444, 361348559, 2492798492, 2288234509, 905938363, 1427468627, 2980928626];
+    [3662199650, 1284820853, 2714052801, 3575693192, 1296687943, 2369838124, 1226656505, 71793914];
 
 /// The preprocessed root of the multiverifier circuit.
 pub const MULTIVERIFIER_PREPROCESSED_ROOT: [u32; 8] =
-    [980800018, 1125590706, 3025978376, 2848953975, 2402144048, 4244010225, 3197528705, 992140647];
+    [3861221926, 4170751744, 1492938158, 2014038052, 199113970, 214484648, 2053491592, 547761579];
 /// A multiverifier proof verifying two identical Cairo verifier proofs.
 pub const MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../test_data/multiverifier/proof.bin");
@@ -87,30 +87,19 @@ pub fn multiverifier_preprocessed_column_log_sizes() -> OrderedHashMap<PreProces
         ("bitwise_xor_8_0", 16),
         ("bitwise_xor_8_1", 16),
         ("bitwise_xor_8_2", 16),
-        ("eq_in0_address", 17),
-        ("eq_in1_address", 17),
         ("triple_xor_input_addr_0", 17),
         ("triple_xor_input_addr_1", 17),
         ("triple_xor_input_addr_2", 17),
         ("triple_xor_output_addr", 17),
         ("triple_xor_multiplicity", 17),
+        ("eq_in0_address", 18),
+        ("eq_in1_address", 18),
         ("m31_to_u32_input_addr", 18),
         ("m31_to_u32_output_addr", 18),
         ("m31_to_u32_multiplicity", 18),
         ("bitwise_xor_9_0", 18),
         ("bitwise_xor_9_1", 18),
         ("bitwise_xor_9_2", 18),
-        ("blake_g_gate_input_addr_a", 20),
-        ("blake_g_gate_input_addr_b", 20),
-        ("blake_g_gate_input_addr_c", 20),
-        ("blake_g_gate_input_addr_d", 20),
-        ("blake_g_gate_input_addr_f0", 20),
-        ("blake_g_gate_input_addr_f1", 20),
-        ("blake_g_gate_output_addr_a", 20),
-        ("blake_g_gate_output_addr_b", 20),
-        ("blake_g_gate_output_addr_c", 20),
-        ("blake_g_gate_output_addr_d", 20),
-        ("blake_g_gate_multiplicity", 20),
         ("bitwise_xor_10_0", 20),
         ("bitwise_xor_10_1", 20),
         ("bitwise_xor_10_2", 20),
@@ -122,6 +111,17 @@ pub fn multiverifier_preprocessed_column_log_sizes() -> OrderedHashMap<PreProces
         ("qm_31_ops_in_1_address", 21),
         ("qm_31_ops_out_address", 21),
         ("qm_31_ops_mults", 21),
+        ("blake_g_gate_input_addr_a", 21),
+        ("blake_g_gate_input_addr_b", 21),
+        ("blake_g_gate_input_addr_c", 21),
+        ("blake_g_gate_input_addr_d", 21),
+        ("blake_g_gate_input_addr_f0", 21),
+        ("blake_g_gate_input_addr_f1", 21),
+        ("blake_g_gate_output_addr_a", 21),
+        ("blake_g_gate_output_addr_b", 21),
+        ("blake_g_gate_output_addr_c", 21),
+        ("blake_g_gate_output_addr_d", 21),
+        ("blake_g_gate_multiplicity", 21),
     ]
     .into_iter()
     .map(|(id, log_size)| (PreProcessedColumnId { id: id.to_string() }, log_size))

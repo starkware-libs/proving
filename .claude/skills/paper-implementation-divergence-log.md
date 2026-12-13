@@ -255,10 +255,9 @@ before drawing its folding alpha. They derive the per-round bits through the sam
 rule: in Rust, all from `FriParams::fold_rounds_pow_bits`; in Cairo, by an inline
 port in `commit` that decrements the bits by each round's fold step, exercised
 against stwo-generated grinding proofs in `fri_test.cairo`. `fold_pow_bits` is
-mixed into the channel only when nonzero, so `fold_pow_bits = 0` leaves the
-transcript byte-identical to configs that predate the parameter. Bounded by
-`FriParams::MAX_FOLD_POW_BITS = 30` (the in-circuit PoW check handles at most 30
-bits).
+always mixed into the channel with the rest of the FRI config, even when 0.
+Bounded by `FriParams::MAX_FOLD_POW_BITS = 30` (the in-circuit PoW check handles
+at most 30 bits).
 
 ## Resolved Divergences
 

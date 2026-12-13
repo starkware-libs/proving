@@ -86,10 +86,10 @@ pub fn privacy_components() -> HashSet<&'static str> {
 }
 
 pub const fn privacy_pcs_config(trace_log_size: u32, log_blowup_factor: u32) -> PcsConfig {
-    let (pow_bits, n_queries) = match log_blowup_factor {
-        1 => (26, 70),
-        2 => (26, 35),
-        3 => (27, 23),
+    let (pow_bits, n_queries, fold_pow_bits) = match log_blowup_factor {
+        1 => (26, 91, 24),
+        2 => (26, 43, 24),
+        3 => (27, 27, 25),
         _ => panic!("Unsupported log blowup factor."),
     };
     assert!(
@@ -103,7 +103,7 @@ pub const fn privacy_pcs_config(trace_log_size: u32, log_blowup_factor: u32) -> 
         log_last_layer_degree_bound: 0,
         n_queries,
         fold_step: 4,
-        fold_pow_bits: 0,
+        fold_pow_bits,
     };
     PcsConfig::from_fri_config(FriConfig { params: fri_params, trace_log_size })
 }

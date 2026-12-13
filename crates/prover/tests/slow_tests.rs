@@ -157,7 +157,7 @@ pub mod builtin_tests {
     /// *unsorted* preprocessed query positions that the Merkle verifier must
     /// sort.
     ///
-    /// `channel_salt = 20` with `n_queries = 1000` is a seed where the folded positions
+    /// `channel_salt = 1` with `n_queries = 1000` is a seed where the folded positions
     /// come out unsorted.
     #[test]
     fn test_prove_verify_large_trace_canonical_small() {
@@ -168,9 +168,9 @@ pub mod builtin_tests {
                 .unwrap();
         let prover_params = ProverParameters {
             channel_hash: ChannelHash::Blake2s,
-            fri_params: FriParams::new(10, 0, 1, 1000, 1, 0),
+            fri_params: FriParams::new(10, 0, 1, 1000, 1, 6),
             preprocessed_trace: PreProcessedTraceVariant::CanonicalSmall,
-            channel_salt: 20,
+            channel_salt: 1,
             store_polynomials_coefficients: false,
             include_all_preprocessed_columns: false,
             opt_n_id_to_big_components: None,
@@ -447,7 +447,7 @@ fn test_prove_all_opcode_components_proof_regression() {
             .unwrap();
     let prover_params = ProverParameters {
         channel_hash: ChannelHash::Blake2s,
-        fri_params: FriParams::new(26, 0, 1, 70, 3, 0),
+        fri_params: FriParams::new(26, 0, 1, 91, 3, 24),
         preprocessed_trace: PreProcessedTraceVariant::Canonical,
         channel_salt: 0,
         store_polynomials_coefficients: false,
@@ -489,7 +489,7 @@ fn test_prove_verify_all_builtins_non_default_fri_params() {
             .unwrap();
     let prover_params = ProverParameters {
         channel_hash: ChannelHash::Blake2s,
-        fri_params: FriParams::new(26, 0, 1, 70, 1, 0),
+        fri_params: FriParams::new(26, 0, 1, 91, 1, 24),
         preprocessed_trace: PreProcessedTraceVariant::Canonical,
         channel_salt: 0,
         store_polynomials_coefficients: false,

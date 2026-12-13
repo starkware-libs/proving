@@ -152,13 +152,6 @@ fn render_multiverifier_consts(fri_params: FriParams, target_sizes: &ComponentSi
     writeln!(w, "/// blowup, or less proof-of-work — is rejected, independently of stwo's")
         .unwrap();
     writeln!(w, "/// `security_bits >= SECURITY_BITS` floor).").unwrap();
-    writeln!(
-        w,
-        "/// Note `pow_bits + log_blowup_factor * n_queries = {pow_bits} + {log_blowup_factor} * \
-         {n_queries} = {} = SECURITY_BITS`.",
-        pow_bits as usize + log_blowup_factor as usize * n_queries
-    )
-    .unwrap();
     writeln!(w, "pub const CIRCUIT_FRI_PARAMS: FriParams = FriParams {{").unwrap();
     writeln!(w, "    pow_bits: {pow_bits},").unwrap();
     writeln!(w, "    log_blowup_factor: {log_blowup_factor},").unwrap();

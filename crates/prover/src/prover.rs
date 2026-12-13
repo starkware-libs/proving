@@ -390,9 +390,9 @@ pub fn create_and_serialize_proof(
                 log_blowup_factor: 1,
                 // The more FRI queries, the larger the proof.
                 // Proving time is not affected much by increasing this value.
-                n_queries: 70,
+                n_queries: 91,
                 fold_step: 1,
-                fold_pow_bits: 0,
+                fold_pow_bits: 24,
             },
             preprocessed_trace: PreProcessedTraceVariant::Canonical,
             store_polynomials_coefficients: false,

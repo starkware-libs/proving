@@ -167,7 +167,7 @@ fn test_verify_fold_grinding(#[case] fold_step: u32, #[case] fold_pow_bits: u32)
 fn test_verify_fold_grinding_wrong_nonce() {
     let (_components, claim, pcs_config, mut proof, interaction_pow_nonce, channel_salt) =
         create_proof_with_fri_params(1, 6);
-    proof.proof.fri_proof.fold_proofs_of_work[0] ^= 1 << 32;
+    proof.proof.0.fri_proof.fold_proofs_of_work[0] ^= 1 << 32;
 
     let (config, novalue_circuit) = config_and_circuit(&pcs_config);
     let mut context = TraceContext::default();

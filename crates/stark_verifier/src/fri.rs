@@ -37,18 +37,15 @@ pub fn mix_fri_params<Value: IValue>(
         fold_step,
         fold_pow_bits,
     } = params;
-    let mut words = vec![
+    let words = [
         *pow_bits,
         *log_blowup_factor,
         *n_queries as u32,
         *log_last_layer_degree_bound,
         *fold_step,
-    ];
-    // `fold_pow_bits` is only mixed when commit-phase grinding is enabled.
-    if *fold_pow_bits != 0 {
-        words.push(*fold_pow_bits);
-    }
-    let words = words.into_iter().map(|value| U32Wrapper::const_u32(context, value)).collect_vec();
+        *fold_pow_bits,
+    ]
+    .map(|value| U32Wrapper::const_u32(context, value));
     channel.mix_u32s(context, words.into_iter());
 }
 

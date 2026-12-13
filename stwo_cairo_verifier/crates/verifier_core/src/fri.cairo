@@ -81,13 +81,10 @@ pub impl FriParamsImpl of FriParamsTrait {
             fold_pow_bits,
         } = self;
 
-        let mut words = array![
+        let words = array![
             *pow_bits, *log_blowup_factor, *n_queries, *log_last_layer_degree_bound, *fold_step,
+            *fold_pow_bits,
         ];
-        // `fold_pow_bits` is only mixed when commit-phase grinding is enabled.
-        if *fold_pow_bits != 0 {
-            words.append(*fold_pow_bits);
-        }
         channel.mix_u32s(words.span());
     }
 }

@@ -35,7 +35,8 @@ struct Args {
     ///                 "pow_bits": 26,
     ///                 "log_last_layer_degree_bound": 0,
     ///                 "log_blowup_factor": 1,
-    ///                 "n_queries": 70
+    ///                 "n_queries": 91,
+    ///                 "fold_pow_bits": 24
     ///             }
     ///         },
     ///         "preprocessed_trace": "canonical_without_pedersen"

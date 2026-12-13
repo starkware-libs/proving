@@ -111,7 +111,7 @@ fn all_opcode_components_context() -> FinalizedContext<QM31> {
         let prover_params = ProverParameters {
             channel_hash: ChannelHash::Blake2s,
             // Fold step = 4.
-            fri_params: FriParams::new(26, 0, low_blowup_factor, 70, 4, 0),
+            fri_params: FriParams::new(26, 0, low_blowup_factor, 91, 4, 24),
             preprocessed_trace: preprocessed_trace_variant,
             channel_salt: 0,
             store_polynomials_coefficients: true,

@@ -40,8 +40,7 @@ pub struct FriParams {
     /// The step of the folds in FRI's layers.
     pub fold_step: u32,
     /// The number of proof of work bits ground before the first folding challenge is drawn.
-    /// The proof of work phase is skipped when the bits are set to 0, which is the default.
-    #[serde(default)]
+    /// The proof of work phase is skipped when the bits are set to 0.
     pub fold_pow_bits: u32,
 }
 
@@ -101,18 +100,14 @@ impl FriParams {
             fold_pow_bits,
         } = self;
 
-        let mut words = vec![
+        channel.mix_u32s(&[
             *pow_bits,
             *log_blowup_factor,
             (*n_queries).try_into().unwrap(),
             *log_last_layer_degree_bound,
             *fold_step,
-        ];
-        // `fold_pow_bits` is only mixed when commit-phase grinding is enabled.
-        if *fold_pow_bits != 0 {
-            words.push(*fold_pow_bits);
-        }
-        channel.mix_u32s(&words);
+            *fold_pow_bits,
+        ]);
     }
 
     pub const fn last_layer_domain_size(&self) -> usize {
@@ -179,10 +174,9 @@ impl FriParams {
             .collect()
     }
 
-    /// Parameters for tests and benchmarks. Their security is nowhere near enough for a real
-    /// proof: they are 13 bits, against the 96 a production config is held to.
+    /// Parameters for tests and benchmarks.
     pub fn test_params() -> Self {
-        FriParams::new(10, 0, 1, 3, 1, 0)
+        FriParams::new(10, 0, 1, 3, 1, 6)
     }
 }
 
@@ -294,22 +288,18 @@ mod config_tests {
         FriParams::new(0, 0, 1, 1, 1, FriParams::MAX_FOLD_POW_BITS + 1);
     }
 
-    /// With commit-phase grinding disabled the config is mixed exactly as before the parameter
-    /// existed, so transcripts are unchanged; enabling it changes the transcript.
     #[test]
-    fn test_mix_into_unchanged_when_fold_grinding_disabled() {
+    fn test_mix_into_word_layout() {
         use crate::core::channel::{Blake2sChannel, Channel};
 
-        let params = FriParams::new(26, 1, 2, 70, 3, 0);
-        let mut mixed = Blake2sChannel::default();
-        params.mix_into(&mut mixed);
-        let mut legacy = Blake2sChannel::default();
-        legacy.mix_u32s(&[26, 2, 70, 1, 3]);
-        assert_eq!(mixed.digest(), legacy.digest());
-
-        let mut enabled = Blake2sChannel::default();
-        FriParams { fold_pow_bits: 8, ..params }.mix_into(&mut enabled);
-        assert_ne!(enabled.digest(), legacy.digest());
+        for fold_pow_bits in [0, 8] {
+            let params = FriParams::new(26, 1, 2, 70, 3, fold_pow_bits);
+            let mut mixed = Blake2sChannel::default();
+            params.mix_into(&mut mixed);
+            let mut expected = Blake2sChannel::default();
+            expected.mix_u32s(&[26, 2, 70, 1, 3, fold_pow_bits]);
+            assert_eq!(mixed.digest(), expected.digest());
+        }
     }
 
     fn fri_config(
@@ -616,7 +606,6 @@ pub struct FriProof<H: MerkleHasherLifted> {
     pub proof_of_work: u64,
     /// Nonces for the proofs of work that gate the folding alphas, in round order: one for each
     /// round with nonzero grinding, and none for rounds that grind no bits.
-    #[serde(default)]
     pub fold_proofs_of_work: Vec<u64>,
 }
 

@@ -6,9 +6,9 @@
       "pow_bits": 16,
       "log_blowup_factor": 1,
       "log_last_layer_degree_bound": 0,
-      "n_queries": 70,
+      "n_queries": 91,
       "fold_step": 4,
-      "fold_pow_bits": 0
+      "fold_pow_bits": 14
     },
     "preprocessed_trace": "canonical_small",
     "store_polynomials_coefficients": false,
@@ -104,14 +104,14 @@
         "log_last_layer_degree_bound": 0,
         "n_queries": 35,
         "fold_step": 4,
-        "fold_pow_bits": 0
+        "fold_pow_bits": 24
       },
       "component_log_sizes": {
         "eq": 20,
         "qm31_ops": 23,
         "m31_to_u32": 20,
         "triple_xor": 19,
-        "blake_g_gate": 22
+        "blake_g_gate": 23
       }
     }
   },
@@ -120,24 +120,24 @@
       "config": "default",
       "trace_log_size": 20,
       "preprocessed_root": [
-        "0xb58d5dcb",
-        "0x610f1b5e",
-        "0x793c06f8",
-        "0xbf5e0aa4",
-        "0x2dbed59f",
-        "0x3a4811a8",
-        "0x66b0f1c3",
-        "0x9e870efc"
+        "0x8c856b20",
+        "0xd493c4f8",
+        "0x8731603c",
+        "0xd6e71bdf",
+        "0xb98831f5",
+        "0x514bbc83",
+        "0xf0e4ea3c",
+        "0x520ae19e"
       ],
       "circuit_hash": [
-        "0x5afd6908",
-        "0xcb86ed1e",
-        "0x4dd172c2",
-        "0x186c34f0",
-        "0x9d178823",
-        "0xb67168c3",
-        "0x86310c3a",
-        "0xaed9ee4c"
+        "0x4d07679e",
+        "0x0b0f0862",
+        "0x0dc6658b",
+        "0xdf55ba74",
+        "0x256e7c54",
+        "0x5ef17dd8",
+        "0x88869b2a",
+        "0xf0ff30cc"
       ],
       "zk_blinding": false
     }
@@ -150,24 +150,24 @@
         "default"
       ],
       "preprocessed_root": [
-        "0xfb5dfdc7",
-        "0x1e25945b",
-        "0xd054c48e",
-        "0x4cdb2d9c",
-        "0xa5a79de9",
-        "0x9dd4279b",
-        "0x5c6879fa",
-        "0x71ccff4e"
+        "0x581dc9e1",
+        "0x1bc7dfd0",
+        "0xbe535044",
+        "0xdf43f79c",
+        "0x410c61fd",
+        "0xae882986",
+        "0xd2d0a65a",
+        "0x784a0869"
       ],
       "circuit_hash": [
-        "0x95093912",
-        "0xa00fd11b",
-        "0xbe0a2c1a",
-        "0xdcccf2b4",
-        "0x7c7b3399",
-        "0x98e47656",
-        "0x659ffb6a",
-        "0xc5a1bf35"
+        "0x0115b4f6",
+        "0xfa55048b",
+        "0xcb58562b",
+        "0xdc18c195",
+        "0x3aceb630",
+        "0xfcac176d",
+        "0x92c28a40",
+        "0x4e423c8c"
       ]
     }
   ]
