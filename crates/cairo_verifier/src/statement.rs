@@ -208,7 +208,7 @@ pub struct CairoStatement<Value: IValue> {
     pub aux_data: AuxData,
     pub program: Arc<[[M31; MEMORY_VALUES_LIMBS]]>,
     pub outputs: [[M31Wrapper<Var>; MEMORY_VALUES_LIMBS]; N_OUTPUTS],
-    pub preprocessed_root: HashValue<QM31>,
+    pub cairo_preprocessed_root: HashValue<QM31>,
     pub preprocessed_trace_variant: PreProcessedTraceVariant,
 }
 
@@ -394,7 +394,7 @@ impl<Value: IValue> CairoStatement<Value> {
         output_hash: HashValue<Value>,
         program: Arc<[[M31; MEMORY_VALUES_LIMBS]]>,
         enabled_bits: Vec<bool>,
-        preprocessed_root: HashValue<QM31>,
+        cairo_preprocessed_root: HashValue<QM31>,
         preprocessed_trace_variant: PreProcessedTraceVariant,
     ) -> Self {
         let components = enabled_components::<Value>(&enabled_bits);
@@ -420,7 +420,7 @@ impl<Value: IValue> CairoStatement<Value> {
             outputs,
             components,
             enabled_bits,
-            preprocessed_root,
+            cairo_preprocessed_root,
             preprocessed_trace_variant,
         }
     }
@@ -444,13 +444,13 @@ impl<Value: IValue> Statement<Value> for CairoStatement<Value> {
 
     fn claims_to_mix(&self, context: &mut Context<Value>) -> Vec<Vec<U32Wrapper<Var>>> {
         let Self {
-            components: _components,
+            components: _,
             enabled_bits,
             aux_data,
             program,
             outputs,
-            preprocessed_root: _preprocessed_root,
-            preprocessed_trace_variant: _preprocessed_trace_variant,
+            cairo_preprocessed_root: _,
+            preprocessed_trace_variant: _,
         } = self;
 
         // Converts a list of M31 vars into u32 words (one word per var), zero-padded to a multiple
@@ -654,7 +654,7 @@ impl<Value: IValue> Statement<Value> for CairoStatement<Value> {
     }
 
     fn get_preprocessed_root(&self, context: &mut Context<Value>) -> HashValue<Var> {
-        self.preprocessed_root.constant(context)
+        self.cairo_preprocessed_root.constant(context)
     }
 }
 

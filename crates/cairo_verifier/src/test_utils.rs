@@ -22,7 +22,7 @@ use crate::all_components::all_components;
 use crate::statement::{N_OUTPUTS, N_WORDS_PER_OUTPUT_CELL, to_component_vec};
 use crate::utils::load_program;
 use crate::verify::{
-    CairoVerifierConfig, INTERACTION_POW_BITS, get_preprocessed_root,
+    CairoVerifierConfig, INTERACTION_POW_BITS, canonical_small_cairo_preprocessed_root,
     prepare_cairo_proof_for_circuit_verifier, verify_fixed_cairo_circuit,
 };
 
@@ -74,7 +74,7 @@ pub fn privacy_cairo_verifier_config(
     let program = load_program(&program_path);
 
     CairoVerifierConfig {
-        preprocessed_root: get_preprocessed_root(pcs_config.preprocessed_lifting_log_size),
+        cairo_preprocessed_root: canonical_small_cairo_preprocessed_root(log_blowup_factor),
         proof_config,
         enabled_bits,
         program,
@@ -172,7 +172,7 @@ pub fn verify_cairo_with_component_set(
     let program =
         public_data.public_memory.program.iter().map(|(_id, value)| split_f252(*value)).collect();
 
-    let ppt_root = cairo_proof.extended_stark_proof.proof.commitments[0];
+    let cairo_preprocessed_root = cairo_proof.extended_stark_proof.proof.commitments[0];
     let proof_config = ProofConfig::new(
         &to_component_vec(&components),
         cairo_proof.preprocessed_trace_variant.n_columns(),
@@ -180,7 +180,7 @@ pub fn verify_cairo_with_component_set(
         INTERACTION_POW_BITS,
     );
     let verifier_config = CairoVerifierConfig {
-        preprocessed_root: ppt_root.into(),
+        cairo_preprocessed_root: cairo_preprocessed_root.into(),
         proof_config,
         enabled_bits: component_enable_bits,
         program,

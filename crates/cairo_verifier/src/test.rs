@@ -32,7 +32,9 @@ use crate::all_components::all_components;
 use crate::statement::{AUX_DATA_FIXED_LEN, CairoStatement, MEMORY_VALUES_LIMBS};
 use crate::test_utils::verify_cairo_with_component_set;
 use crate::utils::get_proof_file_path;
-use crate::verify::{INTERACTION_POW_BITS, enabled_components, get_preprocessed_root};
+use crate::verify::{
+    INTERACTION_POW_BITS, canonical_small_cairo_preprocessed_root, enabled_components,
+};
 
 /// Circuit Verifies a [CairoProof].
 pub fn verify_cairo(
@@ -74,7 +76,7 @@ fn test_verify() {
         HashValue::no_value(),
         program,
         enabled_bits,
-        get_preprocessed_root(20 + pcs_config.fri_params.log_blowup_factor),
+        canonical_small_cairo_preprocessed_root(pcs_config.fri_params.log_blowup_factor),
         PreProcessedTraceVariant::CanonicalSmall,
     );
 
@@ -147,18 +149,16 @@ fn analyze_all_opcode_components() {
 #[test]
 fn test_circuit_cairo_preprocessed_roots_up_to_date() {
     use stwo_cairo_prover::witness::utils::export_circuit_cairo_verifier_preprocessed_roots;
-    let small_trace = PreProcessedTraceVariant::CanonicalSmall;
 
-    let expected = export_circuit_cairo_verifier_preprocessed_roots();
-    for (log_blowup_factor, root) in expected.iter() {
-        let lifting_log_size = small_trace.max_log_trace_size() + log_blowup_factor;
-
+    for (log_blowup_factor, root) in export_circuit_cairo_verifier_preprocessed_roots() {
         // Compare the [u32; 8] representation instead of the HashValue<QM31> themselves
         // for better error messages.
         assert_eq!(
             le_u32s_from_bytes(root.0),
-            get_preprocessed_root(lifting_log_size).as_array().map(|qm31| qm31.raw().unpack_u32()),
-            "get_preprocessed_root returns incorrect root for log_blowup_factor \
+            canonical_small_cairo_preprocessed_root(log_blowup_factor)
+                .as_array()
+                .map(|qm31| qm31.raw().unpack_u32()),
+            "canonical_small_cairo_preprocessed_root returns incorrect root for log_blowup_factor \
              {log_blowup_factor}"
         );
     }

@@ -192,7 +192,8 @@ fn prove_leaf(
     )?;
     info!("Cairo proving done");
 
-    let preprocessed_root = proof.extended_stark_proof.proof.commitments[PREPROCESSED_TRACE_IDX];
+    let cairo_preprocessed_root =
+        proof.extended_stark_proof.proof.commitments[PREPROCESSED_TRACE_IDX];
 
     let pcs_config = proof.extended_stark_proof.proof.config;
 
@@ -213,7 +214,7 @@ fn prove_leaf(
             &pcs_config,
             &circuit_registry.cairo_components,
             Arc::from(program_felts(program)),
-            preprocessed_root.into(),
+            cairo_preprocessed_root.into(),
             zk_blinding_size,
         )
     });
@@ -256,7 +257,7 @@ fn prove_leaf(
         verifier_config.program.len(),
         n_outputs,
         verifier_config.preprocessed_trace_variant,
-        verifier_config.preprocessed_root,
+        verifier_config.cairo_preprocessed_root,
         verifier_config.proof_config.fri.params.pow_bits,
         verifier_config.proof_config.fri,
     );

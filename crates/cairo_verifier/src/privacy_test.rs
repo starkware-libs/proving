@@ -96,7 +96,7 @@ fn test_verify_privacy_with_recursion() {
     let const_config =
         privacy_cairo_verifier_config(&privacy_components(), cairo_proof_log_blowup_factor, None);
     assert_eq!(
-        const_config.preprocessed_root,
+        const_config.cairo_preprocessed_root,
         cairo_proof.extended_stark_proof.proof.commitments.0[0].into(),
         "The preprocessed root in the config is not the same as the one in the proof"
     );

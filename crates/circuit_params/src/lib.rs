@@ -93,7 +93,7 @@ impl CircuitsBuilder {
     /// Builds the leaf verifier circuit topology for a Cairo proof of `trace_log_size`,
     /// with the Cairo preprocessed root for that size baked in.
     fn build_leaf_context(&mut self, trace_log_size: u32) -> FinalizedContext<NoValue> {
-        let preprocessed_root = self
+        let cairo_preprocessed_root = self
             .cairo_roots_cache
             .entry(trace_log_size)
             .or_insert_with(|| {
@@ -111,7 +111,7 @@ impl CircuitsBuilder {
             &self.cairo_pcs_config(trace_log_size),
             &self.cairo_component_names,
             self.leaf_program.clone(),
-            preprocessed_root,
+            cairo_preprocessed_root,
             self.add_zk_blinding.then_some(self.circuit_fri_params.n_queries + NON_QUERY_INFO_LEAK),
         );
 

@@ -32,7 +32,7 @@ pub struct LeafVerifierComponents {
 /// `cairo_component_names` - The components that should be in the Cairo AIR. The circuit
 ///     will only be able to verify proofs using all of these components and no extra components.
 /// `program` - The circuit will verify executions of this program.
-/// `preprocessed_root` - The root of the preprocessed trace of the Cairo proofs to be verified.
+/// `cairo_preprocessed_root` - Merkle root of the Cairo preprocessed trace.
 /// `zk_blinding_amount` - How many gates to add as padding to the circuit. None turns
 ///     off ZK blinding.
 pub fn leaf_verifier_config(
@@ -40,7 +40,7 @@ pub fn leaf_verifier_config(
     pcs_config: &PcsConfig,
     cairo_component_names: &[String],
     program: Arc<[[M31; MEMORY_VALUES_LIMBS]]>,
-    preprocessed_root: HashValue<QM31>,
+    cairo_preprocessed_root: HashValue<QM31>,
     zk_blinding_amount: Option<usize>,
 ) -> CairoVerifierConfig {
     let LeafVerifierComponents { components, enabled_bits } =
@@ -55,7 +55,7 @@ pub fn leaf_verifier_config(
         proof_config,
         enabled_bits,
         program,
-        preprocessed_root,
+        cairo_preprocessed_root,
         preprocessed_trace_variant,
         zk_blinding_amount,
     }
