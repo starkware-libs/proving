@@ -85,6 +85,18 @@ fn test_inv() {
     context.circuit().check_yields();
 }
 
+/// Inverting zero must not panic while the circuit is built: the guessed inverse is zero, and the
+/// resulting assignment doesn't satisfy the circuit (`0 * 0 = 1` fails).
+#[test]
+fn test_inv_zero() {
+    let mut context = TraceContext::default();
+    let y = guess(&mut context, 0.into());
+    let y_inv = inv(&mut context, y);
+    assert_eq!(context.get(y_inv), 0.into());
+
+    context.circuit.check(context.values()).unwrap_err();
+}
+
 #[test]
 fn test_pointwise_mul() {
     let mut context = TraceContext::default();

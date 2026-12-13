@@ -147,14 +147,15 @@ pub fn div(context: &mut Context<impl IValue>, a: Var, b: Var) -> Var {
     out
 }
 
-/// Computes `b`'s inverse by guessing it, constraining `b * b_inv = 1` (which proves
-/// `b != 0`), and returning `b_inv`.
+/// Computes `b`'s inverse by guessing it, constraining `b * b_inv = 1`, and returning `b_inv`. If
+/// `b == 0`, no satisfying assignment exists: in that case, this function arbitrarily assigns zero
+/// to `b_inv` instead of panicking. The failure surfaces in [`crate::circuit::Circuit::check`].
 pub fn inv(context: &mut Context<impl IValue>, b: Var) -> Var {
     context.stats.inv += 1;
-    let one = context.one();
-    let b_inv = guess(context, context.get(one) / context.get(b));
+    let b_inv_val = context.get(b).inv_or_zero();
+    let b_inv = guess(context, b_inv_val);
     let b_times_b_inv = mul(context, b, b_inv);
-    eq(context, b_times_b_inv, one);
+    eq(context, b_times_b_inv, context.one());
     b_inv
 }
 
