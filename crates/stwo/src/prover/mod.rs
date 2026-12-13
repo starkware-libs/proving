@@ -17,6 +17,7 @@ pub mod pcs;
 pub use pcs::quotient_ops::QuotientOps;
 pub use pcs::{CommitmentSchemeProver, CommitmentTreeProver, TreeBuilder};
 pub mod backend;
+pub mod caches;
 pub mod channel;
 pub mod fri;
 pub mod line;
@@ -24,6 +25,7 @@ pub mod lookups;
 pub mod mempool;
 pub mod poly;
 pub mod secure_column;
+pub mod twiddle_cache;
 pub mod vcs;
 pub mod vcs_lifted;
 

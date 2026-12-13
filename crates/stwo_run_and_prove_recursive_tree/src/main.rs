@@ -1,7 +1,7 @@
 //! CLI entry point for the recursive circuit-proof tree binary.
 //!
 //! See `lib.rs` for the algorithm. The CLI takes the leaves list, the circuit prover params, and
-//! the three root output paths; the rest of the proving configuration is fixed by the canonical
+//! the two root output paths; the rest of the proving configuration is fixed by the canonical
 //! circuit shape (see `canonical`).
 
 #[global_allocator]
@@ -35,11 +35,6 @@ struct Args {
     #[clap(long = "proof_path")]
     proof_path: PathBuf,
 
-    /// Output path for the proven circuit's output values (JSON array of raw `u32` digest words):
-    /// the root node's, or the unpacking verifier's under `--proof_format=applicative_circuit`.
-    #[clap(long = "program_output")]
-    program_output: PathBuf,
-
     /// Output path for the nested `PackedNode` JSON tree of the fold.
     #[clap(long = "packed_node_tree_path")]
     packed_node_tree_path: PathBuf,
@@ -55,23 +50,15 @@ struct Args {
     max_concurrency: NonZeroUsize,
 
     /// Who consumes the root proof:
-    /// - `cairo_verifier` (the default) emits the Cairo circuit verifier's felt252 arguments
-    ///   stream, the root proven under the registry's `cairo_verifier_root` config. The registry
-    ///   must have one.
-    /// - `poseidon_cairo_verifier` emits the same for the verifier built with
-    ///   `poseidon252_verifier` (the outer bootloader's), the root proven with the Poseidon252
-    ///   Merkle channel under the same config.
-    /// - `circuit` emits CircuitSerialize bytes for an enclosing circuit.
+    /// - `poseidon_cairo_verifier` emits the felt252 arguments stream of the Cairo circuit
+    ///   verifier built with `poseidon252_verifier` (the outer bootloader's), the root proven with
+    ///   the Poseidon252 Merkle channel under the registry's `cairo_verifier_root` config. The
+    ///   registry must have one.
     /// - `applicative_circuit` takes the first leaf as the aggregator wrapper's and the others as
     ///   its tasks', in the wrapper's task order, proves the applicative unpacking verifier over
     ///   the folded tree, and emits that proof in the `leaf_prover` output format, as the outer
     ///   tree's leaf.
-    #[clap(
-        long = "proof_format",
-        value_enum,
-        default_value_t = ProofFormat::CairoVerifier,
-        verbatim_doc_comment
-    )]
+    #[clap(long = "proof_format", value_enum, verbatim_doc_comment)]
     proof_format: ProofFormat,
 }
 
@@ -85,21 +72,11 @@ fn run() -> Result<(), RecursiveTreeError> {
     let leaves = load_leaves(&args.program_input)?;
     let registry = CircuitRegistry::from_path(&args.circuit_registry_json)?;
     info!(n_leaves = leaves.len(), "Starting in-binary recursive circuit-proof tree reduction.");
-    let stats = stwo_run_and_prove_recursive_tree(
+    stwo_run_and_prove_recursive_tree(
         leaves,
         &registry,
-        &RootOutputPaths {
-            proof: &args.proof_path,
-            program_output: &args.program_output,
-            packed_node_tree: &args.packed_node_tree_path,
-        },
+        &RootOutputPaths { proof: &args.proof_path, packed_node_tree: &args.packed_node_tree_path },
         args.max_concurrency,
         args.proof_format,
-    )?;
-    info!(
-        n_layers = stats.n_layers,
-        n_pair_reductions = stats.n_pair_reductions,
-        "Recursive tree reduction complete."
-    );
-    Ok(())
+    )
 }

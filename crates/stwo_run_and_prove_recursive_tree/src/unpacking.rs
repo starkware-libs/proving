@@ -10,10 +10,7 @@ use applicative_unpacking_verifier::unpacking_verifier::{
     UnpackingCircuitParams, build_applicative_unpacking_verifier_circuit,
 };
 use circuit_common::finalize::pad_to_targets;
-use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_prover::prover::{
-    prepare_circuit_proof_for_circuit_verifier, prove_circuit_assignment,
-};
+use circuit_prover::prover::{CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 use circuit_registry::{CircuitRegistry, UnpackingVerifier};
 use circuit_serialize::serialize::CircuitSerialize;
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
@@ -23,6 +20,7 @@ use itertools::chain;
 use leaf_proof_format::{DigestHex, PackedNode, SerializedLeafProof};
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::fields::qm31::QM31;
+use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
 use tracing::{Level, info, span};
 
 use crate::RecursiveTreeError;
@@ -147,15 +145,8 @@ pub(crate) fn validate_applicative_inputs<'a>(
     Ok(ApplicativeInputs { unpacking_entry, wrapper })
 }
 
-/// The applicative unpacking verifier's proof in the `leaf_prover` output format, the outer tree's
-/// leaf, and the output digest it proved, the aggregated output's.
-pub(crate) struct UnpackingLeaf {
-    pub(crate) proof: SerializedLeafProof,
-    pub(crate) output_digest: DigestHex,
-}
-
 /// Proves the applicative unpacking verifier over the folded tree:
-/// - `root`: the inner fold's root proof data, in the `Circuit` proof format;
+/// - `root`: the inner fold's root, a typed circuit proof with its public data;
 /// - `packed_node`: its packed tree;
 /// - `leaf_digests`: the layer-0 output digests in fold order, the wrapper leaf's first;
 /// - `inputs`: what `validate_applicative_inputs` checked, the registry's unpacking verifier entry
@@ -163,8 +154,8 @@ pub(crate) struct UnpackingLeaf {
 /// - `registry`: the source of the verifier's leaf and multiverifier whitelists;
 /// - `canonical`: supplies the shared circuit config and the target sizes the circuit is padded to.
 ///
-/// Returns the unpacking verifier's proof in the `leaf_prover` output format and the output
-/// digest it proved. The proven circuit must be the registry's unpacking verifier.
+/// Returns the unpacking verifier's proof in the `leaf_prover` output format, the outer tree's
+/// leaf. The proven circuit must be the registry's unpacking verifier.
 pub(crate) fn prove_unpacking_verifier(
     root: NodeProofData,
     packed_node: &PackedNode,
@@ -172,7 +163,7 @@ pub(crate) fn prove_unpacking_verifier(
     inputs: &ApplicativeInputs<'_>,
     registry: &CircuitRegistry,
     canonical: &CanonicalCircuit,
-) -> Result<UnpackingLeaf, RecursiveTreeError> {
+) -> Result<SerializedLeafProof, RecursiveTreeError> {
     let _span = span!(Level::INFO, "prove_unpacking_verifier").entered();
     let ApplicativeInputs { unpacking_entry, wrapper } = inputs;
 
@@ -215,14 +206,22 @@ pub(crate) fn prove_unpacking_verifier(
 
     // Prove the circuit, padded to the canonical component sizes.
     pad_to_targets(&mut context, &canonical.target_sizes);
-    let preprocessed = PreprocessedCircuit::preprocess_circuit(&mut context);
-    let circuit_proof = prove_circuit_assignment(
-        context.values(),
-        &preprocessed,
-        &canonical.base_column_pool,
+
+    let prover = CircuitProver::<Blake2sMerkleChannel>::with_caches(
+        &mut context,
+        canonical.shared_config.pcs_config.fri_params,
+        canonical.prover.caches().clone(),
+    );
+    // Holds by the padding above. Without the check, another config would show only in the circuit
+    // hash, after the proof is made.
+    assert_eq!(
+        prover.pcs_config(),
         canonical.shared_config.pcs_config,
-    )
-    .map_err(|e| RecursiveTreeError::UnpackingVerifierProving(format!("{e:?}")))?;
+        "The unpacking verifier, padded to the canonical sizes, must prove under the shared config"
+    );
+    let circuit_proof = prover
+        .prove_circuit(context.values())
+        .map_err(|e| RecursiveTreeError::UnpackingVerifierProving(format!("{e:?}")))?;
 
     // A circuit hash other than the registry's means this binary and the registry disagree on the
     // unpacking verifier. One way is a wrapper leaf from another program than the
@@ -242,13 +241,10 @@ pub(crate) fn prove_unpacking_verifier(
     let mut proof_bytes = Vec::new();
     proof.serialize(&mut proof_bytes);
     info!("Applicative unpacking verifier proven.");
-    Ok(UnpackingLeaf {
-        proof: SerializedLeafProof {
-            circuit_preprocessed_root: extracted.preprocessed_root,
-            circuit_hash: extracted.circuit_hash,
-            proof: proof_bytes,
-        },
-        output_digest: extracted.output_digest,
+    Ok(SerializedLeafProof {
+        circuit_preprocessed_root: extracted.preprocessed_root,
+        circuit_hash: extracted.circuit_hash,
+        proof: proof_bytes,
     })
 }
 

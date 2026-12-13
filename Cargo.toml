@@ -38,8 +38,6 @@ members = [
     "crates/privacy_circuit_verify",
     "crates/privacy_common",
     "crates/privacy_prove",
-    "crates/stwo_run_and_prove",
-    "crates/stwo_run_and_prove_common",
     "crates/stwo_run_and_prove_recursive_tree",
     "crates/vm_runner",
     # stwo-air-infra
@@ -125,8 +123,6 @@ expect-test = "1.5.1"
 rand_chacha = "0.3"
 
 aligned = "0.4.2"
-ctor = "0.2"
-mockall = "0.13.1"
 num-bigint = "0.4"
 regex = "1.11.1"
 starknet-crypto = "=0.8.1"
@@ -181,7 +177,6 @@ circuit-registry = { path = "crates/circuit_registry" }
 privacy-circuit-verify = { path = "crates/privacy_circuit_verify" }
 privacy_common = { path = "crates/privacy_common" }
 privacy-prove = { path = "crates/privacy_prove" }
-stwo-run-and-prove-common = { path = "crates/stwo_run_and_prove_common" }
 leaf-proof-format = { path = "crates/leaf_proof_format" }
 leaf-prover = { path = "crates/leaf_prover" }
 

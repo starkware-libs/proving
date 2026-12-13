@@ -15,12 +15,12 @@ fn test_invalid_program_input_exits_nonzero() {
         .arg(&leaves_path)
         .arg("--proof_path")
         .arg(dir.join("p"))
-        .arg("--program_output")
-        .arg(dir.join("po"))
         .arg("--packed_node_tree_path")
         .arg(dir.join("pout"))
         .arg("--circuit_registry_json")
         .arg(canonical_small_for_tests_circuit_registry_path())
+        .arg("--proof_format")
+        .arg("poseidon_cairo_verifier")
         .status()
         .expect("spawn recursive-tree binary");
     assert!(!status.success(), "binary should exit non-zero on malformed input, got: {status:?}",);
@@ -49,12 +49,12 @@ fn test_single_leaf_cli_succeeds() {
         .arg(&manifest_path)
         .arg("--proof_path")
         .arg(&root_proof)
-        .arg("--program_output")
-        .arg(dir.join("root_outputs.json"))
         .arg("--packed_node_tree_path")
         .arg(dir.join("root_packed.json"))
         .arg("--circuit_registry_json")
         .arg(canonical_small_for_tests_circuit_registry_path())
+        .arg("--proof_format")
+        .arg("poseidon_cairo_verifier")
         .status()
         .expect("spawn recursive-tree binary");
 
@@ -70,5 +70,4 @@ fn test_single_leaf_cli_succeeds() {
     )
     .expect("packed tree parses");
     assert_eq!(packed["Composite"]["subtasks"].as_array().expect("subtasks array").len(), 1);
-    assert!(dir.join("root_outputs.json").exists(), "root outputs file written");
 }

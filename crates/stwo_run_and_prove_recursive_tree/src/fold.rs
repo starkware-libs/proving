@@ -5,7 +5,7 @@ use circuit_cairo_serialize::prepare_circuit_proof_for_cairo_verifier;
 use circuit_common::finalize::pad_to_targets;
 use circuit_common::preprocessed::PreprocessedCircuit;
 use circuit_prover::prover::{
-    SimdBackend, prepare_circuit_proof_for_circuit_verifier, prove_circuit_assignment_with_channel,
+    CircuitProver, SimdBackend, prepare_circuit_proof_for_circuit_verifier,
 };
 use circuit_serialize::deserialize::deserialize_proof_with_config;
 use circuit_verifier::circuit_proof::CircuitProof;
@@ -18,41 +18,24 @@ use leaf_proof_format::{DigestHex, PackedNode};
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::channel::MerkleChannel;
 use stwo::core::fields::qm31::QM31;
-use stwo::core::pcs::PcsConfig;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo::core::vcs::poseidon252_hash::Poseidon252Hash;
-use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
 use stwo::core::vcs_lifted::hasher::Hasher;
 use stwo::core::vcs_lifted::merkle_hasher::MerkleHasherLifted;
-use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleChannel;
 use stwo::core::verifier::PREPROCESSED_TRACE_IDX;
 use stwo::prover::backend::BackendForChannel;
 use stwo_cairo_serialize::{CairoDeserialize, CairoSerialize};
 use tracing::{Level, span};
 
 use crate::RecursiveTreeError;
-use crate::canonical::CanonicalCircuit;
+use crate::canonical::{CairoVerifierRoot, CanonicalCircuit};
 use crate::leaf_io::LeafInput;
 
-/// A tree node's proof, in the form its consumer reads. Leaves, internal and carried nodes, and a
-/// [`ProofFormat::Circuit`] root hold the typed proof a circuit verifier checks. A
-/// [`ProofFormat::CairoVerifier`] or [`ProofFormat::PoseidonCairoVerifier`] root holds the
-/// serialized JSON of that format.
+/// Leaves, internal nodes and the applicative tree's root hold typed circuit proofs. The outer
+/// tree's root holds the Cairo verifier's JSON arguments.
 pub enum NodeProof {
     Circuit(Box<Proof<QM31>>),
-    CairoVerifierJson(String),
     PoseidonCairoVerifierJson(String),
-}
-
-impl NodeProof {
-    /// The [`ProofFormat`] this proof is in.
-    pub fn format(&self) -> ProofFormat {
-        match self {
-            NodeProof::Circuit(_) => ProofFormat::Circuit,
-            NodeProof::CairoVerifierJson(_) => ProofFormat::CairoVerifier,
-            NodeProof::PoseidonCairoVerifierJson(_) => ProofFormat::PoseidonCairoVerifier,
-        }
-    }
 }
 
 /// In-memory representation of a single tree node during reduction. At layer 0 these wrap the leaf
@@ -107,43 +90,35 @@ impl LayerEntry {
     }
 }
 
-/// A fold proof's channel and wire format. Internal folds always use `Circuit`, since another
-/// multiverifier re-verifies them; the final reduction uses what the root's consumer expects.
+/// The proof the recursive-tree binary writes for the next step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 #[clap(rename_all = "snake_case")]
 pub enum ProofFormat {
-    /// For the Cairo circuit verifier program: the Blake2s Merkle channel under the registry's
-    /// `cairo_verifier_root` config, serialized as the felt252 hex-string JSON stream
-    /// `scarb execute --arguments-file` expects. The root's identity is the registry's
-    /// `cairo_verifier_root.blake_circuit_hash`.
-    CairoVerifier,
     /// For the Cairo circuit verifier built with `poseidon252_verifier`, the outer bootloader's
-    /// verifier task: the Poseidon252 Merkle channel under the same config, in the same stream.
-    /// The root's identity is then a felt, the registry's
+    /// verifier task: the Poseidon252 Merkle channel under the registry's `cairo_verifier_root`
+    /// config, serialized as the felt252 hex-string JSON stream `scarb execute --arguments-file`
+    /// expects. The root's identity is a felt, the registry's
     /// `cairo_verifier_root.poseidon_circuit_hash`.
     PoseidonCairoVerifier,
-    /// For an enclosing circuit (the applicative unpacking verifier): proven like the internal
-    /// folds and written as the serialized `Proof<QM31>`, consumable as a `CircuitVerifierInput`.
-    Circuit,
-    /// The applicative flow: the tree is folded as `Circuit`, the applicative unpacking verifier
-    /// is proven over it, and that proof is the one written, in the `leaf_prover` output format,
-    /// as the outer tree's leaf (see [`crate::unpacking`]).
+    /// Proves the applicative unpacking verifier over the folded tree and writes its proof in the
+    /// `leaf_prover` output format as a leaf for the outer tree (see [`crate::unpacking`]).
     ApplicativeCircuit,
 }
 
 /// Folds two children into a new parent entry: builds a multiverifier circuit that verifies both
-/// children, proves it against the canonical preprocessed circuit, and stores the resulting proof
-/// in the parent entry for the next layer.
+/// children, proves it against the canonical preprocessed circuit, and stores the proof in the
+/// parent entry.
 ///
-/// `proof_format` is `Circuit` for an internal fold, and the tree's requested root format for the
-/// final reduction (see [`ProofFormat`]).
+/// Internal folds use the shared proof config so the next multiverifier can verify them. So does
+/// the applicative tree's root, which the unpacking verifier verifies. Only the final fold takes a
+/// `root_proof_format`.
 pub(crate) fn reduce_pair(
     left: LayerEntry,
     right: LayerEntry,
     layer_idx: usize,
     pair_idx: usize,
     canonical: &CanonicalCircuit,
-    proof_format: ProofFormat,
+    root_proof_format: Option<ProofFormat>,
 ) -> Result<LayerEntry, RecursiveTreeError> {
     let input0 = build_circuit_verifier_input(left.proof_data);
     let input1 = build_circuit_verifier_input(right.proof_data);
@@ -154,7 +129,7 @@ pub(crate) fn reduce_pair(
         layer_idx,
         pair_idx,
         canonical,
-        proof_format,
+        root_proof_format,
     )
 }
 
@@ -166,14 +141,12 @@ pub(crate) fn reduce_root_single(
     root_proof_format: ProofFormat,
 ) -> Result<LayerEntry, RecursiveTreeError> {
     let input = build_circuit_verifier_input(entry.proof_data);
-    reduce(input.clone(), input, vec![entry.packed_node], 1, 0, canonical, root_proof_format)
+    reduce(input.clone(), input, vec![entry.packed_node], 1, 0, canonical, Some(root_proof_format))
 }
 
 /// Builds the [`CircuitVerifierInput`] the next fold verifies from a current layer's node.
 ///
-/// Panics on a proof in a Cairo verifier format, [`ProofFormat::CairoVerifier`] or
-/// [`ProofFormat::PoseidonCairoVerifier`]. Only the root is proven in those formats, and the root
-/// never re-enters a fold.
+/// Panics on the outer tree's root proof, which goes to the Cairo verifier.
 pub(crate) fn build_circuit_verifier_input(
     proof_data: NodeProofData,
 ) -> CircuitVerifierInput<QM31> {
@@ -199,9 +172,9 @@ fn reduce(
     layer_idx: usize,
     pair_idx: usize,
     canonical: &CanonicalCircuit,
-    proof_format: ProofFormat,
+    root_proof_format: Option<ProofFormat>,
 ) -> Result<LayerEntry, RecursiveTreeError> {
-    let _span = span!(Level::INFO, "reduce", layer_idx, pair_idx, ?proof_format).entered();
+    let _span = span!(Level::INFO, "reduce", layer_idx, pair_idx, ?root_proof_format).entered();
 
     let mut context =
         build_multiverifier_circuit::<QM31>(vec![input0, input1], &canonical.shared_config);
@@ -212,65 +185,30 @@ fn reduce(
     );
 
     let values = context.values();
-    let (proof, extracted) = match proof_format {
-        ProofFormat::CairoVerifier => {
-            let root = canonical
-                .cairo_verifier_root
-                .as_ref()
-                .ok_or(RecursiveTreeError::NoCairoVerifierRoot)?;
+    let (proof, extracted) = match root_proof_format {
+        Some(ProofFormat::PoseidonCairoVerifier) => {
+            let Some(CairoVerifierRoot { prover, circuit_hash: expected }) =
+                &canonical.cairo_verifier_root
+            else {
+                return Err(RecursiveTreeError::NoCairoVerifierRoot);
+            };
             // The root's own config, not the one its children were proven with: the multiverifier
             // circuit verifies the children under `shared_config`, whatever config proves it.
-            let (circuit_proof, extracted) = prove_fold::<Blake2sMerkleChannel>(
-                values,
-                canonical,
-                root.pcs_config,
-                layer_idx,
-                pair_idx,
-            )?;
-            // The circuit hash covers the blowup, so the root's differs from the folds'.
-            if extracted.circuit_hash != root.blake_circuit_hash {
-                return Err(RecursiveTreeError::RootCircuitHash {
-                    expected: root.blake_circuit_hash,
-                    got: extracted.circuit_hash,
-                });
-            }
-            let json =
-                cairo_verifier_proof_json(circuit_proof, &canonical.preprocessed_multiverifier)?;
-            (NodeProof::CairoVerifierJson(json), extracted)
-        }
-        ProofFormat::PoseidonCairoVerifier => {
-            let root = canonical
-                .cairo_verifier_root
-                .as_ref()
-                .ok_or(RecursiveTreeError::NoCairoVerifierRoot)?;
-            // Under the root's own config, as in the `CairoVerifier` arm.
-            let (circuit_proof, extracted) = prove_fold::<Poseidon252MerkleChannel>(
-                values,
-                canonical,
-                root.pcs_config,
-                layer_idx,
-                pair_idx,
-            )?;
+            let (circuit_proof, extracted) = prove_fold(prover, values, layer_idx, pair_idx)?;
             let circuit_hash =
                 FieldElement252::from_bytes_be(&circuit_proof.circuit_hash.to_bytes_be());
-            if circuit_hash != root.poseidon_circuit_hash {
+            if circuit_hash != *expected {
                 return Err(RecursiveTreeError::PoseidonRootCircuitHash {
-                    expected: root.poseidon_circuit_hash,
+                    expected: *expected,
                     got: circuit_hash,
                 });
             }
-            let json =
-                cairo_verifier_proof_json(circuit_proof, &canonical.preprocessed_multiverifier)?;
+            let json = cairo_verifier_proof_json(circuit_proof, prover.preprocessed_circuit())?;
             (NodeProof::PoseidonCairoVerifierJson(json), extracted)
         }
-        ProofFormat::Circuit | ProofFormat::ApplicativeCircuit => {
-            let (circuit_proof, extracted) = prove_fold::<Blake2sMerkleChannel>(
-                values,
-                canonical,
-                canonical.shared_config.pcs_config,
-                layer_idx,
-                pair_idx,
-            )?;
+        None | Some(ProofFormat::ApplicativeCircuit) => {
+            let (circuit_proof, extracted) =
+                prove_fold(&canonical.prover, values, layer_idx, pair_idx)?;
             // A fold must prove the registry's multiverifier circuit. The prover computes the hash
             // anyway, so the check costs nothing.
             if extracted.circuit_hash != canonical.multiverifier_circuit_hash {
@@ -295,12 +233,11 @@ fn reduce(
     })
 }
 
-/// Proves the padded multiverifier circuit's assignment `values` with the channel `MC` under
-/// `pcs_config`. Returns the proof and the parent's extracted proof data.
+/// Proves the padded multiverifier circuit's assignment `values` on `prover`. Returns the proof
+/// and the parent's extracted proof data.
 fn prove_fold<MC>(
+    prover: &CircuitProver<MC>,
     values: &[QM31],
-    canonical: &CanonicalCircuit,
-    pcs_config: PcsConfig,
     layer_idx: usize,
     pair_idx: usize,
 ) -> Result<(CircuitProof<MC::H>, ExtractedProofData), RecursiveTreeError>
@@ -313,13 +250,7 @@ where
     // as a prover error; this is where the failing reduction gets named.
     let proving_error =
         |e| RecursiveTreeError::Proving { layer_idx, pair_idx, reason: format!("{e:?}") };
-    let circuit_proof = prove_circuit_assignment_with_channel::<MC>(
-        values,
-        &canonical.preprocessed_multiverifier,
-        &canonical.base_column_pool,
-        pcs_config,
-    )
-    .map_err(proving_error)?;
+    let circuit_proof = prover.prove_circuit(values).map_err(proving_error)?;
     let extracted = extract_root_and_outputs(&circuit_proof);
     Ok((circuit_proof, extracted))
 }

@@ -8,7 +8,7 @@ use circuit_verifier::statement::{
 };
 use circuit_verifier::verify::{CircuitConfig, verify_circuit};
 use circuits::blake::{blake_g_gate, blake2s, m31_to_u32, triple_xor};
-use circuits::context::{Context, Var};
+use circuits::context::{Context, FinalizedContext, Var};
 use circuits::eval;
 use circuits::hash::HashValue;
 use circuits::ivalue::{IValue, NoValue, qm31_from_u32s};
@@ -20,18 +20,17 @@ use expect_test::expect;
 use num_traits::{One, Zero};
 use stwo::core::channel::{Channel, MerkleChannel};
 use stwo::core::fields::qm31::QM31;
+use stwo::core::fri::FriParams;
 use stwo::core::pcs::CommitmentSchemeVerifier;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo::core::vcs_lifted::blake2_merkle::{Blake2sMerkleChannel, Blake2sMerkleHasher};
 use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleChannel;
+use stwo::prover::backend::BackendForChannel;
+use stwo::prover::backend::simd::SimdBackend;
 
 use crate::circuit_air::circuit_components::CircuitComponents;
 use crate::circuit_hash::compute_circuit_hash;
-use crate::prover::{
-    BaseColumnPool, CircuitProof, SimdBackend, prepare_circuit_proof_for_circuit_verifier,
-    prove_circuit_assignment, prove_circuit_assignment_with_channel,
-};
-use crate::test_utils::default_circuit_pcs_config;
+use crate::prover::{CircuitProof, CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 // Not a power of 2 so that we can test component padding.
 const N: usize = 1030;
 
@@ -272,116 +271,51 @@ fn stwo_verify<MC: MerkleChannel>(
     assert_eq!(logup_sum(&claim, &interaction_claim, &interaction_elements,), QM31::zero());
 }
 
+/// Proves `context`'s circuit and verifies the proof with the stwo verifier, both under `MC`.
+fn prove_and_stark_verify<MC: MerkleChannel>(mut context: FinalizedContext<QM31>)
+where
+    SimdBackend: BackendForChannel<MC>,
+{
+    context.validate_circuit();
+
+    let prover = CircuitProver::<MC>::new(&mut context, FriParams::test_params());
+    let circuit_proof = prover.prove_circuit(context.values()).unwrap();
+    stwo_verify::<MC>(circuit_proof, prover.preprocessed_circuit());
+}
+
 #[test]
 fn test_prove_and_stark_verify_poseidon252_channel() {
-    let mut fibonacci_context = build_fibonacci_context().finalize(false);
-    fibonacci_context.validate_circuit();
-
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut fibonacci_context);
-    let circuit_proof = prove_circuit_assignment_with_channel::<Poseidon252MerkleChannel>(
-        fibonacci_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
-    stwo_verify::<Poseidon252MerkleChannel>(circuit_proof, &preprocessed_circuit);
+    prove_and_stark_verify::<Poseidon252MerkleChannel>(build_fibonacci_context().finalize(false));
 }
 
 #[test]
 fn test_prove_and_stark_verify_blake_gate_context() {
-    let mut blake_context = build_blake_context().finalize(false);
-    blake_context.validate_circuit();
-
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut blake_context);
-    let circuit_proof = prove_circuit_assignment(
-        blake_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
-    stwo_verify::<Blake2sMerkleChannel>(circuit_proof, &preprocessed_circuit);
+    prove_and_stark_verify::<Blake2sMerkleChannel>(build_blake_context().finalize(false));
 }
 
 #[test]
 fn test_prove_and_stark_verify_permutation_context() {
-    let mut permutation_context = build_permutation_context().finalize(false);
-    permutation_context.validate_circuit();
-
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut permutation_context);
-    let circuit_proof = prove_circuit_assignment(
-        permutation_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
-    stwo_verify::<Blake2sMerkleChannel>(circuit_proof, &preprocessed_circuit);
+    prove_and_stark_verify::<Blake2sMerkleChannel>(build_permutation_context().finalize(false));
 }
 
 #[test]
 fn test_prove_and_stark_verify_fibonacci_context() {
-    let mut fibonacci_context = build_fibonacci_context().finalize(false);
-    fibonacci_context.validate_circuit();
-
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut fibonacci_context);
-    let circuit_proof = prove_circuit_assignment(
-        fibonacci_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
-    stwo_verify::<Blake2sMerkleChannel>(circuit_proof, &preprocessed_circuit);
+    prove_and_stark_verify::<Blake2sMerkleChannel>(build_fibonacci_context().finalize(false));
 }
 
 #[test]
 fn test_prove_and_stark_verify_triple_xor_context() {
-    let mut triple_xor_context = build_triple_xor_context().finalize(false);
-    triple_xor_context.validate_circuit();
-
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut triple_xor_context);
-    let circuit_proof = prove_circuit_assignment(
-        triple_xor_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
-    stwo_verify::<Blake2sMerkleChannel>(circuit_proof, &preprocessed_circuit);
+    prove_and_stark_verify::<Blake2sMerkleChannel>(build_triple_xor_context().finalize(false));
 }
 
 #[test]
 fn test_prove_and_stark_verify_m31_to_u32_context() {
-    let mut m31_to_u32_context = build_m31_to_u32_context().finalize(false);
-    m31_to_u32_context.validate_circuit();
-
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut m31_to_u32_context);
-    let circuit_proof = prove_circuit_assignment(
-        m31_to_u32_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
-    stwo_verify::<Blake2sMerkleChannel>(circuit_proof, &preprocessed_circuit);
+    prove_and_stark_verify::<Blake2sMerkleChannel>(build_m31_to_u32_context().finalize(false));
 }
 
 #[test]
 fn test_prove_and_stark_verify_blake_g_gate_context() {
-    let mut blake_g_gate_context = build_blake_g_gate_context().finalize(false);
-    blake_g_gate_context.validate_circuit();
-
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut blake_g_gate_context);
-    let circuit_proof = prove_circuit_assignment(
-        blake_g_gate_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
-    stwo_verify::<Blake2sMerkleChannel>(circuit_proof, &preprocessed_circuit);
+    prove_and_stark_verify::<Blake2sMerkleChannel>(build_blake_g_gate_context().finalize(false));
 }
 
 /// Verifies a [`CircuitProof`] using the circuit verifier. Requires the expected
@@ -404,21 +338,18 @@ fn test_prove_and_circuit_verify_triple_xor_context() {
     let mut triple_xor_context = build_triple_xor_context().finalize(false);
     triple_xor_context.validate_circuit();
 
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut triple_xor_context);
-    let circuit_proof = prove_circuit_assignment(
-        triple_xor_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
+    let prover = CircuitProver::<Blake2sMerkleChannel>::new(
+        &mut triple_xor_context,
+        FriParams::test_params(),
+    );
+    let circuit_proof = prover.prove_circuit(triple_xor_context.values()).unwrap();
     let preprocessed_root = preprocessed_root_from_proof(&circuit_proof);
     expect![
         "[3108580124, 1195472639, 406742981, 4043963605, 410011815, 3851714429, 3026550905, \
          53533403]"
     ]
     .assert_eq(&format!("{preprocessed_root:?}"));
-    circuit_verify(circuit_proof, &preprocessed_circuit, preprocessed_root);
+    circuit_verify(circuit_proof, prover.preprocessed_circuit(), preprocessed_root);
 }
 
 /// Extract the preprocessed-trace Merkle root (`commitments[0]`) from a `CircuitProof` as
@@ -433,21 +364,18 @@ fn test_prove_and_circuit_verify_fibonacci_context() {
     let mut fibonacci_context = build_fibonacci_context().finalize(false);
     fibonacci_context.validate_circuit();
 
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut fibonacci_context);
-    let circuit_proof = prove_circuit_assignment(
-        fibonacci_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
+    let prover = CircuitProver::<Blake2sMerkleChannel>::new(
+        &mut fibonacci_context,
+        FriParams::test_params(),
+    );
+    let circuit_proof = prover.prove_circuit(fibonacci_context.values()).unwrap();
     let preprocessed_root = preprocessed_root_from_proof(&circuit_proof);
     expect![
         "[3839694203, 1426645878, 544260312, 942396420, 1308763733, 2376548999, 3794595096, \
          1471736858]"
     ]
     .assert_eq(&format!("{preprocessed_root:?}"));
-    circuit_verify(circuit_proof, &preprocessed_circuit, preprocessed_root);
+    circuit_verify(circuit_proof, prover.preprocessed_circuit(), preprocessed_root);
 }
 
 #[test]
@@ -455,21 +383,18 @@ fn test_prove_and_circuit_verify_m31_to_u32_context() {
     let mut m31_to_u32_context = build_m31_to_u32_context().finalize(false);
     m31_to_u32_context.validate_circuit();
 
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut m31_to_u32_context);
-    let circuit_proof = prove_circuit_assignment(
-        m31_to_u32_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
+    let prover = CircuitProver::<Blake2sMerkleChannel>::new(
+        &mut m31_to_u32_context,
+        FriParams::test_params(),
+    );
+    let circuit_proof = prover.prove_circuit(m31_to_u32_context.values()).unwrap();
     let preprocessed_root = preprocessed_root_from_proof(&circuit_proof);
     expect![
         "[777941867, 3859282686, 1287707509, 1563625489, 3325596128, 3095231039, 1694856643, \
          153821658]"
     ]
     .assert_eq(&format!("{preprocessed_root:?}"));
-    circuit_verify(circuit_proof, &preprocessed_circuit, preprocessed_root);
+    circuit_verify(circuit_proof, prover.preprocessed_circuit(), preprocessed_root);
 }
 
 #[test]
@@ -477,21 +402,18 @@ fn test_prove_and_circuit_verify_blake_g_gate_context() {
     let mut blake_g_gate_context = build_blake_g_gate_context().finalize(false);
     blake_g_gate_context.validate_circuit();
 
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut blake_g_gate_context);
-    let circuit_proof = prove_circuit_assignment(
-        blake_g_gate_context.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        default_circuit_pcs_config(preprocessed_circuit.trace_log_size()),
-    )
-    .unwrap();
+    let prover = CircuitProver::<Blake2sMerkleChannel>::new(
+        &mut blake_g_gate_context,
+        FriParams::test_params(),
+    );
+    let circuit_proof = prover.prove_circuit(blake_g_gate_context.values()).unwrap();
     let preprocessed_root = preprocessed_root_from_proof(&circuit_proof);
     expect![
         "[2845429778, 2218835085, 1205125096, 2501607039, 240595925, 1726247725, 2770929447, \
          238604015]"
     ]
     .assert_eq(&format!("{preprocessed_root:?}"));
-    circuit_verify(circuit_proof, &preprocessed_circuit, preprocessed_root);
+    circuit_verify(circuit_proof, prover.preprocessed_circuit(), preprocessed_root);
 }
 
 #[test]

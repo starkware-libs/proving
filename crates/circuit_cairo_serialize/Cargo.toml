@@ -13,6 +13,5 @@ stwo.workspace = true
 stwo-cairo-serialize.workspace = true
 
 [dev-dependencies]
-circuit-common.workspace = true
 circuit-prover = { workspace = true, features = ["test-utils"] }
 num-traits.workspace = true

@@ -19,7 +19,7 @@ use stwo_cairo_common::preprocessed_columns::preprocessed_trace::{
 use stwo_cairo_dev_utils::utils::{get_compiled_cairo_program_path, get_proof_file_path};
 use stwo_cairo_dev_utils::vm_utils::{ProgramType, run_and_adapt};
 use stwo_cairo_prover::debug_tools::assert_constraints::assert_cairo_constraints;
-use stwo_cairo_prover::prover::{ChannelHash, LiftingSizePolicy, ProverParameters, prove_cairo};
+use stwo_cairo_prover::prover::{CairoProver, ChannelHash, LiftingSizePolicy, ProverParameters};
 use stwo_cairo_prover::witness::preprocessed_trace::generate_preprocessed_commitment_root;
 use stwo_cairo_serialize::CairoSerialize;
 use tempfile::NamedTempFile;
@@ -89,10 +89,11 @@ fn test_proof_stability(path: &str, n_proofs_to_compare: usize) {
         opt_n_id_to_big_components: None,
         lifting_size_policy: LiftingSizePolicy::Auto,
     };
+    let prover = CairoProver::<Blake2sMerkleChannel>::default();
     let proofs = (0..n_proofs_to_compare)
         .map(|_| {
             let proof: CairoProofForRustVerifier<_> =
-                prove_cairo::<Blake2sMerkleChannel>(input.clone(), prover_params).unwrap().into();
+                prover.prove_cairo(input.clone(), prover_params).unwrap().into();
             sonic_rs::to_string(&proof).unwrap()
         })
         .collect_vec();
@@ -112,6 +113,7 @@ fn test_builtins_proof_stability() {
 
 /// These tests' inputs were generated using cairo-vm with 50 instances of each builtin.
 pub mod builtin_tests {
+    use stwo_cairo_prover::prover::CairoProver;
     use test_log::test;
 
     use super::*;
@@ -136,7 +138,8 @@ pub mod builtin_tests {
             opt_n_id_to_big_components: None,
             lifting_size_policy: LiftingSizePolicy::AtLeastPreprocessed,
         };
-        let cairo_proof = prove_cairo::<Blake2sMerkleChannel>(input, prover_params).unwrap();
+        let prover = CairoProver::<Blake2sMerkleChannel>::default();
+        let cairo_proof = prover.prove_cairo(input, prover_params).unwrap();
 
         let config = cairo_proof.extended_stark_proof.proof.config;
         let max_log_trace_size =
@@ -171,7 +174,8 @@ pub mod builtin_tests {
             opt_n_id_to_big_components: None,
             lifting_size_policy: LiftingSizePolicy::Auto,
         };
-        let cairo_proof = prove_cairo::<Blake2sMerkleChannel>(input, prover_params).unwrap();
+        let prover = CairoProver::<Blake2sMerkleChannel>::default();
+        let cairo_proof = prover.prove_cairo(input, prover_params).unwrap();
         let config = cairo_proof.extended_stark_proof.proof.config;
         assert!(config.preprocessed_lifting_log_size < config.trace_lifting_log_size, "{config:?}");
 
@@ -255,7 +259,8 @@ pub mod builtin_tests {
         let input_a =
             run_and_adapt(&compiled_program_a, ProgramType::Json, LayoutName::all_cairo_stwo, None)
                 .unwrap();
-        let proof_a = prove_cairo::<Blake2sMerkleChannel>(input_a, prover_params).unwrap();
+        let prover_a = CairoProver::<Blake2sMerkleChannel>::default();
+        let proof_a = prover_a.prove_cairo(input_a, prover_params).unwrap();
         let poseidon_builtin_size_a = 2u32.pow(
             proof_a
                 .claim
@@ -280,7 +285,8 @@ pub mod builtin_tests {
         let input_b =
             run_and_adapt(&compiled_program_b, ProgramType::Json, LayoutName::all_cairo_stwo, None)
                 .unwrap();
-        let proof_b = prove_cairo::<Blake2sMerkleChannel>(input_b, prover_params).unwrap();
+        let prover_b = CairoProver::<Blake2sMerkleChannel>::default();
+        let proof_b = prover_b.prove_cairo(input_b, prover_params).unwrap();
         let poseidon_builtin_size_b = 2u32.pow(
             proof_b
                 .claim
@@ -326,7 +332,8 @@ pub mod builtin_tests {
         let input_a =
             run_and_adapt(&compiled_program_a, ProgramType::Json, LayoutName::all_cairo_stwo, None)
                 .unwrap();
-        let proof_a = prove_cairo::<Blake2sMerkleChannel>(input_a, prover_params).unwrap();
+        let prover_a = CairoProver::<Blake2sMerkleChannel>::default();
+        let proof_a = prover_a.prove_cairo(input_a, prover_params).unwrap();
         let pedersen_builtin_size_a = 2u32.pow(
             proof_a
                 .claim
@@ -351,7 +358,8 @@ pub mod builtin_tests {
         let input_b =
             run_and_adapt(&compiled_program_b, ProgramType::Json, LayoutName::all_cairo_stwo, None)
                 .unwrap();
-        let proof_b = prove_cairo::<Blake2sMerkleChannel>(input_b, prover_params).unwrap();
+        let prover_b = CairoProver::<Blake2sMerkleChannel>::default();
+        let proof_b = prover_b.prove_cairo(input_b, prover_params).unwrap();
         let pedersen_builtin_size_b = 2u32.pow(
             proof_b
                 .claim
@@ -415,7 +423,8 @@ fn test_prove_verify_all_opcode_components() {
         opt_n_id_to_big_components: None,
         lifting_size_policy: LiftingSizePolicy::Auto,
     };
-    let cairo_proof = prove_cairo::<Blake2sMerkleChannel>(input, prover_params).unwrap();
+    let prover = CairoProver::<Blake2sMerkleChannel>::default();
+    let cairo_proof = prover.prove_cairo(input, prover_params).unwrap();
     verify_cairo::<Blake2sMerkleChannel>(cairo_proof.into()).unwrap();
 }
 
@@ -436,7 +445,8 @@ fn test_prove_all_opcode_components_proof_regression() {
         opt_n_id_to_big_components: None,
         lifting_size_policy: LiftingSizePolicy::Auto,
     };
-    let cairo_proof = prove_cairo::<Blake2sMerkleChannel>(input, prover_params).unwrap();
+    let prover = CairoProver::<Blake2sMerkleChannel>::default();
+    let cairo_proof = prover.prove_cairo(input, prover_params).unwrap();
     let mut proof_file = NamedTempFile::new().unwrap();
     let mut serialized: Vec<FieldElement252> = Vec::new();
     CairoSerialize::serialize(&cairo_proof, &mut serialized);
@@ -478,7 +488,8 @@ fn test_prove_verify_all_builtins_non_default_fri_params() {
         opt_n_id_to_big_components: None,
         lifting_size_policy: LiftingSizePolicy::Auto,
     };
-    let cairo_proof = prove_cairo::<Blake2sMerkleChannel>(input, prover_params).unwrap();
+    let prover = CairoProver::<Blake2sMerkleChannel>::default();
+    let cairo_proof = prover.prove_cairo(input, prover_params).unwrap();
     verify_cairo::<Blake2sMerkleChannel>(cairo_proof.into()).unwrap();
 }
 
@@ -583,6 +594,7 @@ fn test_prove_verify_all_builtins() {
         opt_n_id_to_big_components: None,
         lifting_size_policy: LiftingSizePolicy::Auto,
     };
-    let cairo_proof = prove_cairo::<Blake2sMerkleChannel>(input, prover_params).unwrap();
+    let prover = CairoProver::<Blake2sMerkleChannel>::default();
+    let cairo_proof = prover.prove_cairo(input, prover_params).unwrap();
     verify_cairo::<Blake2sMerkleChannel>(cairo_proof.into()).unwrap();
 }

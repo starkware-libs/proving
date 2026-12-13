@@ -6,7 +6,7 @@ inputs:
     description: CPU architecture target (e.g. znver5, sapphirerapids)
     required: true
   binary_name:
-    description: Binary crate name with hyphens (e.g. stwo-run-and-prove)
+    description: Binary crate name with hyphens (e.g. leaf-prover)
     required: true
 
 runs:

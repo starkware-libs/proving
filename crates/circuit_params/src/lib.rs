@@ -244,21 +244,16 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
                 &preprocessed_multiverifier,
                 circuit_log_blowup_factor,
             );
-            // The multiverifier's circuit hashes when it's proven for the Cairo verifier, at the
-            // root config's blowup. The `poseidon252_verifier` Cairo verifier checks the
-            // Poseidon252 one, and the default Cairo verifier the Blake2s one.
+            // The multiverifier's circuit hash when it's proven for the Cairo verifier, at the
+            // root config's blowup, under Poseidon252. The `poseidon252_verifier` Cairo verifier
+            // checks it.
             let cairo_verifier_root = definition.cairo_verifier_root_fri_params.map(|fri_params| {
-                let blake_circuit_hash = preprocessed_circuit_hash::<Blake2sMerkleChannel>(
-                    &preprocessed_multiverifier,
-                    fri_params.log_blowup_factor,
-                );
                 let poseidon_circuit_hash = preprocessed_circuit_hash::<Poseidon252MerkleChannel>(
                     &preprocessed_multiverifier,
                     fri_params.log_blowup_factor,
                 );
                 CairoVerifierRoot {
                     config: CAIRO_VERIFIER_ROOT_CONFIG_ID.to_string(),
-                    blake_circuit_hash: DigestHex::from(blake_circuit_hash.0),
                     poseidon_circuit_hash: poseidon_circuit_hash.0,
                 }
             });
@@ -455,8 +450,6 @@ pub struct RegistryDefinition {
     /// recursive tree to run with. Their lifting size is not configurable: each circuit is built
     /// as if lifted to `trace_size + blowup`.
     pub circuit_fri_params: FriParams,
-    // TODO(yairv): Consider a root config per build of the Cairo circuit verifier, Blake2s and
-    // Poseidon252 (feature = "poseidon252_verifier").
     /// The FRI params of the root proof a Cairo circuit verifier verifies (`None` for registries
     /// without this flow).
     pub cairo_verifier_root_fri_params: Option<FriParams>,

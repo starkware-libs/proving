@@ -1,7 +1,7 @@
 //! A binary used to convert Cairo programs to circuit proofs
 //!
 //! Operates in two steps:
-//!     1. Runs the given Cairo program and proves it (like stwo_run_and_prove)
+//!     1. Runs the given Cairo program and proves it
 //!     2. Uses a circuit to verify the proof from (1)
 //!     3. Proves the execution of the circuit from (2)
 //!

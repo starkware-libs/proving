@@ -35,7 +35,7 @@ mod privacy_test;
 
 /// The log size of the trace produced by the privacy setup. It is equal to the log size of the
 /// [`PreProcessedTraceVariant::CanonicalSmall`] preprocessed trace.
-const PRIVACY_CAIRO_TRACE_LOG_SIZE: u32 = 20;
+pub const PRIVACY_CAIRO_TRACE_LOG_SIZE: u32 = 20;
 
 /// Returns a [CairoVerifierConfig] for the privacy proof setup with the given enabled components
 /// and log blowup factor. See [CairoVerifierConfig] for the meaning of zk_blinding_amount.

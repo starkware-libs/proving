@@ -1,6 +1,6 @@
 use std::fs::read_to_string;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use anyhow::Result;
 use cairo_air::CairoProof;
@@ -17,14 +17,15 @@ use stwo::core::fields::qm31::SecureField;
 use stwo::core::fri::FriParams;
 use stwo::core::pcs::PcsConfig;
 use stwo::core::pcs::utils::InvalidLiftingLogSizeError;
-use stwo::core::poly::circle::CanonicCoset;
+use stwo::core::poly::circle::{InvalidCanonicCosetLogSize, MAX_CIRCLE_DOMAIN_LOG_SIZE};
 use stwo::core::proof_of_work::GrindOps;
 use stwo::core::utils::MaybeOwned;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
 use stwo::core::vcs_lifted::hasher::Hasher;
 use stwo::core::vcs_lifted::merkle_hasher::MerkleHasherLifted;
-use stwo::prover::backend::BackendForChannel;
 use stwo::prover::backend::simd::SimdBackend;
+use stwo::prover::backend::{BackendForChannel, Column};
+use stwo::prover::caches::ProverCaches;
 use stwo::prover::mempool::BaseColumnPool;
 use stwo::prover::poly::BitReversedOrder;
 use stwo::prover::poly::circle::PolyOps;
@@ -55,6 +56,222 @@ mod json {
     pub use sonic_rs::from_str;
 }
 
+/// Proves a Cairo program.
+///
+/// A CairoProver caches the preprocessed trace and its commitment tree, which the first proof
+/// builds. Later proofs must use the same preprocessed trace variant, preprocessed lifting size,
+/// blowup factor and `store_polynomials_coefficients`, and panic otherwise. Use one prover for
+/// all the proofs that agree on these four, and a separate prover for each other combination.
+#[derive(Default)]
+pub struct CairoProver<MC: MerkleChannel>
+where
+    SimdBackend: BackendForChannel<MC>,
+{
+    /// The twiddles and the column pool, which other provers can share.
+    pub caches: Arc<ProverCaches<SimdBackend>>,
+    /// The preprocessed trace, set by the first proof. It fixes the prover's preprocessed trace
+    /// variant.
+    pub preprocessed_trace: Arc<OnceLock<Arc<PreProcessedTrace>>>,
+    /// The commitment tree of the preprocessed trace, built by the first proof. It fixes the
+    /// prover's lifting size, blowup factor and `store_polynomials_coefficients`.
+    pub preprocessed_tree: Arc<OnceLock<CommitmentTreeProver<SimdBackend, MC>>>,
+}
+
+impl<MC: MerkleChannel> CairoProver<MC>
+where
+    SimdBackend: BackendForChannel<MC>,
+{
+    fn twiddles(
+        &self,
+        max_lifting_log_size: u32,
+    ) -> Result<Arc<TwiddleTree<SimdBackend>>, InvalidCanonicCosetLogSize> {
+        self.caches.twiddles.get(max_lifting_log_size)
+    }
+
+    fn preprocessed_trace(&self, variant: PreProcessedTraceVariant) -> &Arc<PreProcessedTrace> {
+        let result =
+            self.preprocessed_trace.get_or_init(|| Arc::new(variant.to_preprocessed_trace()));
+        assert_eq!(
+            result.variant, variant,
+            "Cannot use one CairoProver with multiple preprocessed trace variants"
+        );
+        result
+    }
+
+    /// The preprocessed tree, built on the first call with `twiddles`, which must cover
+    /// `preprocessed_lifting_log_size`.
+    fn preprocessed_tree(
+        &self,
+        twiddles: &TwiddleTree<SimdBackend>,
+        log_blowup_factor: u32,
+        store_polynomials_coefficients: bool,
+        preprocessed_lifting_log_size: u32,
+    ) -> &CommitmentTreeProver<SimdBackend, MC> {
+        let preprocessed_trace = &self.preprocessed_trace.get().unwrap();
+        let result = self.preprocessed_tree.get_or_init(|| {
+            let preprocessed_trace_polys = SimdBackend::interpolate_columns(
+                gen_trace((*preprocessed_trace).clone()),
+                twiddles,
+            );
+            CommitmentTreeProver::<SimdBackend, MC>::new(
+                preprocessed_trace_polys,
+                log_blowup_factor,
+                twiddles,
+                store_polynomials_coefficients,
+                preprocessed_lifting_log_size,
+                &self.caches.base_column_pool,
+            )
+        });
+        assert_eq!(
+            result.commitment.layers.last().unwrap().len(),
+            1 << preprocessed_lifting_log_size,
+            "Cannot use one CairoProver with multiple lifting sizes"
+        );
+        // The lifting size fixes the blowup factor only under `LiftingSizePolicy::Auto`.
+        assert_eq!(
+            result.polynomials.iter().map(|poly| poly.evals.domain.log_size()).max().unwrap(),
+            preprocessed_trace.log_sizes().into_iter().max().unwrap() + log_blowup_factor,
+            "Cannot use one CairoProver with multiple blowup factors"
+        );
+        assert_eq!(
+            result.polynomials[0].coeffs.is_some(),
+            store_polynomials_coefficients,
+            "Cannot use one CairoProver with both store_polynomials_coefficients settings"
+        );
+        result
+    }
+
+    /// Proves the Cairo run `input` under `prover_params`, with no limit on the lifting size.
+    pub fn prove_cairo(
+        &self,
+        input: ProverInput,
+        prover_params: ProverParameters,
+    ) -> Result<CairoProof<MC::H>, ProvingError>
+    where
+        SimdBackend: BackendForChannel<MC>,
+    {
+        // The largest lifting size a circle domain has, so this limit rejects no provable run.
+        self.prove_cairo_with_lifting_limit(input, prover_params, MAX_CIRCLE_DOMAIN_LOG_SIZE)
+    }
+
+    /// [`Self::prove_cairo`] for a caller that accepts lifting log sizes up to
+    /// `lifting_log_size_limit` only.
+    ///
+    /// A run that needs a larger lifting size gets [`ProvingError::InvalidLiftingLogSize`].
+    ///
+    /// - The check comes before the twiddles and the preprocessed tree are built or read, so a
+    ///   rejected run leaves the caches that depend on the lifting size as they were.
+    /// - The check comes after the trace is written, because the trace gives the lifting size.
+    ///   Writing the trace needs the preprocessed trace, so a rejected run on a new prover still
+    ///   fixes the prover's preprocessed trace variant.
+    pub fn prove_cairo_with_lifting_limit(
+        &self,
+        input: ProverInput,
+        prover_params: ProverParameters,
+        lifting_log_size_limit: u32,
+    ) -> Result<CairoProof<MC::H>, ProvingError>
+    where
+        SimdBackend: BackendForChannel<MC>,
+    {
+        let _span = span!(Level::INFO, "prove_cairo").entered();
+        let ProverParameters {
+            channel_hash: _,
+            channel_salt: _,
+            fri_params,
+            preprocessed_trace_variant,
+            store_polynomials_coefficients,
+            include_all_preprocessed_columns: _,
+            opt_n_id_to_big_components,
+            lifting_size_policy,
+        } = prover_params;
+
+        let span = span!(Level::INFO, "Write Preprocessed trace").entered();
+        let preprocessed_trace = self.preprocessed_trace(preprocessed_trace_variant);
+        span.exit();
+
+        warm_pedersen_pp_trace(preprocessed_trace_variant);
+
+        // Run Cairo.
+        let cairo_claim_generator = create_cairo_claim_generator(input, preprocessed_trace.clone());
+        // Base trace.
+        let span = span!(Level::INFO, "Write Base trace").entered();
+        let (trace_evals, claim, interaction_generator) =
+            cairo_claim_generator.write_trace(opt_n_id_to_big_components);
+        span.exit();
+
+        // Calculate max trace and preprocessed trace log size.
+        let cairo_air_log_degree_bound = 1;
+        assert!(cairo_air_log_degree_bound <= fri_params.log_blowup_factor);
+        let trace_domain_log_size = claim.log_sizes().iter().flatten().copied().max().unwrap()
+            + fri_params.log_blowup_factor;
+        let preprocessed_trace_domain_log_size =
+            preprocessed_trace_variant.max_log_trace_size() + fri_params.log_blowup_factor;
+
+        // The heights the trace trees and the preprocessed tree are lifted to, per
+        // `LiftingSizePolicy`. The pair goes into the proof's `PcsConfig`, which is what the
+        // verifier commits with.
+        let (trace_lifting_log_size, preprocessed_lifting_log_size) = match lifting_size_policy {
+            LiftingSizePolicy::Auto => (trace_domain_log_size, preprocessed_trace_domain_log_size),
+            LiftingSizePolicy::Fixed(size) => (size, size),
+            LiftingSizePolicy::AtLeastPreprocessed => {
+                let size = trace_domain_log_size.max(preprocessed_trace_domain_log_size);
+                (size, size)
+            }
+        };
+        // Each tree is lifted to a height that must dominate its own columns, which
+        // `MerkleVerifierLifted::new` asserts on the verifier side.
+        for (lifting_log_size, min_lifting_log_size) in [
+            (trace_lifting_log_size, trace_domain_log_size),
+            (preprocessed_lifting_log_size, preprocessed_trace_domain_log_size),
+        ] {
+            if lifting_log_size < min_lifting_log_size {
+                return Err(ProvingError::InvalidLiftingLogSize(InvalidLiftingLogSizeError {
+                    lifting_log_size,
+                    min_lifting_log_size,
+                }));
+            }
+        }
+
+        let pcs_config =
+            PcsConfig { fri_params, trace_lifting_log_size, preprocessed_lifting_log_size };
+        // The twiddles must cover the tallest tree, whichever of the two it is.
+        let max_lifting_log_size = trace_lifting_log_size.max(preprocessed_lifting_log_size);
+        if max_lifting_log_size > lifting_log_size_limit {
+            return Err(ProvingError::InvalidLiftingLogSize(InvalidLiftingLogSizeError {
+                lifting_log_size: lifting_log_size_limit,
+                min_lifting_log_size: max_lifting_log_size,
+            }));
+        }
+
+        let span = span!(Level::INFO, "Precompute Twiddles").entered();
+        let twiddles = self.twiddles(max_lifting_log_size)?;
+        span.exit();
+
+        let span = span!(Level::INFO, "Compute preprocessed trace commitment").entered();
+
+        let base_column_pool = &self.caches.base_column_pool;
+        let preprocessed_tree = MaybeOwned::Borrowed(self.preprocessed_tree(
+            &twiddles,
+            fri_params.log_blowup_factor,
+            store_polynomials_coefficients,
+            preprocessed_lifting_log_size,
+        ));
+        span.exit();
+
+        prove_cairo_common::<MC>(
+            &twiddles,
+            base_column_pool,
+            (*preprocessed_trace).clone(),
+            preprocessed_tree,
+            trace_evals,
+            claim,
+            interaction_generator,
+            prover_params,
+            pcs_config,
+        )
+    }
+}
+
 fn prove_verify_serialize<MC: MerkleChannel>(
     input: ProverInput,
     verify: bool,
@@ -67,7 +284,8 @@ where
     MC::H: MerkleHasherLifted + Serialize,
     <MC::H as Hasher>::Hash: CairoSerialize,
 {
-    let cairo_proof = prove_cairo::<MC>(input, proof_params)?;
+    let prover = CairoProver::<MC>::default();
+    let cairo_proof = prover.prove_cairo(input, proof_params)?;
     if verify {
         verify_cairo_ex::<MC>(
             cairo_proof.clone().into(),
@@ -93,154 +311,6 @@ pub fn warm_pedersen_pp_trace(variant: PreProcessedTraceVariant) {
         }
         PreProcessedTraceVariant::CanonicalWithoutPedersen => {}
     }
-}
-
-pub fn prove_cairo<MC: MerkleChannel>(
-    input: ProverInput,
-    prover_params: ProverParameters,
-) -> Result<CairoProof<MC::H>, ProvingError>
-where
-    SimdBackend: BackendForChannel<MC>,
-{
-    let _span = span!(Level::INFO, "prove_cairo").entered();
-    let ProverParameters {
-        channel_hash: _,
-        channel_salt: _,
-        fri_params,
-        preprocessed_trace_variant,
-        store_polynomials_coefficients,
-        include_all_preprocessed_columns: _,
-        opt_n_id_to_big_components,
-        lifting_size_policy,
-    } = prover_params;
-
-    let span = span!(Level::INFO, "Write Preprocessed trace").entered();
-    let preprocessed_trace = Arc::new(preprocessed_trace_variant.to_preprocessed_trace());
-    span.exit();
-
-    warm_pedersen_pp_trace(preprocessed_trace_variant);
-
-    // Run Cairo.
-    let cairo_claim_generator = create_cairo_claim_generator(input, preprocessed_trace.clone());
-    // Base trace.
-    let span = span!(Level::INFO, "Write Base trace").entered();
-    let (trace_evals, claim, interaction_generator) =
-        cairo_claim_generator.write_trace(opt_n_id_to_big_components);
-    span.exit();
-
-    // Calculate max trace and preprocessed trace log size.
-    let cairo_air_log_degree_bound = 1;
-    assert!(cairo_air_log_degree_bound <= fri_params.log_blowup_factor);
-    let trace_domain_log_size =
-        claim.log_sizes().iter().flatten().copied().max().unwrap() + fri_params.log_blowup_factor;
-    let preprocessed_trace_domain_log_size =
-        preprocessed_trace_variant.max_log_trace_size() + fri_params.log_blowup_factor;
-
-    // The heights the trace trees and the preprocessed tree are lifted to, per
-    // `LiftingSizePolicy`. The pair goes into the proof's `PcsConfig`, which is what the verifier
-    // commits with.
-    let (trace_lifting_log_size, preprocessed_lifting_log_size) = match lifting_size_policy {
-        LiftingSizePolicy::Auto => (trace_domain_log_size, preprocessed_trace_domain_log_size),
-        LiftingSizePolicy::Fixed(size) => (size, size),
-        LiftingSizePolicy::AtLeastPreprocessed => {
-            let size = trace_domain_log_size.max(preprocessed_trace_domain_log_size);
-            (size, size)
-        }
-    };
-    // Each tree is lifted to a height that must dominate its own columns, which
-    // `MerkleVerifierLifted::new` asserts on the verifier side.
-    for (lifting_log_size, min_lifting_log_size) in [
-        (trace_lifting_log_size, trace_domain_log_size),
-        (preprocessed_lifting_log_size, preprocessed_trace_domain_log_size),
-    ] {
-        if lifting_log_size < min_lifting_log_size {
-            return Err(ProvingError::InvalidLiftingLogSize(InvalidLiftingLogSizeError {
-                lifting_log_size,
-                min_lifting_log_size,
-            }));
-        }
-    }
-
-    let pcs_config =
-        PcsConfig { fri_params, trace_lifting_log_size, preprocessed_lifting_log_size };
-    // The twiddles must cover the tallest tree, whichever of the two it is.
-    let max_lifting_log_size = trace_lifting_log_size.max(preprocessed_lifting_log_size);
-
-    let span = span!(Level::INFO, "Precompute Twiddles").entered();
-    let twiddles = SimdBackend::precompute_twiddles(
-        CanonicCoset::try_new(max_lifting_log_size)?.circle_domain().half_coset,
-    );
-    span.exit();
-
-    let span = span!(Level::INFO, "Compute preprocessed trace commitment").entered();
-    let preprocessed_trace_polys =
-        SimdBackend::interpolate_columns(gen_trace(preprocessed_trace.clone()), &twiddles);
-
-    let base_column_pool = BaseColumnPool::new();
-    let preprocessed_tree = MaybeOwned::Owned(CommitmentTreeProver::<SimdBackend, MC>::new(
-        preprocessed_trace_polys,
-        fri_params.log_blowup_factor,
-        &twiddles,
-        store_polynomials_coefficients,
-        preprocessed_lifting_log_size,
-        &base_column_pool,
-    ));
-    span.exit();
-
-    prove_cairo_common::<MC>(
-        &twiddles,
-        &base_column_pool,
-        preprocessed_trace,
-        preprocessed_tree,
-        trace_evals,
-        claim,
-        interaction_generator,
-        prover_params,
-        pcs_config,
-    )
-}
-
-pub fn prove_cairo_with_precompute<'a, MC: MerkleChannel>(
-    base_column_pool: &BaseColumnPool<SimdBackend>,
-    twiddles: &TwiddleTree<SimdBackend>,
-    preprocessed_trace: Arc<PreProcessedTrace>,
-    preprocessed_tree: MaybeOwned<'a, CommitmentTreeProver<SimdBackend, MC>>,
-    input: ProverInput,
-    prover_params: ProverParameters,
-) -> Result<CairoProof<MC::H>, ProvingError>
-where
-    SimdBackend: BackendForChannel<MC>,
-{
-    let _span = span!(Level::INFO, "prove_cairo").entered();
-
-    // The preprocessed tree and twiddles are already computed, so the lifting size can no longer
-    // be adjusted to the trace. `Fixed` lifts every tree, the preprocessed one included, to the
-    // same height.
-    let LiftingSizePolicy::Fixed(lifting_log_size) = prover_params.lifting_size_policy else {
-        panic!("Only LiftingSizePolicy::Fixed is supported with a precomputed preprocessed tree");
-    };
-    let pcs_config =
-        PcsConfig::from_fri_and_lifting_size(prover_params.fri_params, lifting_log_size);
-
-    // Run Cairo.
-    let cairo_claim_generator = create_cairo_claim_generator(input, preprocessed_trace.clone());
-    // Base trace.
-    let span = span!(Level::INFO, "Write Base trace").entered();
-    let (trace_evals, claim, interaction_generator) =
-        cairo_claim_generator.write_trace(prover_params.opt_n_id_to_big_components);
-    span.exit();
-
-    prove_cairo_common::<MC>(
-        twiddles,
-        base_column_pool,
-        preprocessed_trace,
-        preprocessed_tree,
-        trace_evals,
-        claim,
-        interaction_generator,
-        prover_params,
-        pcs_config,
-    )
 }
 
 fn prove_cairo_common<'a, MC: MerkleChannel>(
@@ -438,6 +508,7 @@ pub mod tests {
 
     use cairo_air::verifier::verify_cairo;
     use cairo_vm::types::layout_name::LayoutName;
+    use stwo::core::circle::M31_CIRCLE_LOG_ORDER;
     use stwo::core::fri::FriParams;
     use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
     use stwo_cairo_adapter::ExecutionResources;
@@ -478,7 +549,8 @@ pub mod tests {
     }
 
     use crate::prover::{
-        ChannelHash, LiftingSizePolicy, PreProcessedTraceVariant, ProverParameters, prove_cairo,
+        CairoProver, ChannelHash, LiftingSizePolicy, PreProcessedTraceVariant, ProverParameters,
+        ProvingError,
     };
 
     #[test]
@@ -539,7 +611,42 @@ pub mod tests {
             opt_n_id_to_big_components: None,
             lifting_size_policy: LiftingSizePolicy::Auto,
         };
-        let cairo_proof = prove_cairo::<Blake2sMerkleChannel>(input, prover_params).unwrap();
+        let prover = CairoProver::<Blake2sMerkleChannel>::default();
+        // The run is smaller than the preprocessed trace, so that trace gives the lifting size.
+        let lifting_log_size = PreProcessedTraceVariant::CanonicalSmall.max_log_trace_size()
+            + prover_params.fri_params.log_blowup_factor;
+
+        // A run above the caller's lifting limit is an error, and a new prover builds no
+        // preprocessed tree for it.
+        assert!(matches!(
+            prover.prove_cairo_with_lifting_limit(
+                input.clone(),
+                prover_params,
+                lifting_log_size - 1
+            ),
+            Err(ProvingError::InvalidLiftingLogSize(_))
+        ));
+        assert!(prover.preprocessed_tree.get().is_none());
+
+        // The rejected run left the prover usable. The same run passes under a limit that fits it.
+        let cairo_proof = prover
+            .prove_cairo_with_lifting_limit(input.clone(), prover_params, lifting_log_size)
+            .unwrap();
+        let pcs_config = cairo_proof.extended_stark_proof.proof.config;
+        assert_eq!(
+            pcs_config.trace_lifting_log_size.max(pcs_config.preprocessed_lifting_log_size),
+            lifting_log_size
+        );
         verify_cairo::<Blake2sMerkleChannel>(cairo_proof.into()).unwrap();
+
+        // A lifting size that no circle domain has is an error, not a panic.
+        let oversized_lifting = ProverParameters {
+            lifting_size_policy: LiftingSizePolicy::Fixed(M31_CIRCLE_LOG_ORDER),
+            ..prover_params
+        };
+        assert!(matches!(
+            prover.prove_cairo(input, oversized_lifting),
+            Err(ProvingError::InvalidLiftingLogSize(_))
+        ));
     }
 }

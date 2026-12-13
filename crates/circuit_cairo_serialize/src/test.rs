@@ -4,8 +4,7 @@
 //! `CairoSerialize` impls, deserializes the felt252 stream back via `CairoDeserialize`,
 //! and asserts the result equals the original.
 
-use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_prover::prover::{BaseColumnPool, SimdBackend, prove_circuit_assignment_with_channel};
+use circuit_prover::prover::{CircuitProver, SimdBackend};
 use circuit_verifier::statement::{all_circuit_components, circuit_component_log_sizes};
 use circuits::context::Context;
 use circuits::hash::HashValue;
@@ -16,8 +15,7 @@ use num_traits::{One, Zero};
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::channel::MerkleChannel;
 use stwo::core::fields::qm31::QM31;
-use stwo::core::fri::{FriConfig, FriParams};
-use stwo::core::pcs::PcsConfig;
+use stwo::core::fri::FriParams;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo::core::vcs_lifted::Hasher;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleChannel;
@@ -102,25 +100,16 @@ where
 {
     let mut ctx = build_minimal_context().finalize(false);
     ctx.validate_circuit();
-    let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(&mut ctx);
-    let pcs_config = PcsConfig::from_fri_config(FriConfig {
-        params: FriParams::test_params(),
-        trace_log_size: preprocessed_circuit.trace_log_size(),
-    });
-    let circuit_proof = prove_circuit_assignment_with_channel::<MC>(
-        ctx.values(),
-        &preprocessed_circuit,
-        &BaseColumnPool::<SimdBackend>::new(),
-        pcs_config,
-    )
-    .unwrap();
+    let prover = CircuitProver::<MC>::new(&mut ctx, FriParams::test_params());
+    let circuit_proof = prover.prove_circuit(ctx.values()).unwrap();
 
     // Round-trip via the same CairoSerialize / CairoDeserialize implementations the
     // Cairo verifier consumes. We can't compare `CairoCircuitProof` values directly
     // (FriProof / MerkleDecommitmentLifted don't implement `PartialEq`), so we compare
     // re-serialized felts — if the deserializer is the inverse of the serializer, the
     // two byte streams must match.
-    let preprocessed_column_log_sizes = preprocessed_circuit.preprocessed_trace.log_sizes();
+    let preprocessed_column_log_sizes =
+        prover.preprocessed_circuit().preprocessed_trace.log_sizes();
     let component_log_sizes = circuit_component_log_sizes(
         &all_circuit_components::<NoValue>(),
         &preprocessed_column_log_sizes,
