@@ -3,9 +3,15 @@
 //! Preprocessed-column index constants for the multiverifier circuit.
 //!
 //! Source of truth: the production registry's layout — `layout_from_component_sizes` over
-//! the committed registry, rendered by `circuit_params/tests/cairo_consts_test.rs` (run it with
-//! FIX=1 to regenerate). Columns are sorted by size (ascending, stable on insertion order), so
-//! these indices change whenever the registry's component sizes change. Do not edit by hand.
+//! the committed registry, rendered by `circuit_params/tests/cairo_consts_test.rs`. Columns are
+//! sorted by size (ascending, stable on insertion order), so these indices change whenever the
+//! registry's component sizes change. Do not edit by hand.
+//!
+//! To regenerate, run
+//!
+//! ```sh
+//! FIX=1 cargo test --release -p circuit-params --features slow-tests --test cairo_consts_test
+//! ```
 
 use stwo_constraint_framework::PreprocessedColumnIdx;
 

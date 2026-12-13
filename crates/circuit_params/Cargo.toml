@@ -6,7 +6,7 @@ license.workspace = true
 description = "Compute the leaf-prover verifier circuit's per-component sizes for a range of trace sizes"
 
 [features]
-# Gates the json CLI test, which builds and Merkle-commits a large preprocessed trace.
+# Gates the registry and Cairo verifier constants tests that build preprocessed traces.
 slow-tests = []
 
 [dependencies]

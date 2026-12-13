@@ -3,8 +3,8 @@
 //! proofs — all padded to a shared component-size target (the elementwise max over them), so one
 //! circuit shape verifies proofs of any of them.
 //!
-//! The `circuit-params` binary uses these to emit the registry (see `main.rs`); tests use them to
-//! derive its circuits' shape without committing anything.
+//! The `circuit-params` binary emits the registry. The Cairo constants test uses the same target
+//! sizes to derive the verifier's column layout.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -66,35 +66,35 @@ pub fn raw_and_padded_component_sizes(
 /// bootloader, and the registry definition supplies the prover parameters.
 pub struct CircuitsBuilder {
     /// The root of the Cairo preprocessed trace for each supported trace size.
-    pub cairo_roots_cache: BTreeMap<u32, HashValue<QM31>>,
+    cairo_roots_cache: BTreeMap<u32, HashValue<QM31>>,
     /// The program every leaf proof of these circuits attests to.
-    pub leaf_program: Arc<[[M31; MEMORY_VALUES_LIMBS]]>,
+    leaf_program: Arc<[[M31; MEMORY_VALUES_LIMBS]]>,
     /// The set of components used by the program. The leaf verifier circuit will assume the Cairo
     /// AIR contains exactly this set of components.
-    pub cairo_component_names: Vec<String>,
+    cairo_component_names: Vec<String>,
     /// Prover parameters used to create the verified Cairo proofs.
-    pub cairo_prover_params: ProverParameters,
+    cairo_prover_params: ProverParameters,
     /// FRI params used to prove the leaf circuits
-    pub circuit_fri_params: FriParams,
+    circuit_fri_params: FriParams,
     /// Whether to add zk blinding to the circuit.
-    pub add_zk_blinding: bool,
+    add_zk_blinding: bool,
 }
 
 impl CircuitsBuilder {
     /// The verified proofs' PCS config at `trace_log_size`: `cairo_fri_params`, lifted to that
     /// trace.
-    pub fn cairo_pcs_config(&self, trace_log_size: u32) -> PcsConfig {
+    fn cairo_pcs_config(&self, trace_log_size: u32) -> PcsConfig {
         PcsConfig::from_fri_config(FriConfig {
             params: self.cairo_prover_params.fri_params,
             trace_log_size,
         })
     }
 
-    /// Returns the preprocessed root of a verified Cairo proof of `trace_log_size` — the Cairo
-    /// AIR's preprocessed trace, committed at `trace_log_size + log_blowup_factor`, which the leaf
-    /// circuit then verifies against as a constant.
-    pub fn cairo_preprocessed_root(&mut self, trace_log_size: u32) -> HashValue<QM31> {
-        self.cairo_roots_cache
+    /// Builds the leaf verifier circuit topology for a Cairo proof of `trace_log_size`,
+    /// with the Cairo preprocessed root for that size baked in.
+    fn build_leaf_context(&mut self, trace_log_size: u32) -> FinalizedContext<NoValue> {
+        let preprocessed_root = self
+            .cairo_roots_cache
             .entry(trace_log_size)
             .or_insert_with(|| {
                 let log_blowup_factor = self.cairo_prover_params.fri_params.log_blowup_factor;
@@ -105,16 +105,7 @@ impl CircuitsBuilder {
                 )
                 .into()
             })
-            .clone()
-    }
-
-    /// Builds the leaf verifier circuit topology for a verified Cairo proof of `trace_log_size`,
-    /// with `preprocessed_root` baked in.
-    pub fn build_leaf_context(
-        &self,
-        trace_log_size: u32,
-        preprocessed_root: HashValue<QM31>,
-    ) -> FinalizedContext<NoValue> {
+            .clone();
         let verifier_config = leaf_verifier_config(
             self.cairo_prover_params.preprocessed_trace_variant,
             &self.cairo_pcs_config(trace_log_size),
@@ -158,8 +149,7 @@ pub fn leaf_sizes(
     trace_log_sizes
         .into_iter()
         .map(|trace_log_size| {
-            let cairo_root = circuits_builder.cairo_preprocessed_root(trace_log_size);
-            let context = circuits_builder.build_leaf_context(trace_log_size, cairo_root);
+            let context = circuits_builder.build_leaf_context(trace_log_size);
             (trace_log_size, raw_and_padded_component_sizes(&context))
         })
         .collect()
@@ -167,31 +157,11 @@ pub fn leaf_sizes(
 
 pub fn create_registry_from_definition(definition: &RegistryDefinition) -> CircuitRegistry {
     let mut circuits_builder = circuits_builder_from_definition(definition);
-    let trace_log_sizes = definition.min_trace_log_size..=definition.max_trace_log_size;
-
-    let leaf_sizes = leaf_sizes(&mut circuits_builder, trace_log_sizes.clone());
-
+    let (target_sizes, multiverifier_context) =
+        definition.target_sizes_and_multiverifier(&mut circuits_builder);
+    let preprocessed_multiverifier =
+        multiverifier_context.map(|context| padded_preprocessed_circuit(context, &target_sizes));
     let circuit_log_blowup_factor = circuits_builder.circuit_fri_params.log_blowup_factor;
-
-    let leaves_max_sizes = leaf_sizes
-        .values()
-        .map(|(_, padded)| padded.clone())
-        .reduce(|max_sizes, sizes| max_sizes.elementwise_max(&sizes))
-        .expect("the trace range is non-empty");
-    let (target_sizes, preprocessed_multiverifier) = if definition.is_privacy_registry {
-        let target_sizes = match &definition.pad_to_component_log_sizes {
-            Some(sizes) => leaves_max_sizes.elementwise_max(&sizes.to_component_sizes()),
-            None => leaves_max_sizes,
-        };
-        (target_sizes, None)
-    } else {
-        let (target_sizes, preprocessed_multiverifier) = padded_shared_target(
-            leaves_max_sizes,
-            circuits_builder.circuit_fri_params,
-            definition.pad_to_component_log_sizes.as_ref(),
-        );
-        (target_sizes, Some(preprocessed_multiverifier))
-    };
 
     // All circuits are padded to `target_sizes` and proven with
     // `circuit_log_blowup_factor`, so they share a single config.
@@ -215,11 +185,9 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
     }
     // Rebuild each leaf circuit, pad it to the shared target and record the hashes
     // that identify it.
-    let leaf_verifiers = trace_log_sizes
-        .clone()
+    let leaf_verifiers = (definition.min_trace_log_size..=definition.max_trace_log_size)
         .map(|trace_log_size| {
-            let cairo_root = circuits_builder.cairo_preprocessed_root(trace_log_size);
-            let context = circuits_builder.build_leaf_context(trace_log_size, cairo_root);
+            let context = circuits_builder.build_leaf_context(trace_log_size);
             let (circuit_hash, preprocessed_root) = circuit_hash_and_preprocessed_root(
                 &padded_preprocessed_circuit(context, &target_sizes),
                 circuit_log_blowup_factor,
@@ -357,34 +325,9 @@ pub fn padded_preprocessed_circuit(
     padded
 }
 
-/// Runs [`shared_target_fixpoint`] from the leaves' max, raised to `pad_to` when given: that lets
-/// a cheap registry adopt a larger one's circuit shape (e.g. small Cairo proofs padded to the
-/// production target, so the multiverifier — a function of the target and FRI params alone — is
-/// the production one). `pad_to` must then be the exact final target: a fixpoint dominating the
-/// registry's own leaf circuits (asserted, so the shape cannot silently diverge).
-pub fn padded_shared_target(
-    leaves_max_sizes: ComponentSizes,
-    circuit_fri_params: FriParams,
-    pad_to: Option<&LogSizes>,
-) -> (ComponentSizes, PreprocessedCircuit) {
-    let (target_sizes, multiverifier_context) =
-        padded_shared_target_context(leaves_max_sizes, circuit_fri_params, pad_to);
-    let preprocessed_multiverifier =
-        padded_preprocessed_circuit(multiverifier_context, &target_sizes);
-    (target_sizes, preprocessed_multiverifier)
-}
-
-/// [`padded_shared_target`] without materializing the multiverifier's preprocessed trace — for
-/// consumers that need only the target sizes.
-pub fn padded_shared_target_sizes(
-    leaves_max_sizes: ComponentSizes,
-    circuit_fri_params: FriParams,
-    pad_to: Option<&LogSizes>,
-) -> ComponentSizes {
-    padded_shared_target_context(leaves_max_sizes, circuit_fri_params, pad_to).0
-}
-
 /// The converged target sizes and the multiverifier context built at them (not yet padded).
+/// If supplied, `pad_to` must equal the final target so the registry can reuse another
+/// registry's circuit shape.
 fn padded_shared_target_context(
     leaves_max_sizes: ComponentSizes,
     circuit_fri_params: FriParams,
@@ -454,7 +397,7 @@ pub struct RegistryDefinition {
     pub min_trace_log_size: u32,
     /// Largest verified trace log size (inclusive).
     pub max_trace_log_size: u32,
-    /// Pads the shared target to another registry's shape (see [`padded_shared_target`]).
+    /// Pads the shared target to another registry's shape (see [`Self::target_sizes`]).
     pub pad_to_component_log_sizes: Option<LogSizes>,
     /// Whether to add ZK blinding to the leaf circuits
     pub add_zk_blinding: bool,
@@ -467,6 +410,34 @@ impl RegistryDefinition {
     /// Loads a registry definition relative to the repo root.
     pub fn load(repo_root: &Path, relative_definition_path: &str) -> Self {
         read_params(&repo_root.join(relative_definition_path))
+    }
+
+    /// Computes the padded sizes shared by the registry's circuits.
+    pub fn target_sizes(&self) -> ComponentSizes {
+        self.target_sizes_and_multiverifier(&mut circuits_builder_from_definition(self)).0
+    }
+
+    fn target_sizes_and_multiverifier(
+        &self,
+        builder: &mut CircuitsBuilder,
+    ) -> (ComponentSizes, Option<FinalizedContext<NoValue>>) {
+        let leaves_max_sizes =
+            leaf_sizes(builder, self.min_trace_log_size..=self.max_trace_log_size)
+                .into_values()
+                .map(|(_, padded)| padded)
+                .reduce(|a, b| a.elementwise_max(&b))
+                .expect("the trace range is non-empty");
+        let pad_to = self.pad_to_component_log_sizes.as_ref();
+        if self.is_privacy_registry {
+            let target_sizes = match pad_to {
+                Some(sizes) => leaves_max_sizes.elementwise_max(&sizes.to_component_sizes()),
+                None => leaves_max_sizes,
+            };
+            return (target_sizes, None);
+        }
+        let (target_sizes, context) =
+            padded_shared_target_context(leaves_max_sizes, self.circuit_fri_params, pad_to);
+        (target_sizes, Some(context))
     }
 
     /// Asserts that [`Self::cairo_components`] lists exactly the first
