@@ -1,15 +1,5 @@
 name: stwo-circuits CI
 
-<<<<<<< HEAD
-||||||| e0035ffc8
-env:
-  NIGHTLY_VERSION: "nightly-2026-01-15"
-
-=======
-env:
-  NIGHTLY_VERSION: "nightly-2026-11-30"
-
->>>>>>> origin/sharp-8.0
 on:
   workflow_call:
     inputs: &crate_group_input

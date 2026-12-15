@@ -120,7 +120,6 @@ fn render_multiverifier_consts(fri_params: FriParams, target_sizes: &ComponentSi
 
     let mut out = render_header(MULTIVERIFIER_CONSTS_HEADER);
     let w = &mut out;
-<<<<<<< HEAD
     writeln!(w, "use stwo_verifier_core::fri::FriParams;").unwrap();
     writeln!(w, "use crate::per_component::PerComponent;\n").unwrap();
     for line in [
@@ -140,38 +139,6 @@ fn render_multiverifier_consts(fri_params: FriParams, target_sizes: &ComponentSi
         pow_bits as usize + log_blowup_factor as usize * n_queries
     )
     .unwrap();
-||||||| e0035ffc8
-    writeln!(w, "{MULTIVERIFIER_CONSTS_HEADER}\n").unwrap();
-    writeln!(w, "/// Expected FRI params of the multiverifier circuit's proof.").unwrap();
-    writeln!(w, "///").unwrap();
-    writeln!(w, "/// Pinned to the production registry's proof config, so the verifier accepts")
-        .unwrap();
-    writeln!(w, "/// only proofs produced with that canonical configuration. This pins").unwrap();
-    writeln!(w, "/// every FRI security parameter (a weaker config — fewer queries, smaller")
-        .unwrap();
-    writeln!(w, "/// blowup, or less proof-of-work — is rejected, independently of stwo's")
-        .unwrap();
-    writeln!(w, "/// `security_bits >= SECURITY_BITS` floor).").unwrap();
-    writeln!(
-        w,
-        "/// Note `pow_bits + log_blowup_factor * n_queries = {pow_bits} + {log_blowup_factor} * \
-         {n_queries} = {} = SECURITY_BITS`.",
-        pow_bits as usize + log_blowup_factor as usize * n_queries
-    )
-    .unwrap();
-=======
-    writeln!(w, "{MULTIVERIFIER_CONSTS_HEADER}\n").unwrap();
-    writeln!(w, "/// Expected FRI params of the multiverifier circuit's proof.").unwrap();
-    writeln!(w, "///").unwrap();
-    writeln!(w, "/// Pinned to the production registry's proof config, so the verifier accepts")
-        .unwrap();
-    writeln!(w, "/// only proofs produced with that canonical configuration. This pins").unwrap();
-    writeln!(w, "/// every FRI security parameter (a weaker config — fewer queries, smaller")
-        .unwrap();
-    writeln!(w, "/// blowup, or less proof-of-work — is rejected, independently of stwo's")
-        .unwrap();
-    writeln!(w, "/// `security_bits >= SECURITY_BITS` floor).").unwrap();
->>>>>>> origin/sharp-8.0
     writeln!(w, "pub const CIRCUIT_FRI_PARAMS: FriParams = FriParams {{").unwrap();
     writeln!(w, "    pow_bits: {pow_bits},").unwrap();
     writeln!(w, "    log_blowup_factor: {log_blowup_factor},").unwrap();

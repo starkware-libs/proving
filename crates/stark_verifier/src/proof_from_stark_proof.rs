@@ -10,14 +10,8 @@ use stwo::core::proof::ExtendedStarkProof;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
 use stwo::core::vcs_lifted::verifier::LOG_PACKED_LEAF_SIZE;
 
-<<<<<<< HEAD
 use crate::channel::pow_nonce_words;
-use crate::fri_proof::{FriCommitProof, FriProof, FriWitness, compute_all_fold_steps};
-||||||| e0035ffc8
-use crate::fri_proof::{FriCommitProof, FriProof, FriWitness, compute_all_fold_steps};
-=======
 use crate::fri_proof::{FriCommitProof, FriProof, FriWitness};
->>>>>>> origin/sharp-8.0
 use crate::merkle::{AuthPath, AuthPaths};
 use crate::oods::EvalDomainSamples;
 use crate::proof::{InteractionAtOods, N_TRACES, Proof, ProofConfig};
@@ -34,30 +28,7 @@ pub fn proof_from_stark_proof(
     let sampled_values = &proof.proof.sampled_values;
     let fri_proof = &proof.proof.fri_proof;
 
-<<<<<<< HEAD
-    let all_fold_steps = compute_all_fold_steps(
-        config.log_trace_size() - config.fri.params.log_last_layer_degree_bound,
-        config.fri.params.fold_step,
-    );
-||||||| e0035ffc8
-    let oods_pow: u64 = proof.proof.oods_proof_of_work;
-    let oods_pow_high = (oods_pow >> 32) as u32;
-    let oods_pow_low = (oods_pow & 0xFFFFFFFF) as u32;
-
-    let pow: u64 = proof.proof.fri_proof.proof_of_work;
-    let pow_high = (pow >> 32) as u32;
-    let pow_low = (pow & 0xFFFFFFFF) as u32;
-
-    let interaction_pow_high = (interaction_pow_nonce >> 32) as u32;
-    let interaction_pow_low = (interaction_pow_nonce & 0xFFFFFFFF) as u32;
-
-    let all_fold_steps = compute_all_fold_steps(
-        config.log_trace_size() - config.fri.params.log_last_layer_degree_bound,
-        config.fri.params.fold_step,
-    );
-=======
     let all_fold_steps = config.fri.fold_steps().expect("Invalid FRI configuration.");
->>>>>>> origin/sharp-8.0
 
     Proof {
         trace_root: commitments[1].into(),
@@ -87,38 +58,18 @@ pub fn proof_from_stark_proof(
                 fold_pow_nonces: fri_proof
                     .fold_proofs_of_work
                     .iter()
-                    .map(|&nonce| qm31_from_u64(nonce))
+                    .map(|&nonce| pow_nonce_words(nonce))
                     .collect(),
                 last_layer_coefs: (*fri_proof.last_layer_poly).to_vec(),
             },
-<<<<<<< HEAD
             pow_nonce: pow_nonce_words(fri_proof.proof_of_work),
-||||||| e0035ffc8
-            pow_nonce: qm31_from_u32s(pow_low, pow_high, 0, 0),
-=======
-            pow_nonce: qm31_from_u64(proof.proof.fri_proof.proof_of_work),
->>>>>>> origin/sharp-8.0
             auth_paths: construct_fri_auth_paths(proof, config, &all_fold_steps),
             witness: construct_fri_witness(proof, &all_fold_steps),
         },
-<<<<<<< HEAD
         oods_pow_nonce: pow_nonce_words(proof.proof.oods_proof_of_work),
         interaction_pow_nonce: pow_nonce_words(interaction_pow_nonce),
-||||||| e0035ffc8
-        oods_pow_nonce: qm31_from_u32s(oods_pow_low, oods_pow_high, 0, 0),
-        interaction_pow_nonce: qm31_from_u32s(interaction_pow_low, interaction_pow_high, 0, 0),
-=======
-        oods_pow_nonce: qm31_from_u64(proof.proof.oods_proof_of_work),
-        interaction_pow_nonce: qm31_from_u64(interaction_pow_nonce),
->>>>>>> origin/sharp-8.0
         channel_salt: qm31_from_u32s(channel_salt, 0, 0, 0),
     }
-}
-
-fn qm31_from_u64(n: u64) -> QM31 {
-    let low = (n & 0xFFFFFFFF) as u32;
-    let high = (n >> 32) as u32;
-    qm31_from_u32s(low, high, 0, 0)
 }
 
 /// Converts a 2D vector of singletons to a 1D vector.

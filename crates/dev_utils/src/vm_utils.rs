@@ -5,15 +5,7 @@ use anyhow::{Context, Result};
 use cairo_lang_executable::executable::{EntryPointKind, Executable};
 use cairo_lang_runner::{Arg, CairoHintProcessor, build_hints_dict};
 use cairo_lang_utils::bigint::BigUintAsHex;
-<<<<<<< HEAD
-use cairo_vm::cairo_run::{CairoRunConfig, cairo_run_program_with_initial_scope};
-||||||| e0035ffc8
-use cairo_vm::Felt252;
-use cairo_vm::cairo_run::{CairoRunConfig, cairo_run_program_with_initial_scope};
-=======
-use cairo_vm::Felt252;
 use cairo_vm::cairo_run::{Cairo0RunConfig, cairo_run_program_with_initial_scope};
->>>>>>> origin/sharp-8.0
 use cairo_vm::hint_processor::builtin_hint_processor::builtin_hint_processor_definition::BuiltinHintProcessor;
 use cairo_vm::hint_processor::hint_processor_definition::HintProcessor;
 use cairo_vm::types::exec_scope::ExecutionScopes;

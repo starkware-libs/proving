@@ -47,6 +47,7 @@ mod tests {
     use std::rc::Rc;
 
     use cairo_vm::types::relocatable::Relocatable;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use starknet_types_core::felt::Felt as FieldElement252;
 
     use super::*;
@@ -99,7 +100,7 @@ mod tests {
     #[test]
     fn test_output_hash_func_to_ap() {
         let mut exec_scopes = load(input_json(Some("poseidon"))).unwrap();
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
 

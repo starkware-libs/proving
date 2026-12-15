@@ -134,20 +134,8 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
         fold_step: u32,
         column: &'a SecureEvaluation<B, BitReversedOrder>,
     ) -> FriFirstLayerProver<'a, B, MC::H> {
-<<<<<<< HEAD
-        // The circle-to-line fold is always equal to `params.fold_step`.
-        // TODO(Leo): consider support for smaller steps.
-        let layer = FriFirstLayerProver::new(column, params.fold_step);
-        MC::mix_hash(channel, layer.merkle_tree.root());
-||||||| e0035ffc8
-        // The circle-to-line fold is always equal to `params.fold_step`.
-        // TODO(Leo): consider support for smaller steps.
-        let layer = FriFirstLayerProver::new(column, params.fold_step);
-        MC::mix_root(channel, layer.merkle_tree.root());
-=======
         let layer = FriFirstLayerProver::new(column, fold_step);
-        MC::mix_root(channel, layer.merkle_tree.root());
->>>>>>> origin/sharp-8.0
+        MC::mix_hash(channel, layer.merkle_tree.root());
         layer
     }
 
@@ -185,69 +173,19 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
             layer_evaluation = B::fold_line(&layer_evaluation, &alpha_sq_powers, twiddles);
         }
 
-<<<<<<< HEAD
-        let last_layer_log_domain_size = params.last_layer_domain_size().ilog2();
-        assert!(
-            line_log_size >= last_layer_log_domain_size,
-            "The circle-to-line fold results in a smaller line domain than the last layer."
-        );
-        // If we're already at the last layer, there are no inner layers to compute.
-        if line_log_size == last_layer_log_domain_size {
-            return (layers, layer_evaluation);
-        }
-        // While we can, skip `params.fold_step` layers.
-        while line_log_size > last_layer_log_domain_size + params.fold_step {
-            let layer = FriInnerLayerProver::new(layer_evaluation, params.fold_step);
-            MC::mix_hash(channel, layer.merkle_tree.root());
-||||||| e0035ffc8
-        let last_layer_log_domain_size = params.last_layer_domain_size().ilog2();
-        assert!(
-            line_log_size >= last_layer_log_domain_size,
-            "The circle-to-line fold results in a smaller line domain than the last layer."
-        );
-        // If we're already at the last layer, there are no inner layers to compute.
-        if line_log_size == last_layer_log_domain_size {
-            return (layers, layer_evaluation);
-        }
-        // While we can, skip `params.fold_step` layers.
-        while line_log_size > last_layer_log_domain_size + params.fold_step {
-            let layer = FriInnerLayerProver::new(layer_evaluation, params.fold_step);
-            MC::mix_root(channel, layer.merkle_tree.root());
-=======
         let mut layers = Vec::with_capacity(fold_steps.len() - 1);
         for (&fold_step, &pow_bits) in zip_eq(inner_fold_steps, inner_pow_bits) {
             let layer = FriInnerLayerProver::new(layer_evaluation, fold_step);
-            MC::mix_root(channel, layer.merkle_tree.root());
+            MC::mix_hash(channel, layer.merkle_tree.root());
             Self::grind_fold_proof_of_work(channel, pow_bits, &mut fold_proofs_of_work);
->>>>>>> origin/sharp-8.0
             let folding_alpha = channel.draw_secure_felt();
             let alpha_sq_powers = squared_alpha_powers(folding_alpha, fold_step);
             layer_evaluation = B::fold_line(&layer.evaluation, &alpha_sq_powers, twiddles);
             layers.push(layer);
         }
 
-<<<<<<< HEAD
-        // Do one last fold (of size 0 < k <= params.fold_step) to reach the correct size.
-        let last_fold_step = line_log_size - last_layer_log_domain_size;
-        let layer = FriInnerLayerProver::new(layer_evaluation, last_fold_step);
-        MC::mix_hash(channel, layer.merkle_tree.root());
-        let folding_alpha = channel.draw_secure_felt();
-        let alpha_sq_powers = squared_alpha_powers(folding_alpha, last_fold_step);
-        layer_evaluation = B::fold_line(&layer.evaluation, &alpha_sq_powers, twiddles);
-        layers.push(layer);
-||||||| e0035ffc8
-        // Do one last fold (of size 0 < k <= params.fold_step) to reach the correct size.
-        let last_fold_step = line_log_size - last_layer_log_domain_size;
-        let layer = FriInnerLayerProver::new(layer_evaluation, last_fold_step);
-        MC::mix_root(channel, layer.merkle_tree.root());
-        let folding_alpha = channel.draw_secure_felt();
-        let alpha_sq_powers = squared_alpha_powers(folding_alpha, last_fold_step);
-        layer_evaluation = B::fold_line(&layer.evaluation, &alpha_sq_powers, twiddles);
-        layers.push(layer);
-=======
         (layers, layer_evaluation, fold_proofs_of_work)
     }
->>>>>>> origin/sharp-8.0
 
     /// Grinds `pow_bits` bits of proof of work for a folding round and mixes the nonce into the
     /// channel, if `pow_bits` is nonzero. A round that grinds no bits produces no nonce and leaves

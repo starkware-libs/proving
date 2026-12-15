@@ -222,11 +222,5 @@ fn test_privacy_proof_info() {
     let proof_info = ProofInfo::from_config(&proof_config);
     println!("{proof_info}");
     // Assert the total size in bytes.
-<<<<<<< HEAD
-    assert_eq!(proof_info.total_bytes(), 263788);
-||||||| e0035ffc8
-    assert_eq!(proof_info.total_bytes(), 263812);
-=======
     assert_eq!(proof_info.total_bytes(), 322756);
->>>>>>> origin/sharp-8.0
 }

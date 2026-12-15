@@ -7,8 +7,9 @@
             "pow_bits": 26,
             "log_blowup_factor": 1,
             "log_last_layer_degree_bound": 0,
-            "n_queries": 70,
-            "fold_step": 4
+            "n_queries": 91,
+            "fold_step": 4,
+            "fold_pow_bits": 24
         },
         "store_polynomials_coefficients": false,
         "include_all_preprocessed_columns": true,
@@ -19,8 +20,9 @@
         "pow_bits": 26,
         "log_blowup_factor": 2,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 35,
-        "fold_step": 4
+        "n_queries": 43,
+        "fold_step": 4,
+        "fold_pow_bits": 24
     },
     "min_trace_log_size": 25,
     "max_trace_log_size": 29,

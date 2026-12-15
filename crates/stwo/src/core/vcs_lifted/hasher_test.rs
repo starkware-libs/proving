@@ -138,7 +138,8 @@ fn blake2s_hash_u32s_matches_mix_u32s() {
     let mut channel = Blake2sChannel::default();
     // Advance the channel, so that the digest prefix is not the default one.
     channel.mix_u64(1);
-    let prefix: Vec<u32> = channel.digest().0.chunks_exact(4).map(le_word).collect();
+    let prefix: Vec<u32> =
+        channel.digest().0.as_chunks::<4>().0.iter().map(|w| le_word(w)).collect();
     channel.mix_u32s(&WORDS);
 
     assert_eq!(
@@ -151,7 +152,8 @@ fn blake2s_hash_u32s_matches_mix_u32s() {
 fn keccak256_hash_u32s_matches_mix_u32s() {
     let mut channel = Keccak256Channel::default();
     channel.mix_u64(1);
-    let prefix: Vec<u32> = channel.digest().0.chunks_exact(4).map(be_word).collect();
+    let prefix: Vec<u32> =
+        channel.digest().0.as_chunks::<4>().0.iter().map(|w| be_word(w)).collect();
     channel.mix_u32s(&WORDS);
 
     assert_eq!(

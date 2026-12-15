@@ -2,27 +2,15 @@ use expect_test::expect;
 use num_traits::Zero;
 use rstest::rstest;
 use stwo::core::fields::cm31::CM31;
-<<<<<<< HEAD
 use stwo::core::fields::m31::{M31, P};
-||||||| e0035ffc8
-use stwo::core::fields::m31::P;
-=======
-use stwo::core::fields::m31::P;
 use stwo::core::fields::qm31::QM31;
->>>>>>> origin/sharp-8.0
 
 use crate::context::TraceContext;
 use crate::eval;
 use crate::ivalue::qm31_from_u32s;
 use crate::ops::{
-<<<<<<< HEAD
-    Guess, add, cond_flip, conj, eq, from_partial_evals, guess, guess_m31, im, inv, mul,
+    Guess, add, cond_flip, conj, div, eq, from_partial_evals, guess, guess_m31, im, inv, mul,
     pointwise_mul, qm31_from_coords,
-||||||| e0035ffc8
-    Guess, add, cond_flip, conj, eq, from_partial_evals, guess, im, inv, mul, pointwise_mul,
-=======
-    Guess, add, cond_flip, conj, div, eq, from_partial_evals, guess, im, inv, mul, pointwise_mul,
->>>>>>> origin/sharp-8.0
 };
 use crate::stats::Stats;
 

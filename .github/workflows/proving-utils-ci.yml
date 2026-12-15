@@ -1,16 +1,5 @@
 name: proving-utils CI
 
-<<<<<<< HEAD
-||||||| e0035ffc8
-env:
-  STABLE_VERSION: "1.94.0"
-  NIGHTLY_VERSION: "nightly-2026-01-15"
-
-=======
-env:
-  NIGHTLY_VERSION: "nightly-2026-11-30"
-
->>>>>>> origin/sharp-8.0
 on:
   workflow_call:
     inputs: &crate_group_input
@@ -29,15 +18,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/setup-rust
         with:
-<<<<<<< HEAD
           toolchain: nightly
-||||||| e0035ffc8
-          toolchain: ${{ env.STABLE_VERSION }}
-          profile: minimal
-=======
-          toolchain: ${{ env.NIGHTLY_VERSION }}
-          profile: minimal
->>>>>>> origin/sharp-8.0
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4
         with:

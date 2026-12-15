@@ -13,7 +13,7 @@ use crate::merkle::{AuthPath, AuthPaths};
 #[derive(Clone, Debug, PartialEq)]
 pub struct FriCommitProof<T> {
     pub layer_commitments: Vec<HashValue<T>>,
-    pub fold_pow_nonces: Vec<T>,
+    pub fold_pow_nonces: Vec<[U32Wrapper<T>; N_POW_NONCE_WORDS]>,
     pub last_layer_coefs: Vec<T>,
 }
 
@@ -119,19 +119,7 @@ impl<Value: IValue> Guess<Value> for FriProof<Value> {
 }
 
 pub fn empty_fri_proof(config: &FriConfig) -> FriProof<NoValue> {
-<<<<<<< HEAD
-    let all_fold_steps = compute_all_fold_steps(
-        config.trace_log_size.checked_sub(config.params.log_last_layer_degree_bound).unwrap(),
-        config.params.fold_step,
-    );
-||||||| e0035ffc8
-    let all_fold_steps = compute_all_fold_steps(
-        config.trace_log_size - config.params.log_last_layer_degree_bound,
-        config.params.fold_step,
-    );
-=======
     let all_fold_steps = config.fold_steps().expect("Invalid FRI configuration.");
->>>>>>> origin/sharp-8.0
     let mut log_layer_size = config.log_evaluation_domain_size();
     let mut auth_paths = vec![];
 
@@ -152,7 +140,10 @@ pub fn empty_fri_proof(config: &FriConfig) -> FriProof<NoValue> {
     FriProof {
         commit: FriCommitProof {
             layer_commitments: vec![HashValue::no_value(); all_fold_steps.len()],
-            fold_pow_nonces: vec![NoValue; config.n_fold_pow_nonces()],
+            fold_pow_nonces: vec![
+                [U32Wrapper::no_value(); N_POW_NONCE_WORDS];
+                config.n_fold_pow_nonces()
+            ],
             last_layer_coefs: vec![NoValue; 1 << config.params.log_last_layer_degree_bound],
         },
         pow_nonce: [U32Wrapper::no_value(); N_POW_NONCE_WORDS],

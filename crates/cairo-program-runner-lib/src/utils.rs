@@ -2,15 +2,7 @@ use std::any::Any;
 use std::io;
 use std::path::{Path, PathBuf};
 
-<<<<<<< HEAD
-use cairo_vm::cairo_run::CairoRunConfig;
-||||||| e0035ffc8
-use cairo_vm::Felt252;
-use cairo_vm::cairo_run::CairoRunConfig;
-=======
-use cairo_vm::Felt252;
 use cairo_vm::cairo_run::Cairo0RunConfig;
->>>>>>> origin/sharp-8.0
 use cairo_vm::types::errors::program_errors::ProgramError;
 use cairo_vm::types::layout::CairoLayoutParams;
 use cairo_vm::types::layout_name::LayoutName;

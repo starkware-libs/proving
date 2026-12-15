@@ -186,37 +186,17 @@ pub fn create_proof() -> (
     u64,
     u32,
 ) {
-<<<<<<< HEAD
-    let (fold_step, log_last_layer_degree_bound) = (1, 0);
-    create_proof_with_fri_params(fold_step, log_last_layer_degree_bound)
-||||||| e0035ffc8
-    create_proof_with_fold_step(1)
-=======
-    let (fold_step, fold_pow_bits) = (1, 0);
-    create_proof_with_fri_params(fold_step, fold_pow_bits)
->>>>>>> origin/sharp-8.0
+    let (fold_step, log_last_layer_degree_bound, fold_pow_bits) = (1, 0, 0);
+    create_proof_with_fri_params(fold_step, log_last_layer_degree_bound, fold_pow_bits)
 }
 
 #[allow(clippy::type_complexity)]
-<<<<<<< HEAD
-/// Creates a proof for the simple AIR with a configurable FRI fold step and last layer degree
-/// bound.
+/// Creates a proof for the simple AIR with a configurable FRI fold step, last layer degree
+/// bound and folding proof-of-work bits.
 pub fn create_proof_with_fri_params(
-||||||| e0035ffc8
-/// Creates a proof for the simple AIR with a configurable FRI fold step.
-pub fn create_proof_with_fold_step(
-=======
-/// Creates a proof for the simple AIR with configurable FRI fold step and folding proof-of-work
-/// bits.
-pub fn create_proof_with_fri_params(
->>>>>>> origin/sharp-8.0
     fold_step: u32,
-<<<<<<< HEAD
     log_last_layer_degree_bound: u32,
-||||||| e0035ffc8
-=======
     fold_pow_bits: u32,
->>>>>>> origin/sharp-8.0
 ) -> (
     Vec<Box<dyn Component>>,
     Vec<QM31>,
@@ -226,23 +206,13 @@ pub fn create_proof_with_fri_params(
     u32,
 ) {
     let config = PcsConfig::from_fri_config(FriConfig {
-<<<<<<< HEAD
         params: FriParams {
             log_blowup_factor: 2,
             fold_step,
             log_last_layer_degree_bound,
-            ..FriParams::test_params()
-        },
-||||||| e0035ffc8
-        params: FriParams { log_blowup_factor: 2, fold_step, ..FriParams::test_params() },
-=======
-        params: FriParams {
-            log_blowup_factor: 2,
-            fold_step,
             fold_pow_bits,
             ..FriParams::test_params()
         },
->>>>>>> origin/sharp-8.0
         trace_log_size: LOG_SIZE_LONG,
     });
     let lifting_log_size = config.trace_lifting_log_size;

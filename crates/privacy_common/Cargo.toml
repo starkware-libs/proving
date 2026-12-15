@@ -7,16 +7,6 @@ repository.workspace = true
 description = "The privacy proof format shared by the privacy prover and the privacy circuit-circuit verifier"
 
 [dependencies]
-<<<<<<< HEAD
-||||||| e0035ffc8
-cairo-vm = { workspace = true, features = [
-    "extensive_hints",
-    "mod_builtin",
-    "clap",
-] }
-=======
-cairo-vm.workspace = true
->>>>>>> origin/sharp-8.0
 circuit-registry.workspace = true
 circuits.workspace = true
 itertools.workspace = true

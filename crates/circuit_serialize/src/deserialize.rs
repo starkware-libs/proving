@@ -1,30 +1,16 @@
 use std::fmt;
 
-<<<<<<< HEAD
 use circuits::hash::HashValue;
 use circuits::ivalue::IValue;
 use circuits::wrappers::{M31Wrapper, U32Wrapper};
 use circuits_stark_verifier::channel::N_POW_NONCE_WORDS;
-use circuits_stark_verifier::fri_proof::{
-    FriCommitProof, FriProof, FriWitness, compute_all_fold_steps,
-};
-||||||| e0035ffc8
-use circuits::blake::HashValue;
-use circuits::wrappers::M31Wrapper;
-use circuits_stark_verifier::fri_proof::{
-    FriCommitProof, FriConfig, FriParams, FriProof, FriWitness, compute_all_fold_steps,
-};
-=======
-use circuits::blake::HashValue;
-use circuits::wrappers::M31Wrapper;
-use circuits_stark_verifier::fri_proof::{FriCommitProof, FriConfig, FriProof, FriWitness};
->>>>>>> origin/sharp-8.0
+use circuits_stark_verifier::fri_proof::{FriCommitProof, FriProof, FriWitness};
 use circuits_stark_verifier::merkle::{AuthPath, AuthPaths};
 use circuits_stark_verifier::oods::{EvalDomainSamples, N_COMPOSITION_COLUMNS};
 use circuits_stark_verifier::proof::{InteractionAtOods, N_TRACES, Proof, ProofConfig};
 use stwo::core::fields::m31::{M31, P};
 use stwo::core::fields::qm31::QM31;
-use stwo::core::fri::{FriConfig, FriParams};
+use stwo::core::fri::FriConfig;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 
 #[derive(Debug)]
@@ -213,23 +199,6 @@ fn deserialize_fri_proof(
     data: &mut &[u8],
     fri_config: &FriConfig,
 ) -> DeserializeResult<FriProof<QM31>> {
-<<<<<<< HEAD
-    let fri_params = &fri_config.params;
-    let all_fold_steps = compute_all_fold_steps(
-        fri_config.trace_log_size - fri_params.log_last_layer_degree_bound,
-        fri_params.fold_step,
-    );
-    let commit = deserialize_fri_commit_proof(data, fri_params, &all_fold_steps)?;
-    let pow_nonce = <[U32Wrapper<QM31>; N_POW_NONCE_WORDS]>::deserialize(data)?;
-||||||| e0035ffc8
-    let fri_params = &fri_config.params;
-    let all_fold_steps = compute_all_fold_steps(
-        fri_config.trace_log_size - fri_params.log_last_layer_degree_bound,
-        fri_params.fold_step,
-    );
-    let commit = deserialize_fri_commit_proof(data, fri_params, &all_fold_steps)?;
-    let pow_nonce = QM31::deserialize(data)?;
-=======
     let all_fold_steps = fri_config.fold_steps().expect("Invalid FRI configuration.");
     let n_layers = all_fold_steps.len();
     let n_last_layer_coefs = 1 << fri_config.params.log_last_layer_degree_bound;
@@ -238,9 +207,8 @@ fn deserialize_fri_proof(
         fold_pow_nonces: deserialize_vec(data, fri_config.n_fold_pow_nonces())?,
         last_layer_coefs: deserialize_vec(data, n_last_layer_coefs)?,
     };
-    let pow_nonce = QM31::deserialize(data)?;
+    let pow_nonce = <[U32Wrapper<QM31>; N_POW_NONCE_WORDS]>::deserialize(data)?;
     let n_queries = fri_config.params.n_queries;
->>>>>>> origin/sharp-8.0
 
     let mut log_layer_size = fri_config.log_evaluation_domain_size();
     let mut auth_path_trees = Vec::with_capacity(all_fold_steps.len());

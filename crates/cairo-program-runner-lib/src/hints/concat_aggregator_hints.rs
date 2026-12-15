@@ -104,14 +104,9 @@ pub fn concat_aggregator_get_handle_task_output(
 
 #[cfg(test)]
 mod tests {
-<<<<<<< HEAD
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use starknet_types_core::felt::Felt as FieldElement252;
 
-||||||| e0035ffc8
-=======
-    use cairo_vm::vm::vm_core::VirtualMachineConfig;
-
->>>>>>> origin/sharp-8.0
     use super::*;
     use crate::test_utils::fill_ids_data_for_test;
     use crate::{PROGRAM_INPUT, ProgramInput};

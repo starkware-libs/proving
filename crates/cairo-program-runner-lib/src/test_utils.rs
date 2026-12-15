@@ -5,15 +5,9 @@ use cairo_vm::hint_processor::hint_processor_definition::{HintExtension, HintRef
 use cairo_vm::serde::deserialize_program::ApTracking;
 use cairo_vm::types::exec_scope::ExecutionScopes;
 use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
-<<<<<<< HEAD
-use cairo_vm::vm::vm_core::VirtualMachine;
+use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
 #[cfg(test)]
 use starknet_types_core::felt::Felt as FieldElement252;
-||||||| e0035ffc8
-use cairo_vm::vm::vm_core::VirtualMachine;
-=======
-use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
->>>>>>> origin/sharp-8.0
 
 use crate::hints::types::Task;
 use crate::hints::vars;

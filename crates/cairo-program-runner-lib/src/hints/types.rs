@@ -5,17 +5,7 @@ use std::rc::Rc;
 use cairo_lang_casm::hints::Hint;
 use cairo_lang_runner::Arg;
 use cairo_lang_utils::unordered_hash_map::UnorderedHashMap;
-<<<<<<< HEAD
-use cairo_vm::cairo_run::CairoRunConfig;
-||||||| e0035ffc8
-use cairo_vm::Felt252;
-use cairo_vm::air_public_input::{MemorySegmentAddresses, PublicMemoryEntry};
-use cairo_vm::cairo_run::CairoRunConfig;
-=======
-use cairo_vm::Felt252;
-use cairo_vm::air_public_input::{MemorySegmentAddresses, PublicMemoryEntry};
 use cairo_vm::cairo_run::Cairo0RunConfig;
->>>>>>> origin/sharp-8.0
 use cairo_vm::serde::deserialize_program::Identifier;
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::errors::program_errors::ProgramError;
@@ -23,18 +13,8 @@ use cairo_vm::types::layout::CairoLayoutParams;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::program::Program;
 use cairo_vm::vm::runners::cairo_pie::{CairoPie, StrippedProgram};
-<<<<<<< HEAD
-use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode};
-||||||| e0035ffc8
-use leaf_proof_format::N_DIGEST_WORDS;
-pub use leaf_proof_format::PackedNode;
-use num_traits::ToPrimitive;
-=======
 use cairo_vm::vm::vm_core::DEFAULT_MAX_TRACEBACK_ENTRIES;
-use leaf_proof_format::N_DIGEST_WORDS;
-pub use leaf_proof_format::PackedNode;
-use num_traits::ToPrimitive;
->>>>>>> origin/sharp-8.0
+use leaf_proof_format::{DigestHex, LeafOutputHashType, PackedNode};
 use serde::de::Error as SerdeError;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Number, Value};

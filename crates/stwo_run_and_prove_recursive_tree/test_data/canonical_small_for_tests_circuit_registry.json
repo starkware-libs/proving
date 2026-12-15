@@ -103,7 +103,8 @@
         "log_blowup_factor": 3,
         "log_last_layer_degree_bound": 0,
         "n_queries": 24,
-        "fold_step": 4
+        "fold_step": 4,
+        "fold_pow_bits": 0
       },
       "component_log_sizes": {
         "eq": 20,
@@ -136,7 +137,6 @@
       "config": "default",
       "trace_log_size": 20,
       "preprocessed_root": [
-<<<<<<< HEAD:crates/stwo_run_and_prove_recursive_tree/test_data/canonical_small_for_tests_circuit_registry.json
         "0xcf12d840",
         "0xb63779f8",
         "0x87160470",
@@ -145,28 +145,8 @@
         "0x0c054d94",
         "0x33c913b5",
         "0x2e2a8cbf"
-||||||| e0035ffc8:crates/stwo_run_and_prove_recursive_tree/test_data/circuit_registry.json
-        "0x77ef9981",
-        "0xce68bb4e",
-        "0x4510736d",
-        "0xca85ec9a",
-        "0xacea56ac",
-        "0x9216dba7",
-        "0x655048e0",
-        "0x6ef6e176"
-=======
-        "0xc759d995",
-        "0xf2c3b30d",
-        "0x013901fd",
-        "0x008a97a8",
-        "0xc7388b3f",
-        "0x90fb48be",
-        "0xa8c35c01",
-        "0xfaf43aef"
->>>>>>> origin/sharp-8.0:crates/stwo_run_and_prove_recursive_tree/test_data/circuit_registry.json
       ],
       "circuit_hash": [
-<<<<<<< HEAD:crates/stwo_run_and_prove_recursive_tree/test_data/canonical_small_for_tests_circuit_registry.json
         "0xaa6ff79a",
         "0xb578f155",
         "0x951d28d0",
@@ -175,25 +155,6 @@
         "0x4b2ea4a3",
         "0xe21ada21",
         "0x5e83209a"
-||||||| e0035ffc8:crates/stwo_run_and_prove_recursive_tree/test_data/circuit_registry.json
-        "0xccfed706",
-        "0x9e63e8d4",
-        "0x16056c53",
-        "0x54c96bad",
-        "0x86d1646d",
-        "0x32e7c2c7",
-        "0x698e7475",
-        "0x6492ac52"
-=======
-        "0xc7f3d4c9",
-        "0x357a7ca0",
-        "0x4647ac99",
-        "0x53e21129",
-        "0x063766ce",
-        "0x3c3616df",
-        "0x2efb3a61",
-        "0xcf5021dc"
->>>>>>> origin/sharp-8.0:crates/stwo_run_and_prove_recursive_tree/test_data/circuit_registry.json
       ],
       "zk_blinding": false
     }
@@ -206,7 +167,6 @@
         "default"
       ],
       "preprocessed_root": [
-<<<<<<< HEAD:crates/stwo_run_and_prove_recursive_tree/test_data/canonical_small_for_tests_circuit_registry.json
         "0x34b7151b",
         "0x8fe4963d",
         "0x89aca750",
@@ -215,28 +175,8 @@
         "0xe6c9723d",
         "0xf04855e0",
         "0x7696bdc4"
-||||||| e0035ffc8:crates/stwo_run_and_prove_recursive_tree/test_data/circuit_registry.json
-        "0x81ca3918",
-        "0xed3a15d4",
-        "0xc6ba7170",
-        "0xbf9729c2",
-        "0x6e958374",
-        "0x439a459a",
-        "0xb049aeeb",
-        "0xcacc3265"
-=======
-        "0x21446d44",
-        "0x2166d9b0",
-        "0xe39fb214",
-        "0x8c59581f",
-        "0xfe3de6ba",
-        "0x18b7621b",
-        "0xfb4d9dc2",
-        "0xb37ff881"
->>>>>>> origin/sharp-8.0:crates/stwo_run_and_prove_recursive_tree/test_data/circuit_registry.json
       ],
       "circuit_hash": [
-<<<<<<< HEAD:crates/stwo_run_and_prove_recursive_tree/test_data/canonical_small_for_tests_circuit_registry.json
         "0xc927220e",
         "0xcfa2a8d3",
         "0xc9eb16e0",
@@ -275,25 +215,6 @@
         "0x058c8254",
         "0x792c5362",
         "0xa7fddca5"
-||||||| e0035ffc8:crates/stwo_run_and_prove_recursive_tree/test_data/circuit_registry.json
-        "0x68c21aad",
-        "0x84c59d7d",
-        "0x0016f0b5",
-        "0x5c56dace",
-        "0x6545778e",
-        "0x3889bf01",
-        "0x31a233ed",
-        "0xe23e96b7"
-=======
-        "0x009e0933",
-        "0x5fabff8a",
-        "0x97746e3d",
-        "0xdca0fb82",
-        "0x22f56a17",
-        "0xebf96649",
-        "0x8178f2fd",
-        "0x695d0aae"
->>>>>>> origin/sharp-8.0:crates/stwo_run_and_prove_recursive_tree/test_data/circuit_registry.json
       ]
     }
   ]

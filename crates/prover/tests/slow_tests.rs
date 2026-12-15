@@ -156,24 +156,8 @@ pub mod builtin_tests {
         verify_cairo::<Blake2sMerkleChannel>(cairo_proof.into()).unwrap();
     }
 
-<<<<<<< HEAD
     /// Exercises the path where the lifting log size exceeds `pp_log_size`, so the query
     /// positions are folded down to the preprocessed tree.
-||||||| e0035ffc8
-    /// Exercises the path where the lifting log size exceeds `pp_log_size`, producing
-    /// *unsorted* preprocessed query positions that the Merkle verifier must
-    /// sort.
-    ///
-    /// `channel_salt = 16` with `n_queries = 1000` is a seed where the folded positions
-    /// come out unsorted.
-=======
-    /// Exercises the path where the lifting log size exceeds `pp_log_size`, producing
-    /// *unsorted* preprocessed query positions that the Merkle verifier must
-    /// sort.
-    ///
-    /// `channel_salt = 1` with `n_queries = 1000` is a seed where the folded positions
-    /// come out unsorted.
->>>>>>> origin/sharp-8.0
     #[test]
     fn test_prove_verify_large_trace_canonical_small() {
         let compiled_program =
@@ -183,19 +167,9 @@ pub mod builtin_tests {
                 .unwrap();
         let prover_params = ProverParameters {
             channel_hash: ChannelHash::Blake2s,
-<<<<<<< HEAD
             fri_params: FriParams::test_params(),
             preprocessed_trace_variant: PreProcessedTraceVariant::CanonicalSmall,
             channel_salt: 0,
-||||||| e0035ffc8
-            fri_params: FriParams::new(10, 0, 1, 1000, 1),
-            preprocessed_trace: PreProcessedTraceVariant::CanonicalSmall,
-            channel_salt: 16,
-=======
-            fri_params: FriParams::new(10, 0, 1, 1000, 1, 6),
-            preprocessed_trace: PreProcessedTraceVariant::CanonicalSmall,
-            channel_salt: 1,
->>>>>>> origin/sharp-8.0
             store_polynomials_coefficients: false,
             include_all_preprocessed_columns: false,
             opt_n_id_to_big_components: None,
@@ -464,16 +438,8 @@ fn test_prove_all_opcode_components_proof_regression() {
             .unwrap();
     let prover_params = ProverParameters {
         channel_hash: ChannelHash::Blake2s,
-<<<<<<< HEAD
-        fri_params: FriParams::new(26, 0, 1, 70, 3),
-        preprocessed_trace_variant: PreProcessedTraceVariant::Canonical,
-||||||| e0035ffc8
-        fri_params: FriParams::new(26, 0, 1, 70, 3),
-        preprocessed_trace: PreProcessedTraceVariant::Canonical,
-=======
         fri_params: FriParams::new(26, 0, 1, 91, 3, 24),
-        preprocessed_trace: PreProcessedTraceVariant::Canonical,
->>>>>>> origin/sharp-8.0
+        preprocessed_trace_variant: PreProcessedTraceVariant::Canonical,
         channel_salt: 0,
         store_polynomials_coefficients: false,
         include_all_preprocessed_columns: false,
@@ -515,16 +481,8 @@ fn test_prove_verify_all_builtins_non_default_fri_params() {
             .unwrap();
     let prover_params = ProverParameters {
         channel_hash: ChannelHash::Blake2s,
-<<<<<<< HEAD
-        fri_params: FriParams::new(26, 0, 1, 70, 1),
-        preprocessed_trace_variant: PreProcessedTraceVariant::Canonical,
-||||||| e0035ffc8
-        fri_params: FriParams::new(26, 0, 1, 70, 1),
-        preprocessed_trace: PreProcessedTraceVariant::Canonical,
-=======
         fri_params: FriParams::new(26, 0, 1, 91, 1, 24),
-        preprocessed_trace: PreProcessedTraceVariant::Canonical,
->>>>>>> origin/sharp-8.0
+        preprocessed_trace_variant: PreProcessedTraceVariant::Canonical,
         channel_salt: 0,
         store_polynomials_coefficients: false,
         include_all_preprocessed_columns: false,

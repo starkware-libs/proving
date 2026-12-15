@@ -310,7 +310,7 @@ mod tests {
     fn test_pcs_prove_and_verify_unsorted_preprocessed_query_positions() {
         const PREPROCESSED_LOG_SIZE: u32 = 4;
         const TRACE_LOG_SIZE: u32 = 8;
-        let fri_params = FriParams::new(10, 0, 1, 64, 1);
+        let fri_params = FriParams::new(10, 0, 1, 64, 1, 0);
         let config = PcsConfig {
             fri_params,
             trace_lifting_log_size: TRACE_LOG_SIZE + fri_params.log_blowup_factor,

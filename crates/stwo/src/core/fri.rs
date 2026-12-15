@@ -379,20 +379,10 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
         let mut layer_domain =
             LineDomain::new(Coset::half_odds(initial_line_log_degree + params.log_blowup_factor));
 
-<<<<<<< HEAD
-        let n_inner_layers = proof.inner_layers.len();
-        for (layer_index, proof) in proof.inner_layers.into_iter().enumerate() {
-            MC::mix_hash(channel, proof.commitment);
-||||||| e0035ffc8
-        let n_inner_layers = proof.inner_layers.len();
-        for (layer_index, proof) in proof.inner_layers.into_iter().enumerate() {
-            MC::mix_root(channel, proof.commitment);
-=======
         for (layer_index, (proof, (&fold_step, &pow_bits))) in
             zip(proof.inner_layers, zip(inner_fold_steps, inner_pow_bits)).enumerate()
         {
-            MC::mix_root(channel, proof.commitment);
->>>>>>> origin/sharp-8.0
+            MC::mix_hash(channel, proof.commitment);
 
             Self::verify_fold_proof_of_work(
                 channel,
@@ -1033,17 +1023,9 @@ mod tests {
     use crate::core::fields::Field;
     use crate::core::fields::m31::BaseField;
     use crate::core::fields::qm31::SecureField;
-<<<<<<< HEAD
-    use crate::core::fri::{CirclePolyDegreeBound, FriParams, fold_circle_into_line, fold_coset};
-||||||| e0035ffc8
     use crate::core::fri::{
-        CirclePolyDegreeBound, FriParams, fold_circle_into_line, fold_coset, fold_line,
+        CirclePolyDegreeBound, FriConfig, FriParams, fold_circle_into_line, fold_coset,
     };
-=======
-    use crate::core::fri::{
-        CirclePolyDegreeBound, FriConfig, FriParams, fold_circle_into_line, fold_coset, fold_line,
-    };
->>>>>>> origin/sharp-8.0
     use crate::core::poly::circle::CircleDomain;
     use crate::core::poly::line::{LineDomain, LinePoly};
     use crate::core::queries::Queries;

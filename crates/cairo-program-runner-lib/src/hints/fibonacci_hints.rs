@@ -30,14 +30,8 @@ pub fn fibonacci_load_claim_idx(
 #[cfg(test)]
 mod tests {
     use cairo_vm::types::relocatable::Relocatable;
-<<<<<<< HEAD
-    use cairo_vm::vm::vm_core::VirtualMachine;
-    use starknet_types_core::felt::Felt as FieldElement252;
-||||||| e0035ffc8
-    use cairo_vm::vm::vm_core::VirtualMachine;
-=======
     use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
->>>>>>> origin/sharp-8.0
+    use starknet_types_core::felt::Felt as FieldElement252;
 
     use super::*;
     use crate::{PROGRAM_INPUT, ProgramInput};

@@ -30,30 +30,12 @@ struct Args {
     ///     {
     ///         "channel_hash": "blake2s",
     ///         "channel_salt": 0,
-<<<<<<< HEAD
     ///         "fri_params": {
     ///             "pow_bits": 26,
     ///             "log_last_layer_degree_bound": 0,
     ///             "log_blowup_factor": 1,
-    ///             "n_queries": 70
-||||||| e0035ffc8
-    ///         "pcs_config": {
-    ///             "fri_params": {
-    ///                 "pow_bits": 26,
-    ///                 "log_last_layer_degree_bound": 0,
-    ///                 "log_blowup_factor": 1,
-    ///                 "n_queries": 70
-    ///             }
-=======
-    ///         "pcs_config": {
-    ///             "fri_params": {
-    ///                 "pow_bits": 26,
-    ///                 "log_last_layer_degree_bound": 0,
-    ///                 "log_blowup_factor": 1,
-    ///                 "n_queries": 91,
-    ///                 "fold_pow_bits": 24
-    ///             }
->>>>>>> origin/sharp-8.0
+    ///             "n_queries": 91,
+    ///             "fold_pow_bits": 24
     ///         },
     ///         "preprocessed_trace_variant": "canonical_without_pedersen",
     ///         "store_polynomials_coefficients": false,

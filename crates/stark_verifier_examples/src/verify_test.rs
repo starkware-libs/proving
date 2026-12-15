@@ -2,15 +2,7 @@ use circuit_serialize::serialize::CircuitSerialize;
 use circuits::context::{Context, TraceContext};
 use circuits::ivalue::NoValue;
 use circuits::ops::Guess;
-<<<<<<< HEAD
-use circuits_stark_verifier::fri_proof::compute_all_fold_steps;
 use circuits_stark_verifier::proof::{ProofConfig, empty_proof};
-||||||| e0035ffc8
-use circuits_stark_verifier::fri_proof::compute_all_fold_steps;
-use circuits_stark_verifier::proof::{ProofConfig, ProofInfo, empty_proof};
-=======
-use circuits_stark_verifier::proof::{ProofConfig, ProofInfo, empty_proof};
->>>>>>> origin/sharp-8.0
 use circuits_stark_verifier::proof_from_stark_proof::proof_from_stark_proof;
 use circuits_stark_verifier::proof_info::ProofInfo;
 use circuits_stark_verifier::verify::verify;
@@ -49,40 +41,7 @@ enum ProofModifier {
 fn test_verify(#[case] proof_modifier: ProofModifier) {
     let (_components, claim, pcs_config, mut proof, interaction_pow_nonce, channel_salt) =
         create_proof();
-<<<<<<< HEAD
-
-    let components = simple_statement_components::<NoValue>();
-    let config = ProofConfig::new(
-        &components.values().map(Box::as_ref).collect::<Vec<_>>(),
-        PREPROCESSED_COLUMN_LOG_SIZES.len(),
-        &pcs_config,
-        8,
-    );
-    // Create a NoValue version.
-    let novalue_circuit = {
-        let empty_proof = empty_proof(&config);
-        let mut novalue_context = Context::<NoValue>::default();
-        let proof_vars = empty_proof.guess(&mut novalue_context);
-        let statement = SimpleStatement::default();
-        verify(&mut novalue_context, &proof_vars, &config, &statement);
-        novalue_context.finalize(false).context.circuit
-    };
-||||||| e0035ffc8
-
-    let components = simple_statement_components::<NoValue>();
-    let config = ProofConfig::new(&components, PREPROCESSED_COLUMN_LOG_SIZES.len(), &pcs_config, 8);
-    // Create a NoValue version.
-    let novalue_circuit = {
-        let empty_proof = empty_proof(&config);
-        let mut novalue_context = Context::<NoValue>::default();
-        let proof_vars = empty_proof.guess(&mut novalue_context);
-        let statement = SimpleStatement::new(&mut novalue_context);
-        verify(&mut novalue_context, &proof_vars, &config, &statement);
-        novalue_context.finalize(false).context.circuit
-    };
-=======
     let (config, novalue_circuit) = config_and_circuit(&pcs_config);
->>>>>>> origin/sharp-8.0
 
     match proof_modifier {
         ProofModifier::None => {}
@@ -175,22 +134,9 @@ fn test_verify(#[case] proof_modifier: ProofModifier) {
 #[case::fold_step_5(5)]
 fn test_proof_info(#[case] fold_step: u32) {
     let (_components, claim, pcs_config, proof, interaction_pow_nonce, channel_salt) =
-        create_proof_with_fri_params(fold_step, 0);
+        create_proof_with_fri_params(fold_step, 0, 0);
 
-<<<<<<< HEAD
-    let components = simple_statement_components::<NoValue>();
-    let config = ProofConfig::new(
-        &components.values().map(Box::as_ref).collect::<Vec<_>>(),
-        PREPROCESSED_COLUMN_LOG_SIZES.len(),
-        &pcs_config,
-        8,
-    );
-||||||| e0035ffc8
-    let components = simple_statement_components::<NoValue>();
-    let config = ProofConfig::new(&components, PREPROCESSED_COLUMN_LOG_SIZES.len(), &pcs_config, 8);
-=======
     let (config, _) = config_and_circuit(&pcs_config);
->>>>>>> origin/sharp-8.0
     let info = ProofInfo::from_config(&config);
     let circuit_proof =
         proof_from_stark_proof(&proof, &config, claim, interaction_pow_nonce, channel_salt);
@@ -199,7 +145,6 @@ fn test_proof_info(#[case] fold_step: u32) {
     assert_eq!(serialized.len(), info.total_bytes());
     println!("fold_step={fold_step}:\n{info}");
 }
-<<<<<<< HEAD
 
 /// End-to-end verification across FRI last layer degree bounds.
 #[rstest]
@@ -209,7 +154,7 @@ fn test_proof_info(#[case] fold_step: u32) {
 #[case::last_layer_3(3)]
 fn test_verify_last_layer_degree_bound(#[case] log_last_layer_degree_bound: u32) {
     let (_components, claim, pcs_config, proof, interaction_pow_nonce, channel_salt) =
-        create_proof_with_fri_params(1, log_last_layer_degree_bound);
+        create_proof_with_fri_params(1, log_last_layer_degree_bound, 0);
 
     let components = simple_statement_components::<NoValue>();
     let config = ProofConfig::new(
@@ -238,8 +183,6 @@ fn test_verify_last_layer_degree_bound(#[case] log_last_layer_degree_bound: u32)
     assert_eq!(context.circuit(), &novalue_circuit);
     novalue_circuit.check_yields();
 }
-||||||| e0035ffc8
-=======
 
 /// End-to-end verification with FRI commit-phase grinding.
 #[rstest]
@@ -252,7 +195,7 @@ fn test_verify_last_layer_degree_bound(#[case] log_last_layer_degree_bound: u32)
 #[case::skipped_rounds_fold_step_3(3, 3)]
 fn test_verify_fold_grinding(#[case] fold_step: u32, #[case] fold_pow_bits: u32) {
     let (_components, claim, pcs_config, proof, interaction_pow_nonce, channel_salt) =
-        create_proof_with_fri_params(fold_step, fold_pow_bits);
+        create_proof_with_fri_params(fold_step, 0, fold_pow_bits);
     let (config, novalue_circuit) = config_and_circuit(&pcs_config);
     let n_rounds = config.fri.fold_steps().unwrap().len();
     let n_grinding = config.fri.n_fold_pow_nonces();
@@ -263,7 +206,7 @@ fn test_verify_fold_grinding(#[case] fold_step: u32, #[case] fold_pow_bits: u32)
     let mut context = TraceContext::default();
     let proof = proof_from_stark_proof(&proof, &config, claim, interaction_pow_nonce, channel_salt);
     let proof_vars = proof.guess(&mut context);
-    let statement = SimpleStatement::new(&mut context);
+    let statement = SimpleStatement::default();
     verify(&mut context, &proof_vars, &config, &statement);
     let context = context.finalize(true);
 
@@ -276,14 +219,14 @@ fn test_verify_fold_grinding(#[case] fold_step: u32, #[case] fold_pow_bits: u32)
 #[test]
 fn test_verify_fold_grinding_wrong_nonce() {
     let (_components, claim, pcs_config, mut proof, interaction_pow_nonce, channel_salt) =
-        create_proof_with_fri_params(1, 6);
+        create_proof_with_fri_params(1, 0, 6);
     proof.proof.0.fri_proof.fold_proofs_of_work[0] ^= 1 << 32;
 
     let (config, novalue_circuit) = config_and_circuit(&pcs_config);
     let mut context = TraceContext::default();
     let proof = proof_from_stark_proof(&proof, &config, claim, interaction_pow_nonce, channel_salt);
     let proof_vars = proof.guess(&mut context);
-    let statement = SimpleStatement::new(&mut context);
+    let statement = SimpleStatement::default();
     verify(&mut context, &proof_vars, &config, &statement);
     let context = context.finalize(true);
 
@@ -300,7 +243,7 @@ fn test_verify_fold_grinding_wrong_nonce() {
 #[case::no_rounds(0)]
 fn test_proof_info_fold_grinding(#[case] fold_pow_bits: u32) {
     let (_components, claim, pcs_config, proof, interaction_pow_nonce, channel_salt) =
-        create_proof_with_fri_params(1, fold_pow_bits);
+        create_proof_with_fri_params(1, 0, fold_pow_bits);
     let (config, _) = config_and_circuit(&pcs_config);
     let info = ProofInfo::from_config(&config);
     let circuit_proof =
@@ -315,15 +258,19 @@ fn config_and_circuit(
     pcs_config: &stwo::core::pcs::PcsConfig,
 ) -> (ProofConfig, circuits::circuit::Circuit) {
     let components = simple_statement_components::<NoValue>();
-    let config = ProofConfig::new(&components, PREPROCESSED_COLUMN_LOG_SIZES.len(), pcs_config, 8);
+    let config = ProofConfig::new(
+        &components.values().map(Box::as_ref).collect::<Vec<_>>(),
+        PREPROCESSED_COLUMN_LOG_SIZES.len(),
+        pcs_config,
+        8,
+    );
     let novalue_circuit = {
         let empty_proof = empty_proof(&config);
         let mut novalue_context = Context::<NoValue>::default();
         let proof_vars = empty_proof.guess(&mut novalue_context);
-        let statement = SimpleStatement::new(&mut novalue_context);
+        let statement = SimpleStatement::default();
         verify(&mut novalue_context, &proof_vars, &config, &statement);
         novalue_context.finalize(false).context.circuit
     };
     (config, novalue_circuit)
 }
->>>>>>> origin/sharp-8.0
