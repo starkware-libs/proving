@@ -235,34 +235,5 @@
       ],
       "zk_blinding": true
     }
-  ],
-  "multiverifiers": [
-    {
-      "config": "default",
-      "input_configs": [
-        "default",
-        "default"
-      ],
-      "preprocessed_root": [
-        "0xcb914c4f",
-        "0xbfcd6d9e",
-        "0xcb8ebf5b",
-        "0x7a24d7c9",
-        "0x35d1405a",
-        "0x635fc47a",
-        "0xf5e6899c",
-        "0x5e54893d"
-      ],
-      "circuit_hash": [
-        "0xe9d6eef4",
-        "0x68773346",
-        "0x506483c4",
-        "0xb0ec8aea",
-        "0x2765599e",
-        "0xb0ac70ed",
-        "0x0091ad20",
-        "0x935432b6"
-      ]
-    }
   ]
 }
