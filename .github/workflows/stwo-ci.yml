@@ -1,5 +1,17 @@
 name: stwo CI
 
+<<<<<<< HEAD
+||||||| e0035ffc8
+env:
+  STABLE_VERSION: "1.94.0"
+  NIGHTLY_VERSION: "nightly-2026-01-15"
+
+=======
+env:
+  STABLE_VERSION: "1.95.0"
+  NIGHTLY_VERSION: "nightly-2026-11-30"
+
+>>>>>>> origin/sharp-8.0
 on:
   workflow_call:
   workflow_dispatch:
@@ -73,7 +85,7 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-      - run: cargo test --no-default-features -p stwo
+      - run: cargo +${{ env.STABLE_VERSION }} test --no-default-features -p stwo
 
   tests-prover-no-parallel:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64
@@ -81,7 +93,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/setup-rust
         with:
+<<<<<<< HEAD
           toolchain: nightly
+||||||| e0035ffc8
+          toolchain: ${{ env.STABLE_VERSION }}
+=======
+          toolchain: ${{ env.NIGHTLY_VERSION }}
+>>>>>>> origin/sharp-8.0
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - run: cargo test --features prover -p stwo
 
@@ -93,7 +111,7 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-      - run: cargo test --no-default-features -p stwo-constraint-framework
+      - run: cargo +${{ env.STABLE_VERSION }} test --no-default-features -p stwo-constraint-framework
 
   examples-tests:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64

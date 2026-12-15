@@ -497,12 +497,15 @@ impl RustProverGen {
         };
 
         let mut code = rust::Tokens::new();
+        // `large_unopt_stack_frames`: the per-row closure has large stack frames in unoptimized
+        // builds; CI sets `RUST_MIN_STACK` for this.
         code.extend(quote! {
             // TODO(Ohad): attempt to remove this.
             #[allow(clippy::useless_conversion)]
             #[allow(unused_variables)]
             #[allow(clippy::double_parens)]
             #[allow(non_snake_case)]
+            #[allow(clippy::large_unopt_stack_frames)]
             fn write_trace_simd(
                 $(self.generate_write_trace_simd_params())
             ) -> ($(return_tuple.0)) {

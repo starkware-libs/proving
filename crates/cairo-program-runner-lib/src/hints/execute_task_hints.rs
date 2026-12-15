@@ -260,8 +260,11 @@ fn process_program_common_logic(
     let program_address: Relocatable = exec_scopes.get(vars::PROGRAM_ADDRESS)?;
     let references = &program.shared_program_data.reference_manager;
 
-    program_hints_collection.hints_ranges.iter().try_for_each(|(pc, hint_range)| {
-        let adjusted_pc = (program_address + pc.offset)?;
+    program_hints_collection.hints_ranges.iter().enumerate().try_for_each(|(pc, hint_range)| {
+        let Some(hint_range) = hint_range else {
+            return Ok(());
+        };
+        let adjusted_pc = (program_address + pc)?;
         let start = hint_range.0;
         let end = start + hint_range.1.get();
         let compiled_hints = program_hints_collection.hints[start..end]
@@ -471,6 +474,7 @@ mod tests {
     use cairo_vm::hint_processor::hint_processor_definition::HintProcessorLogic;
     use cairo_vm::vm::runners::builtin_runner::BuiltinRunner;
     use cairo_vm::vm::runners::cairo_pie::PublicMemoryPage;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use rstest::{fixture, rstest};
     use stwo_cairo_utils::file_utils::repo_root;
 
@@ -806,7 +810,7 @@ mod tests {
             program_input: None,
         });
 
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
 
         // Allocate space for the pre-execution and return builtin structs (2 x 8 felts).
         // The pre-execution struct starts at (1, 0) and the return struct at (1, 8).
@@ -874,7 +878,7 @@ mod tests {
             program_input: None,
         });
 
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment(); // Segment 0
         vm.add_memory_segment(); // Segment 1
         vm.add_memory_segment(); // Segment 2
@@ -965,4 +969,56 @@ mod tests {
             exec_scopes.get(vars::N_SELECTED_BUILTINS).expect("n_selected_builtins should be set");
         assert_eq!(n_selected_builtins, n_builtins);
     }
+<<<<<<< HEAD
+||||||| e0035ffc8
+
+    #[rstest(use_prev_hash, case(0), case(1))]
+    fn test_determine_use_prev_hash(use_prev_hash: i32) {
+        // This test checks that the determine_use_prev_hash hint works correctly.
+        // It sets up the VM state to before the hint is called, and checks that
+        // the use_prev_hash variable is set correctly after the hint is called in the VM's memory.
+        let mut vm = VirtualMachine::new(false, false);
+        vm.add_memory_segment();
+        vm.add_memory_segment();
+        vm.set_fp(1);
+        vm.set_ap(1);
+        let mut exec_scopes = ExecutionScopes::new();
+        exec_scopes.insert_value(vars::USE_PREV_HASH, use_prev_hash);
+        let ids_data = fill_ids_data_for_test(&["use_prev_hash"]);
+        let ap_tracking = ApTracking::new();
+        determine_use_prev_hash(&mut vm, &mut exec_scopes, &ids_data, &ap_tracking)
+            .expect("Hint failed unexpectedly");
+
+        // Check that the use_prev_hash variable is set correctly in the execution scope
+        assert_eq!(
+            vm.get_integer(Relocatable::from((1, 0))).unwrap().into_owned(),
+            Felt252::from(use_prev_hash)
+        );
+    }
+=======
+
+    #[rstest(use_prev_hash, case(0), case(1))]
+    fn test_determine_use_prev_hash(use_prev_hash: i32) {
+        // This test checks that the determine_use_prev_hash hint works correctly.
+        // It sets up the VM state to before the hint is called, and checks that
+        // the use_prev_hash variable is set correctly after the hint is called in the VM's memory.
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
+        vm.add_memory_segment();
+        vm.add_memory_segment();
+        vm.set_fp(1);
+        vm.set_ap(1);
+        let mut exec_scopes = ExecutionScopes::new();
+        exec_scopes.insert_value(vars::USE_PREV_HASH, use_prev_hash);
+        let ids_data = fill_ids_data_for_test(&["use_prev_hash"]);
+        let ap_tracking = ApTracking::new();
+        determine_use_prev_hash(&mut vm, &mut exec_scopes, &ids_data, &ap_tracking)
+            .expect("Hint failed unexpectedly");
+
+        // Check that the use_prev_hash variable is set correctly in the execution scope
+        assert_eq!(
+            vm.get_integer(Relocatable::from((1, 0))).unwrap().into_owned(),
+            Felt252::from(use_prev_hash)
+        );
+    }
+>>>>>>> origin/sharp-8.0
 }

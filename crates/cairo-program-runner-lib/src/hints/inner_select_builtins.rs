@@ -57,6 +57,7 @@ pub fn select_builtin(
 mod tests {
     use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::get_integer_from_var_name;
     use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use rstest::rstest;
     use starknet_types_core::felt::Felt as FieldElement252;
 
@@ -70,6 +71,7 @@ mod tests {
     /// - no builtins to select (n_builtins = 0 and encodings match)
     /// - no builtins to select and no match (n_builtins = 0 and encodings don't match)
     #[rstest]
+<<<<<<< HEAD
     #[case::should_select_builtin(FieldElement252::ONE, true)]
     #[case::should_not_select_builtin(FieldElement252::ZERO, false)]
     #[case::no_builtins(FieldElement252::ZERO, true)]
@@ -79,6 +81,21 @@ mod tests {
         #[case] should_select_builtin: bool,
     ) {
         let mut vm = VirtualMachine::new(false, false);
+||||||| e0035ffc8
+    #[case::should_select_builtin(Felt::ONE, true)]
+    #[case::should_not_select_builtin(Felt::ZERO, false)]
+    #[case::no_builtins(Felt::ZERO, true)]
+    #[case::no_builtins_and_no_match(Felt::ZERO, false)]
+    fn test_select_builtin(#[case] n_builtins: Felt, #[case] should_select_builtin: bool) {
+        let mut vm = VirtualMachine::new(false, false);
+=======
+    #[case::should_select_builtin(Felt::ONE, true)]
+    #[case::should_not_select_builtin(Felt::ZERO, false)]
+    #[case::no_builtins(Felt::ZERO, true)]
+    #[case::no_builtins_and_no_match(Felt::ZERO, false)]
+    fn test_select_builtin(#[case] n_builtins: Felt, #[case] should_select_builtin: bool) {
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
+>>>>>>> origin/sharp-8.0
 
         let builtin_value = 10;
         let expected_value = if should_select_builtin { builtin_value } else { builtin_value + 1 };

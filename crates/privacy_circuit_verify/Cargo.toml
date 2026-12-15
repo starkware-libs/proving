@@ -29,7 +29,25 @@ stwo.workspace = true
 
 [dev-dependencies]
 circuit-params.workspace = true
+<<<<<<< HEAD
 cairo-vm.workspace = true
+||||||| e0035ffc8
+cairo-vm = { workspace = true, features = [
+    "extensive_hints",
+    "mod_builtin",
+    "clap",
+] }
+ctor.workspace = true
+mockall.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+=======
+cairo-vm.workspace = true
+ctor.workspace = true
+mockall.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+>>>>>>> origin/sharp-8.0
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 privacy-prove.workspace = true
 stwo = { workspace = true, features = ["parallel"] }

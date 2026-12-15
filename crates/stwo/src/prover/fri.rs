@@ -1,5 +1,5 @@
 use hashbrown::HashMap;
-use itertools::Itertools;
+use itertools::{Itertools, zip_eq};
 use num_traits::Zero;
 use tracing::{Level, instrument, span};
 
@@ -98,6 +98,7 @@ pub struct FriProver<'a, B: FriOps + MerkleOpsLifted<MC::H>, MC: MerkleChannel> 
     first_layer: FriFirstLayerProver<'a, B, MC::H>,
     inner_layers: Vec<FriInnerLayerProver<B, MC::H>>,
     last_layer_poly: LinePoly,
+    fold_proofs_of_work: Vec<u64>,
 }
 impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel>
     FriProver<'a, B, MC>
@@ -109,6 +110,8 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
     /// Panics if:
     /// * The evaluation is not from a sufficiently low degree circle polynomial.
     /// * The evaluation domain is not a canonic circle domain.
+    /// * The FRI configuration is invalid (e.g. the blowup factor or fold step are too large for
+    ///   the evaluation domain).
     #[instrument(skip_all)]
     pub fn commit(
         channel: &mut MC::C,
@@ -117,52 +120,72 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
         twiddles: &TwiddleTree<B>,
     ) -> Self {
         assert!(column.domain.is_canonic(), "not canonic");
-
-        let first_layer = Self::commit_first_layer(channel, &params, column);
-        let (inner_layers, last_layer_evaluation) =
+        let first_layer = Self::commit_first_layer(channel, params.fold_step, column);
+        let (inner_layers, last_layer_evaluation, fold_proofs_of_work) =
             Self::commit_inner_layers(channel, params, column, twiddles);
         let last_layer_poly = Self::commit_last_layer(channel, params, last_layer_evaluation);
 
-        Self { params, first_layer, inner_layers, last_layer_poly }
+        Self { params, first_layer, inner_layers, last_layer_poly, fold_proofs_of_work }
     }
 
     /// Commits to the first FRI layer.
     fn commit_first_layer(
         channel: &mut MC::C,
-        params: &FriParams,
+        fold_step: u32,
         column: &'a SecureEvaluation<B, BitReversedOrder>,
     ) -> FriFirstLayerProver<'a, B, MC::H> {
+<<<<<<< HEAD
         // The circle-to-line fold is always equal to `params.fold_step`.
         // TODO(Leo): consider support for smaller steps.
         let layer = FriFirstLayerProver::new(column, params.fold_step);
         MC::mix_hash(channel, layer.merkle_tree.root());
+||||||| e0035ffc8
+        // The circle-to-line fold is always equal to `params.fold_step`.
+        // TODO(Leo): consider support for smaller steps.
+        let layer = FriFirstLayerProver::new(column, params.fold_step);
+        MC::mix_root(channel, layer.merkle_tree.root());
+=======
+        let layer = FriFirstLayerProver::new(column, fold_step);
+        MC::mix_root(channel, layer.merkle_tree.root());
+>>>>>>> origin/sharp-8.0
         layer
     }
 
     /// Builds and commits to the inner FRI layers (all layers except the first and last).
     ///
-    /// Returns all inner layers and the evaluation of the last layer.
+    /// Returns all inner layers, the evaluation of the last layer and the nonces of the folding
+    /// rounds' proofs of work.
+    #[expect(clippy::type_complexity)]
     fn commit_inner_layers(
         channel: &mut MC::C,
         params: FriParams,
         column: &SecureEvaluation<B, BitReversedOrder>,
         twiddles: &TwiddleTree<B>,
-    ) -> (Vec<FriInnerLayerProver<B, MC::H>>, LineEvaluation<B>) {
-        let mut layers = Vec::new();
-        let folding_alpha = channel.draw_secure_felt();
+    ) -> (Vec<FriInnerLayerProver<B, MC::H>>, LineEvaluation<B>, Vec<u64>) {
+        let mut fold_proofs_of_work = Vec::new();
+        let trace_log_size = column
+            .domain
+            .log_size()
+            .checked_sub(params.log_blowup_factor)
+            .expect("The evaluation domain is smaller than the blowup factor.");
+        let fold_steps = params.fold_steps(trace_log_size).expect("Invalid FRI configuration.");
+        let rounds_pow_bits = params.fold_rounds_pow_bits(trace_log_size);
+        let (&first_fold_step, inner_fold_steps) = fold_steps.split_first().unwrap();
+        let (&first_pow_bits, inner_pow_bits) = rounds_pow_bits.split_first().unwrap();
 
+        Self::grind_fold_proof_of_work(channel, first_pow_bits, &mut fold_proofs_of_work);
+        let folding_alpha = channel.draw_secure_felt();
         let mut layer_evaluation = B::fold_circle_into_line(column, folding_alpha, twiddles);
-        let mut line_log_size = layer_evaluation.domain().log_size();
 
         // Apply any additional line folds requested for the first stage.
-        if params.fold_step > 1 {
-            let extra_line_folds = params.fold_step - 1;
+        if first_fold_step > 1 {
+            let extra_line_folds = first_fold_step - 1;
             let alpha_sq_powers =
                 squared_alpha_powers(folding_alpha * folding_alpha, extra_line_folds);
             layer_evaluation = B::fold_line(&layer_evaluation, &alpha_sq_powers, twiddles);
-            line_log_size -= extra_line_folds;
         }
 
+<<<<<<< HEAD
         let last_layer_log_domain_size = params.last_layer_domain_size().ilog2();
         assert!(
             line_log_size >= last_layer_log_domain_size,
@@ -176,13 +199,34 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
         while line_log_size > last_layer_log_domain_size + params.fold_step {
             let layer = FriInnerLayerProver::new(layer_evaluation, params.fold_step);
             MC::mix_hash(channel, layer.merkle_tree.root());
+||||||| e0035ffc8
+        let last_layer_log_domain_size = params.last_layer_domain_size().ilog2();
+        assert!(
+            line_log_size >= last_layer_log_domain_size,
+            "The circle-to-line fold results in a smaller line domain than the last layer."
+        );
+        // If we're already at the last layer, there are no inner layers to compute.
+        if line_log_size == last_layer_log_domain_size {
+            return (layers, layer_evaluation);
+        }
+        // While we can, skip `params.fold_step` layers.
+        while line_log_size > last_layer_log_domain_size + params.fold_step {
+            let layer = FriInnerLayerProver::new(layer_evaluation, params.fold_step);
+            MC::mix_root(channel, layer.merkle_tree.root());
+=======
+        let mut layers = Vec::with_capacity(fold_steps.len() - 1);
+        for (&fold_step, &pow_bits) in zip_eq(inner_fold_steps, inner_pow_bits) {
+            let layer = FriInnerLayerProver::new(layer_evaluation, fold_step);
+            MC::mix_root(channel, layer.merkle_tree.root());
+            Self::grind_fold_proof_of_work(channel, pow_bits, &mut fold_proofs_of_work);
+>>>>>>> origin/sharp-8.0
             let folding_alpha = channel.draw_secure_felt();
-            let alpha_sq_powers = squared_alpha_powers(folding_alpha, params.fold_step);
+            let alpha_sq_powers = squared_alpha_powers(folding_alpha, fold_step);
             layer_evaluation = B::fold_line(&layer.evaluation, &alpha_sq_powers, twiddles);
             layers.push(layer);
-            line_log_size -= params.fold_step;
         }
 
+<<<<<<< HEAD
         // Do one last fold (of size 0 < k <= params.fold_step) to reach the correct size.
         let last_fold_step = line_log_size - last_layer_log_domain_size;
         let layer = FriInnerLayerProver::new(layer_evaluation, last_fold_step);
@@ -191,8 +235,38 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
         let alpha_sq_powers = squared_alpha_powers(folding_alpha, last_fold_step);
         layer_evaluation = B::fold_line(&layer.evaluation, &alpha_sq_powers, twiddles);
         layers.push(layer);
+||||||| e0035ffc8
+        // Do one last fold (of size 0 < k <= params.fold_step) to reach the correct size.
+        let last_fold_step = line_log_size - last_layer_log_domain_size;
+        let layer = FriInnerLayerProver::new(layer_evaluation, last_fold_step);
+        MC::mix_root(channel, layer.merkle_tree.root());
+        let folding_alpha = channel.draw_secure_felt();
+        let alpha_sq_powers = squared_alpha_powers(folding_alpha, last_fold_step);
+        layer_evaluation = B::fold_line(&layer.evaluation, &alpha_sq_powers, twiddles);
+        layers.push(layer);
+=======
+        (layers, layer_evaluation, fold_proofs_of_work)
+    }
+>>>>>>> origin/sharp-8.0
 
-        (layers, layer_evaluation)
+    /// Grinds `pow_bits` bits of proof of work for a folding round and mixes the nonce into the
+    /// channel, if `pow_bits` is nonzero. A round that grinds no bits produces no nonce and leaves
+    /// the channel untouched.
+    ///
+    /// Must be called after the round's layer commitment is mixed and before its folding alpha is
+    /// drawn.
+    fn grind_fold_proof_of_work(
+        channel: &mut MC::C,
+        pow_bits: u32,
+        fold_proofs_of_work: &mut Vec<u64>,
+    ) {
+        if pow_bits == 0 {
+            return;
+        }
+        let _span = span!(Level::INFO, "Grind", class = "Fold POW").entered();
+        let nonce = B::grind(channel, pow_bits);
+        channel.mix_u64(nonce);
+        fold_proofs_of_work.push(nonce);
     }
 
     /// Builds and commits to the last layer.
@@ -254,7 +328,7 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
         queries: &Queries,
         proof_of_work: u64,
     ) -> ExtendedFriProof<MC::H> {
-        let Self { params, first_layer, inner_layers, last_layer_poly } = self;
+        let Self { params, first_layer, inner_layers, last_layer_poly, fold_proofs_of_work } = self;
 
         let first_layer_proof = first_layer.decommit(queries, params.fold_step);
 
@@ -277,6 +351,7 @@ impl<'a, B: FriOps + MerkleOpsLifted<MC::H> + GrindOps<MC::C>, MC: MerkleChannel
                 inner_layers: inner_proofs,
                 last_layer_poly,
                 proof_of_work,
+                fold_proofs_of_work,
             },
             aux: FriProofAux { first_layer: first_layer_proof.aux, inner_layers: inner_layers_aux },
         }
@@ -471,7 +546,7 @@ mod tests {
     fn committing_high_degree_polynomial_fails() {
         const LOG_EXPECTED_BLOWUP_FACTOR: u32 = LOG_BLOWUP_FACTOR;
         const LOG_INVALID_BLOWUP_FACTOR: u32 = LOG_BLOWUP_FACTOR - 1;
-        let config = FriParams::new(0, 2, LOG_EXPECTED_BLOWUP_FACTOR, 3, 1);
+        let config = FriParams::new(0, 2, LOG_EXPECTED_BLOWUP_FACTOR, 3, 1, 0);
         let column = polynomial_evaluation(6, LOG_INVALID_BLOWUP_FACTOR);
         let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
 
@@ -483,7 +558,7 @@ mod tests {
     fn committing_column_from_invalid_domain_fails() {
         let invalid_domain = CircleDomain::new(Coset::new(CirclePointIndex::generator(), 3));
         assert!(!invalid_domain.is_canonic(), "must be an invalid domain");
-        let config = FriParams::new(0, 2, 2, 3, 1);
+        let config = FriParams::new(0, 2, 2, 3, 1, 0);
         let column = SecureEvaluation::new(
             invalid_domain,
             [SecureField::one(); 1 << 4].into_iter().collect(),
@@ -511,7 +586,7 @@ mod tests {
 
     #[test]
     fn test_fri_commit_decommit_with_jumps() {
-        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, 2);
+        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, 2, 0);
         let column = polynomial_evaluation(6, LOG_BLOWUP_FACTOR);
         let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
 
@@ -523,7 +598,7 @@ mod tests {
     #[test]
     fn test_fri_commit_decommit_with_packed_leaves() {
         for fold_step in 2..=4 {
-            let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, fold_step);
+            let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, fold_step, 0);
             let column = polynomial_evaluation(8, LOG_BLOWUP_FACTOR);
             let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
 
@@ -536,7 +611,7 @@ mod tests {
     #[test]
     fn test_fri_commit_decommit_with_packed_leaves_simd() {
         for fold_step in 2..=4 {
-            let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, fold_step);
+            let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, fold_step, 0);
             let cpu_eval = polynomial_evaluation(8, LOG_BLOWUP_FACTOR);
             let column = SecureEvaluation::new(
                 cpu_eval.domain,
@@ -559,7 +634,7 @@ mod tests {
         use crate::core::channel::Keccak256Channel;
         use crate::core::vcs_lifted::keccak256_merkle::Keccak256MerkleChannel;
 
-        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, 2);
+        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, 2, 0);
         let column = polynomial_evaluation(6, LOG_BLOWUP_FACTOR);
         let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
 
@@ -578,7 +653,7 @@ mod tests {
         use crate::core::channel::Keccak256Channel;
         use crate::core::vcs_lifted::keccak256_merkle::Keccak256MerkleChannel;
 
-        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, 2);
+        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, 3, 2, 0);
         let cpu_eval = polynomial_evaluation(8, LOG_BLOWUP_FACTOR);
         let column =
             SecureEvaluation::new(cpu_eval.domain, cpu_eval.values.to_vec().into_iter().collect());

@@ -115,10 +115,12 @@ fn render_multiverifier_consts(fri_params: FriParams, target_sizes: &ComponentSi
         log_last_layer_degree_bound,
         n_queries,
         fold_step,
+        fold_pow_bits,
     } = fri_params;
 
     let mut out = render_header(MULTIVERIFIER_CONSTS_HEADER);
     let w = &mut out;
+<<<<<<< HEAD
     writeln!(w, "use stwo_verifier_core::fri::FriParams;").unwrap();
     writeln!(w, "use crate::per_component::PerComponent;\n").unwrap();
     for line in [
@@ -138,14 +140,45 @@ fn render_multiverifier_consts(fri_params: FriParams, target_sizes: &ComponentSi
         pow_bits as usize + log_blowup_factor as usize * n_queries
     )
     .unwrap();
-    writeln!(w, "pub const CIRCUIT_FRI_PARAMS: FriParams = FriParams {{").unwrap();
+||||||| e0035ffc8
+    writeln!(w, "{MULTIVERIFIER_CONSTS_HEADER}\n").unwrap();
+    writeln!(w, "/// Expected FRI params of the multiverifier circuit's proof.").unwrap();
+    writeln!(w, "///").unwrap();
+    writeln!(w, "/// Pinned to the production registry's proof config, so the verifier accepts")
+        .unwrap();
+    writeln!(w, "/// only proofs produced with that canonical configuration. This pins").unwrap();
+    writeln!(w, "/// every FRI security parameter (a weaker config — fewer queries, smaller")
+        .unwrap();
+    writeln!(w, "/// blowup, or less proof-of-work — is rejected, independently of stwo's")
+        .unwrap();
+    writeln!(w, "/// `security_bits >= SECURITY_BITS` floor).").unwrap();
     writeln!(
         w,
-        "    pow_bits: {pow_bits}, log_blowup_factor: {log_blowup_factor}, \
-         log_last_layer_degree_bound: {log_last_layer_degree_bound}, n_queries: {n_queries}, \
-         fold_step: {fold_step},"
+        "/// Note `pow_bits + log_blowup_factor * n_queries = {pow_bits} + {log_blowup_factor} * \
+         {n_queries} = {} = SECURITY_BITS`.",
+        pow_bits as usize + log_blowup_factor as usize * n_queries
     )
     .unwrap();
+=======
+    writeln!(w, "{MULTIVERIFIER_CONSTS_HEADER}\n").unwrap();
+    writeln!(w, "/// Expected FRI params of the multiverifier circuit's proof.").unwrap();
+    writeln!(w, "///").unwrap();
+    writeln!(w, "/// Pinned to the production registry's proof config, so the verifier accepts")
+        .unwrap();
+    writeln!(w, "/// only proofs produced with that canonical configuration. This pins").unwrap();
+    writeln!(w, "/// every FRI security parameter (a weaker config — fewer queries, smaller")
+        .unwrap();
+    writeln!(w, "/// blowup, or less proof-of-work — is rejected, independently of stwo's")
+        .unwrap();
+    writeln!(w, "/// `security_bits >= SECURITY_BITS` floor).").unwrap();
+>>>>>>> origin/sharp-8.0
+    writeln!(w, "pub const CIRCUIT_FRI_PARAMS: FriParams = FriParams {{").unwrap();
+    writeln!(w, "    pow_bits: {pow_bits},").unwrap();
+    writeln!(w, "    log_blowup_factor: {log_blowup_factor},").unwrap();
+    writeln!(w, "    log_last_layer_degree_bound: {log_last_layer_degree_bound},").unwrap();
+    writeln!(w, "    n_queries: {n_queries},").unwrap();
+    writeln!(w, "    fold_step: {fold_step},").unwrap();
+    writeln!(w, "    fold_pow_bits: {fold_pow_bits},").unwrap();
     writeln!(w, "}};").unwrap();
     writeln!(w).unwrap();
     writeln!(w, "/// Each component's log size.").unwrap();

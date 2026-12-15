@@ -338,7 +338,12 @@ mod tests {
         BuiltinRunner, OutputBuiltinRunner, OutputBuiltinState,
     };
     use cairo_vm::vm::runners::cairo_pie::PublicMemoryPage;
+<<<<<<< HEAD
     use leaf_proof_format::{DigestHex, N_DIGEST_WORDS, PackedNode};
+||||||| e0035ffc8
+=======
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
+>>>>>>> origin/sharp-8.0
     use rstest::{fixture, rstest};
 
     use super::*;
@@ -455,7 +460,7 @@ mod tests {
         // the VM has a new output segment and the output builtin state is updated correctly.
         // The VM should have an output builtin with a new segment for the bootloader output,
         // and it should be accessible from the program IDs.
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.segments.add();
         vm.set_fp(1);
 
@@ -502,7 +507,7 @@ mod tests {
     fn test_prepare_simple_bootloader_output_segment_missing_input() {
         // Tests that prepare_simple_bootloader_output_segment fails when the bootloader input
         // variable is not set in the execution scopes.
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         let mut exec_scopes = ExecutionScopes::new();
         let ids_data = HashMap::<String, HintReference>::new();
         let ap_tracking = ApTracking::default();
@@ -530,7 +535,7 @@ mod tests {
     fn test_restore_bootloader_output() {
         // Tests that restore_bootloader_output correctly restores the output builtin state
         // from the execution scopes.
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         // The VM must have an existing output segment
         let output_segment = vm.add_memory_segment();
         let mut output_builtin_runner = OutputBuiltinRunner::new(true);
@@ -565,6 +570,7 @@ mod tests {
         }
     }
 
+<<<<<<< HEAD
     /// The bootloader's task is loaded with a segment for its output, and checked as it is
     /// loaded: a program hashed with poseidon that takes the bootloader's builtins.
     #[test]
@@ -580,6 +586,45 @@ mod tests {
             ("program_header", -2),
             ("task_output_start", -1),
         ]);
+||||||| e0035ffc8
+    #[rstest]
+    fn test_load_bootloader_config(bootloader_input: BootloaderInput) {
+        // Tests that load_bootloader_config correctly loads the bootloader configuration
+        // into the VM segments and execution scopes.
+        // It should create a new segment with the bootloader config, and the segment should
+        // hold pointers to the supported_simple_bootloader_hash_list segment,
+        // supported_cairo_verifier_program_hashes, and should hold the applicative bootloader
+        // program hash.
+
+        let config = bootloader_input.bootloader_config.clone();
+
+        let mut vm = VirtualMachine::new(false, false);
+        vm.segments.add();
+        vm.segments.add();
+        vm.set_fp(2);
+
+        let mut exec_scopes = ExecutionScopes::new();
+        let ids_data = fill_ids_data_for_test(&["bootloader_config"]);
+=======
+    #[rstest]
+    fn test_load_bootloader_config(bootloader_input: BootloaderInput) {
+        // Tests that load_bootloader_config correctly loads the bootloader configuration
+        // into the VM segments and execution scopes.
+        // It should create a new segment with the bootloader config, and the segment should
+        // hold pointers to the supported_simple_bootloader_hash_list segment,
+        // supported_cairo_verifier_program_hashes, and should hold the applicative bootloader
+        // program hash.
+
+        let config = bootloader_input.bootloader_config.clone();
+
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
+        vm.segments.add();
+        vm.segments.add();
+        vm.set_fp(2);
+
+        let mut exec_scopes = ExecutionScopes::new();
+        let ids_data = fill_ids_data_for_test(&["bootloader_config"]);
+>>>>>>> origin/sharp-8.0
         let ap_tracking = ApTracking::new();
         let load = |input: &serde_json::Value| {
             let mut vm = VirtualMachine::new(false, false);
@@ -627,6 +672,7 @@ mod tests {
         assert!(error.to_string().contains("the bootloader's builtins"), "{error}");
     }
 
+<<<<<<< HEAD
     /// The call hint points the output builtin at the task's output segment and enters the task's
     /// scope. The exit hint undoes both.
     #[test]
@@ -650,6 +696,129 @@ mod tests {
         output_builtin.initialize_segments(&mut vm.segments);
         let bootloader_output_base = output_builtin.base();
         vm.builtin_runners.push(BuiltinRunner::Output(output_builtin));
+||||||| e0035ffc8
+    #[rstest]
+    fn test_gen_arg() {
+        // Tests that gen_arg correctly generates a segment with the provided arguments.
+        // It should create a new segment and store the arguments in it.
+        // Tests both simple and nested arguments.
+        let mut vm = VirtualMachine::new(false, false);
+
+        let nested_args: Vec<Box<dyn Any>> =
+            vec![Box::new(MaybeRelocatable::from(128)), Box::new(MaybeRelocatable::from(42))];
+
+        let args: Vec<Box<dyn Any>> = vec![
+            Box::new(MaybeRelocatable::from(1001)),
+            Box::new(MaybeRelocatable::from(2048)),
+            Box::new(nested_args),
+        ];
+
+        let args_base: Relocatable = gen_arg(&mut vm, &args).expect("gen_args failed unexpectedly");
+
+        let values =
+            vm.segments.memory.get_integer_range(args_base, 2).expect("Loading values failed");
+
+        assert_eq!(*values[0], 1001.into());
+        assert_eq!(*values[1], 2048.into());
+
+        let nested_args_address: Relocatable = args_base.add(2i32).unwrap();
+        let nested_args_base = vm
+            .segments
+            .memory
+            .get_relocatable(nested_args_address)
+            .expect("Nested vector should be here");
+
+        let nested_values = vm
+            .segments
+            .memory
+            .get_integer_range(nested_args_base, 2)
+            .expect("Loading nested values failed");
+
+        assert_eq!(*nested_values[0], 128.into());
+        assert_eq!(*nested_values[1], 42.into());
+    }
+
+    #[rstest]
+    fn test_enter_packed_output_scope() {
+        // Tests that enter_packed_output_scope correctly enters a new scope with the packed output
+        // and updates the execution scopes accordingly.
+        // The entered scope should contain the packed_outputs.
+        let mut vm = VirtualMachine::new(false, false);
+
+        // Set n_subtasks to 2
+        vm.set_fp(1);
+        vm.segments.add();
+        vm.segments.add();
+        let _ = vm
+            .segments
+            .load_data(Relocatable::from((1, 0)), &[MaybeRelocatable::Int(Felt252::from(2))]);
+
+        let ids_data = fill_ids_data_for_test(&["n_subtasks"]);
+
+        let ap_tracking = ApTracking::default();
+
+=======
+    #[rstest]
+    fn test_gen_arg() {
+        // Tests that gen_arg correctly generates a segment with the provided arguments.
+        // It should create a new segment and store the arguments in it.
+        // Tests both simple and nested arguments.
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
+
+        let nested_args: Vec<Box<dyn Any>> =
+            vec![Box::new(MaybeRelocatable::from(128)), Box::new(MaybeRelocatable::from(42))];
+
+        let args: Vec<Box<dyn Any>> = vec![
+            Box::new(MaybeRelocatable::from(1001)),
+            Box::new(MaybeRelocatable::from(2048)),
+            Box::new(nested_args),
+        ];
+
+        let args_base: Relocatable = gen_arg(&mut vm, &args).expect("gen_args failed unexpectedly");
+
+        let values =
+            vm.segments.memory.get_integer_range(args_base, 2).expect("Loading values failed");
+
+        assert_eq!(*values[0], 1001.into());
+        assert_eq!(*values[1], 2048.into());
+
+        let nested_args_address: Relocatable = args_base.add(2i32).unwrap();
+        let nested_args_base = vm
+            .segments
+            .memory
+            .get_relocatable(nested_args_address)
+            .expect("Nested vector should be here");
+
+        let nested_values = vm
+            .segments
+            .memory
+            .get_integer_range(nested_args_base, 2)
+            .expect("Loading nested values failed");
+
+        assert_eq!(*nested_values[0], 128.into());
+        assert_eq!(*nested_values[1], 42.into());
+    }
+
+    #[rstest]
+    fn test_enter_packed_output_scope() {
+        // Tests that enter_packed_output_scope correctly enters a new scope with the packed output
+        // and updates the execution scopes accordingly.
+        // The entered scope should contain the packed_outputs.
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
+
+        // Set n_subtasks to 2
+        vm.set_fp(1);
+        vm.segments.add();
+        vm.segments.add();
+        let _ = vm
+            .segments
+            .load_data(Relocatable::from((1, 0)), &[MaybeRelocatable::Int(Felt252::from(2))]);
+
+        let ids_data = fill_ids_data_for_test(&["n_subtasks"]);
+
+        let ap_tracking = ApTracking::default();
+
+>>>>>>> origin/sharp-8.0
         let mut exec_scopes = ExecutionScopes::new();
         exec_scopes.insert_value(PROGRAM_INPUT, ProgramInput::Json(input.to_string()));
         load_bootloader_task(&mut vm, &mut exec_scopes, &ids_data, &ap_tracking).unwrap();
@@ -695,6 +864,7 @@ mod tests {
         load_fold_tree_bootloader_input(&mut vm, &mut exec_scopes, &ids_data, &ap_tracking)
             .expect("Hint failed unexpectedly");
 
+<<<<<<< HEAD
         let loaded: FoldTreeBootloaderInput =
             exec_scopes.get(vars::FOLD_TREE_BOOTLOADER_INPUT).unwrap();
         assert_eq!(loaded.unpacker_config, config);
@@ -708,7 +878,117 @@ mod tests {
         assert_eq!(
             *vm.get_integer((config_ptr + 4u32).unwrap()).unwrap(),
             config.root_circuit_hash
+||||||| e0035ffc8
+        // Check that we entered a new scope
+        assert_eq!(exec_scopes.data.len(), 2);
+        assert_eq!(exec_scopes.data[1].len(), 1);
+
+        let packed_output =
+            exec_scopes.get(vars::PACKED_OUTPUT).expect("PACKED_OUTPUT not present in scope");
+
+        assert!(matches!(packed_output, PackedOutput::Composite(_)));
+    }
+
+    #[test]
+    fn test_is_plain_packed_output() {
+        // Tests that is_plain_packed_output correctly checks if the packed output is plain
+        // and stores the result in the VM memory at the current AP.
+        let mut vm = VirtualMachine::new(false, false);
+        vm.segments.add();
+        vm.segments.add();
+
+        let mut exec_scopes = ExecutionScopes::new();
+
+        fn is_plain(
+            vm: &mut VirtualMachine,
+            exec_scopes: &mut ExecutionScopes,
+            packed_output: PackedOutput,
+        ) -> bool {
+            exec_scopes.insert_value(vars::PACKED_OUTPUT, packed_output);
+            is_plain_packed_output(vm, exec_scopes).expect("Hint failed unexpectedly");
+            let result = vm.segments.memory.get_integer(vm.get_ap()).unwrap();
+
+            result.into_owned() != Felt252::from(0)
+        }
+
+        let plain_packed_output = PackedOutput::Plain;
+        let composite_packed_output = PackedOutput::Composite(CompositePackedOutput::default());
+
+        assert!(is_plain(&mut vm, &mut exec_scopes, plain_packed_output));
+
+        // Increment AP to avoid an inconsistent memory error writing in the same slot
+        let current_ap = vm.get_ap().offset;
+        vm.set_ap(current_ap + 1);
+        assert!(!is_plain(&mut vm, &mut exec_scopes, composite_packed_output));
+    }
+
+    #[test]
+    fn test_save_output_pointer() {
+        // Tests that save_output_pointer correctly saves the output pointer in the execution
+        // scopes.
+        let mut vm = VirtualMachine::new(false, false);
+        vm.segments.add();
+        vm.segments.add();
+        let _ = vm.segments.load_data(
+            Relocatable::from((1, 0)),
+            &[(MaybeRelocatable::RelocatableValue(Relocatable::from((0, 0))))],
+=======
+        // Check that we entered a new scope
+        assert_eq!(exec_scopes.data.len(), 2);
+        assert_eq!(exec_scopes.data[1].len(), 1);
+
+        let packed_output =
+            exec_scopes.get(vars::PACKED_OUTPUT).expect("PACKED_OUTPUT not present in scope");
+
+        assert!(matches!(packed_output, PackedOutput::Composite(_)));
+    }
+
+    #[test]
+    fn test_is_plain_packed_output() {
+        // Tests that is_plain_packed_output correctly checks if the packed output is plain
+        // and stores the result in the VM memory at the current AP.
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
+        vm.segments.add();
+        vm.segments.add();
+
+        let mut exec_scopes = ExecutionScopes::new();
+
+        fn is_plain(
+            vm: &mut VirtualMachine,
+            exec_scopes: &mut ExecutionScopes,
+            packed_output: PackedOutput,
+        ) -> bool {
+            exec_scopes.insert_value(vars::PACKED_OUTPUT, packed_output);
+            is_plain_packed_output(vm, exec_scopes).expect("Hint failed unexpectedly");
+            let result = vm.segments.memory.get_integer(vm.get_ap()).unwrap();
+
+            result.into_owned() != Felt252::from(0)
+        }
+
+        let plain_packed_output = PackedOutput::Plain;
+        let composite_packed_output = PackedOutput::Composite(CompositePackedOutput::default());
+
+        assert!(is_plain(&mut vm, &mut exec_scopes, plain_packed_output));
+
+        // Increment AP to avoid an inconsistent memory error writing in the same slot
+        let current_ap = vm.get_ap().offset;
+        vm.set_ap(current_ap + 1);
+        assert!(!is_plain(&mut vm, &mut exec_scopes, composite_packed_output));
+    }
+
+    #[test]
+    fn test_save_output_pointer() {
+        // Tests that save_output_pointer correctly saves the output pointer in the execution
+        // scopes.
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
+        vm.segments.add();
+        vm.segments.add();
+        let _ = vm.segments.load_data(
+            Relocatable::from((1, 0)),
+            &[(MaybeRelocatable::RelocatableValue(Relocatable::from((0, 0))))],
+>>>>>>> origin/sharp-8.0
         );
+<<<<<<< HEAD
         for (offset, hashes) in
             [(0u32, &config.multiverifier_hashes), (2, &config.leaf_verifier_hashes)]
         {
@@ -726,10 +1006,152 @@ mod tests {
             let expected: Vec<FieldElement252> =
                 hashes.iter().flat_map(|hash| hash.0).map(FieldElement252::from).collect();
             assert_eq!(words, expected, "list at config offset {offset} mismatch");
+||||||| e0035ffc8
+
+        let mut hint_ref = HintReference::new(0, 0, true, false, true);
+        hint_ref.offset2 = OffsetValue::Value(2);
+        let ids_data = HashMap::from([("output_ptr".to_string(), hint_ref)]);
+
+        let mut exec_scopes = ExecutionScopes::new();
+
+        let hint_data =
+            HintProcessorData::new_default(String::from(BOOTLOADER_SAVE_OUTPUT_POINTER), ids_data);
+        let mut hint_processor = MinimalBootloaderHintProcessor::new();
+        assert!(matches!(
+            hint_processor.execute_hint(&mut vm, &mut exec_scopes, &any_box!(hint_data),),
+            Ok(())
+        ));
+
+        let output_ptr = exec_scopes.get::<Relocatable>("output_start");
+        assert!(matches!(
+            output_ptr,
+            Ok(x) if x == Relocatable::from((0, 2))
+        ));
+    }
+
+    #[test]
+    fn test_save_packed_outputs() {
+        // Tests that save_packed_outputs correctly saves the packed outputs from the bootloader
+        // input into the execution scopes.
+        let packed_outputs = vec![PackedOutput::Plain, PackedOutput::Plain, PackedOutput::Plain];
+
+        let bootloader_input = BootloaderInput {
+            simple_bootloader_input: SimpleBootloaderInput {
+                fact_topologies_path: None,
+                single_page: false,
+                tasks: vec![],
+            },
+            bootloader_config: BootloaderConfig {
+                supported_simple_bootloader_hash_list: vec![Felt252::from(1234)],
+                supported_cairo_verifier_program_hashes: Default::default(),
+                circuit_applicative_bootloader_program_hash: Felt252::from(2222),
+                circuit_applicative_config_commitment: Felt252::from(2223),
+            },
+            packed_outputs: packed_outputs.clone(),
+        };
+
+        let mut vm: VirtualMachine = VirtualMachine::new(false, false);
+        let mut exec_scopes = ExecutionScopes::new();
+
+        exec_scopes.insert_box("bootloader_input", Box::new(bootloader_input.clone()));
+
+        let hint_data = HintProcessorData::new_default(
+            String::from(BOOTLOADER_SAVE_PACKED_OUTPUTS),
+            HashMap::new(),
+        );
+        let mut hint_processor = MinimalBootloaderHintProcessor::new();
+        assert!(matches!(
+            hint_processor.execute_hint(&mut vm, &mut exec_scopes, &any_box!(hint_data),),
+            Ok(())
+        ));
+
+        let saved_packed_outputs = exec_scopes.get::<Vec<PackedOutput>>("packed_outputs");
+
+        let expected = &packed_outputs;
+        match saved_packed_outputs {
+            Ok(ref actual) => {
+                assert_eq!(actual.len(), expected.len());
+                for (i, item) in actual.iter().enumerate() {
+                    assert_eq!(item, &expected[i]);
+                }
+            }
+            other => panic!("Expected Ok(Vec<PackedOutput>), got {other:?}"),
+=======
+
+        let mut hint_ref = HintReference::new(0, 0, true, false, true);
+        hint_ref.offset2 = OffsetValue::Value(2);
+        let ids_data = HashMap::from([("output_ptr".to_string(), hint_ref)]);
+
+        let mut exec_scopes = ExecutionScopes::new();
+
+        let hint_data =
+            HintProcessorData::new_default(String::from(BOOTLOADER_SAVE_OUTPUT_POINTER), ids_data);
+        let mut hint_processor = MinimalBootloaderHintProcessor::new();
+        assert!(matches!(
+            hint_processor.execute_hint(&mut vm, &mut exec_scopes, &any_box!(hint_data),),
+            Ok(())
+        ));
+
+        let output_ptr = exec_scopes.get::<Relocatable>("output_start");
+        assert!(matches!(
+            output_ptr,
+            Ok(x) if x == Relocatable::from((0, 2))
+        ));
+    }
+
+    #[test]
+    fn test_save_packed_outputs() {
+        // Tests that save_packed_outputs correctly saves the packed outputs from the bootloader
+        // input into the execution scopes.
+        let packed_outputs = vec![PackedOutput::Plain, PackedOutput::Plain, PackedOutput::Plain];
+
+        let bootloader_input = BootloaderInput {
+            simple_bootloader_input: SimpleBootloaderInput {
+                fact_topologies_path: None,
+                single_page: false,
+                tasks: vec![],
+            },
+            bootloader_config: BootloaderConfig {
+                supported_simple_bootloader_hash_list: vec![Felt252::from(1234)],
+                supported_cairo_verifier_program_hashes: Default::default(),
+                circuit_applicative_bootloader_program_hash: Felt252::from(2222),
+                circuit_applicative_config_commitment: Felt252::from(2223),
+            },
+            packed_outputs: packed_outputs.clone(),
+        };
+
+        let mut vm: VirtualMachine = VirtualMachine::new(&VirtualMachineConfig::default());
+        let mut exec_scopes = ExecutionScopes::new();
+
+        exec_scopes.insert_box("bootloader_input", Box::new(bootloader_input.clone()));
+
+        let hint_data = HintProcessorData::new_default(
+            String::from(BOOTLOADER_SAVE_PACKED_OUTPUTS),
+            HashMap::new(),
+        );
+        let mut hint_processor = MinimalBootloaderHintProcessor::new();
+        assert!(matches!(
+            hint_processor.execute_hint(&mut vm, &mut exec_scopes, &any_box!(hint_data),),
+            Ok(())
+        ));
+
+        let saved_packed_outputs = exec_scopes.get::<Vec<PackedOutput>>("packed_outputs");
+
+        let expected = &packed_outputs;
+        match saved_packed_outputs {
+            Ok(ref actual) => {
+                assert_eq!(actual.len(), expected.len());
+                for (i, item) in actual.iter().enumerate() {
+                    assert_eq!(item, &expected[i]);
+                }
+            }
+            other => panic!("Expected Ok(Vec<PackedOutput>), got {other:?}"),
+>>>>>>> origin/sharp-8.0
         }
     }
 
     #[rstest]
+<<<<<<< HEAD
     fn test_load_fold_tree_bootloader_input_rejects_a_non_poseidon_verifier_task(
         fold_tree_bootloader_input: FoldTreeBootloaderInput,
     ) {
@@ -787,6 +1209,21 @@ mod tests {
         n_tasks: usize,
     ) -> (VirtualMachine, ExecutionScopes, HashMap<String, HintReference>, ApTracking) {
         let (mut vm, ids_data, ap_tracking) = vm_with_ids(&["output_ptr"]);
+||||||| e0035ffc8
+    fn test_compute_and_configure_fact_topologies(bootloader_input: BootloaderInput) {
+        // Tests that compute_and_configure_fact_topologies correctly computes the fact topologies
+        // based on the packed outputs and fact topologies, and configures the output builtin state
+        // accordingly. It should update the output_start and the output builtin state with the
+        // computed fact topologies.
+        let mut vm: VirtualMachine = VirtualMachine::new(false, false);
+=======
+    fn test_compute_and_configure_fact_topologies(bootloader_input: BootloaderInput) {
+        // Tests that compute_and_configure_fact_topologies correctly computes the fact topologies
+        // based on the packed outputs and fact topologies, and configures the output builtin state
+        // accordingly. It should update the output_start and the output builtin state with the
+        // computed fact topologies.
+        let mut vm: VirtualMachine = VirtualMachine::new(&VirtualMachineConfig::default());
+>>>>>>> origin/sharp-8.0
         let mut output_builtin = OutputBuiltinRunner::new(true);
         output_builtin.initialize_segments(&mut vm.segments);
         vm.builtin_runners.push(BuiltinRunner::Output(output_builtin.clone()));
@@ -829,7 +1266,173 @@ mod tests {
         );
     }
 
+<<<<<<< HEAD
     /// The topologies must match the task outputs in count, each covering its task's output.
+||||||| e0035ffc8
+    #[test]
+    fn test_set_packed_output_to_subtasks() {
+        // Tests that set_packed_output_to_subtasks correctly sets the packed outputs to the
+        // subtasks from the packed output in the execution scopes.
+        let mut vm: VirtualMachine = VirtualMachine::new(false, false);
+        let mut exec_scopes = ExecutionScopes::new();
+
+        let subtasks =
+            vec![PackedOutput::Plain, PackedOutput::Composite(CompositePackedOutput::default())];
+        exec_scopes.insert_value(
+            vars::PACKED_OUTPUT,
+            PackedOutput::Composite(CompositePackedOutput {
+                outputs: vec![],
+                subtasks: subtasks.clone(),
+                fact_topologies: vec![],
+            }),
+        );
+
+        let hint_data = HintProcessorData::new_default(
+            String::from(BOOTLOADER_SET_PACKED_OUTPUT_TO_SUBTASKS),
+            HashMap::new(),
+        );
+        let mut hint_processor = MinimalBootloaderHintProcessor::new();
+        assert!(matches!(
+            hint_processor.execute_hint(&mut vm, &mut exec_scopes, &any_box!(hint_data),),
+            Ok(())
+        ));
+
+        let packed_outputs: Vec<PackedOutput> = exec_scopes.get(vars::PACKED_OUTPUTS).unwrap();
+        assert_eq!(packed_outputs, subtasks);
+    }
+
+    #[test]
+    fn test_guess_pre_image_of_subtasks_output_hash() {
+        // Tests that guess_pre_image_of_subtasks_output_hash correctly computes the pre-image of
+        // the subtasks output hash and sets the nested_subtasks_output_len and nested_subtasks
+        // output in the VM segments.
+        let mut vm: VirtualMachine = VirtualMachine::new(false, false);
+        vm.segments.add();
+        vm.segments.add();
+        vm.set_fp(2);
+
+        let ids_data =
+            fill_ids_data_for_test(&["nested_subtasks_output_len", "nested_subtasks_output"]);
+
+        let mut exec_scopes = ExecutionScopes::new();
+
+        exec_scopes.insert_box(
+            "packed_output",
+            Box::new(PackedOutput::Composite(CompositePackedOutput {
+                outputs: vec![Felt252::from(42)],
+                subtasks: vec![],
+                fact_topologies: vec![],
+            })),
+        );
+
+        let hint_data = HintProcessorData::new_default(
+            String::from(BOOTLOADER_GUESS_PRE_IMAGE_OF_SUBTASKS_OUTPUT_HASH),
+            ids_data.clone(),
+        );
+        let ap_tracking = ApTracking::new();
+        let mut hint_processor = MinimalBootloaderHintProcessor::new();
+
+        assert!(matches!(
+            hint_processor.execute_hint(&mut vm, &mut exec_scopes, &any_box!(hint_data),),
+            Ok(())
+        ));
+
+        let nested_subtasks_output_len =
+            get_integer_from_var_name("nested_subtasks_output_len", &vm, &ids_data, &ap_tracking)
+                .expect("nested_subtasks_output_len should be set");
+
+        assert_eq!(nested_subtasks_output_len, 1.into());
+
+        let nested_subtasks_output =
+            get_ptr_from_var_name("nested_subtasks_output", &vm, &ids_data, &ap_tracking)
+                .expect("nested_subtasks_output should be set");
+        let arg = vm.get_integer(nested_subtasks_output).unwrap().into_owned();
+        assert_eq!(arg, Felt252::from(42));
+    }
+
+=======
+    #[test]
+    fn test_set_packed_output_to_subtasks() {
+        // Tests that set_packed_output_to_subtasks correctly sets the packed outputs to the
+        // subtasks from the packed output in the execution scopes.
+        let mut vm: VirtualMachine = VirtualMachine::new(&VirtualMachineConfig::default());
+        let mut exec_scopes = ExecutionScopes::new();
+
+        let subtasks =
+            vec![PackedOutput::Plain, PackedOutput::Composite(CompositePackedOutput::default())];
+        exec_scopes.insert_value(
+            vars::PACKED_OUTPUT,
+            PackedOutput::Composite(CompositePackedOutput {
+                outputs: vec![],
+                subtasks: subtasks.clone(),
+                fact_topologies: vec![],
+            }),
+        );
+
+        let hint_data = HintProcessorData::new_default(
+            String::from(BOOTLOADER_SET_PACKED_OUTPUT_TO_SUBTASKS),
+            HashMap::new(),
+        );
+        let mut hint_processor = MinimalBootloaderHintProcessor::new();
+        assert!(matches!(
+            hint_processor.execute_hint(&mut vm, &mut exec_scopes, &any_box!(hint_data),),
+            Ok(())
+        ));
+
+        let packed_outputs: Vec<PackedOutput> = exec_scopes.get(vars::PACKED_OUTPUTS).unwrap();
+        assert_eq!(packed_outputs, subtasks);
+    }
+
+    #[test]
+    fn test_guess_pre_image_of_subtasks_output_hash() {
+        // Tests that guess_pre_image_of_subtasks_output_hash correctly computes the pre-image of
+        // the subtasks output hash and sets the nested_subtasks_output_len and nested_subtasks
+        // output in the VM segments.
+        let mut vm: VirtualMachine = VirtualMachine::new(&VirtualMachineConfig::default());
+        vm.segments.add();
+        vm.segments.add();
+        vm.set_fp(2);
+
+        let ids_data =
+            fill_ids_data_for_test(&["nested_subtasks_output_len", "nested_subtasks_output"]);
+
+        let mut exec_scopes = ExecutionScopes::new();
+
+        exec_scopes.insert_box(
+            "packed_output",
+            Box::new(PackedOutput::Composite(CompositePackedOutput {
+                outputs: vec![Felt252::from(42)],
+                subtasks: vec![],
+                fact_topologies: vec![],
+            })),
+        );
+
+        let hint_data = HintProcessorData::new_default(
+            String::from(BOOTLOADER_GUESS_PRE_IMAGE_OF_SUBTASKS_OUTPUT_HASH),
+            ids_data.clone(),
+        );
+        let ap_tracking = ApTracking::new();
+        let mut hint_processor = MinimalBootloaderHintProcessor::new();
+
+        assert!(matches!(
+            hint_processor.execute_hint(&mut vm, &mut exec_scopes, &any_box!(hint_data),),
+            Ok(())
+        ));
+
+        let nested_subtasks_output_len =
+            get_integer_from_var_name("nested_subtasks_output_len", &vm, &ids_data, &ap_tracking)
+                .expect("nested_subtasks_output_len should be set");
+
+        assert_eq!(nested_subtasks_output_len, 1.into());
+
+        let nested_subtasks_output =
+            get_ptr_from_var_name("nested_subtasks_output", &vm, &ids_data, &ap_tracking)
+                .expect("nested_subtasks_output should be set");
+        let arg = vm.get_integer(nested_subtasks_output).unwrap().into_owned();
+        assert_eq!(arg, Felt252::from(42));
+    }
+
+>>>>>>> origin/sharp-8.0
     #[rstest]
     fn test_compute_and_configure_fact_topologies_checks_tasks(
         mut bootloader_input: BootloaderInput,
@@ -864,7 +1467,7 @@ mod tests {
     fn test_assert_program_address(#[case] expect_fail: bool) {
         // Tests that assert_program_address correctly checks the program address
         // and returns an error if the program address is incorrect.
-        let mut vm: VirtualMachine = VirtualMachine::new(false, false);
+        let mut vm: VirtualMachine = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.segments.add();
         vm.segments.add();
         vm.set_fp(2);

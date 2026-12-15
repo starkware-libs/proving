@@ -84,11 +84,11 @@ fn test_regression_cairo_and_multiverifier_component_log_sizes() {
 
     let cairo_component_sizes = compute_padded_sizes(&novalue_cairo_context);
     let expected_sizes = ComponentSizes {
-        eq: 1 << 17,
+        eq: 1 << 18,
         qm31_ops: 1 << 21,
         m31_to_u32: 1 << 18,
         triple_xor: 1 << 17,
-        blake_g_gate: 1 << 20,
+        blake_g_gate: 1 << 21,
     };
     assert_eq!(cairo_component_sizes, expected_sizes);
 

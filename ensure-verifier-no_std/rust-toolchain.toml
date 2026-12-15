@@ -2,7 +2,7 @@
 # source of truth for the stable toolchain version in the repo. CI, scripts and other tooling
 # should take it from here.
 [toolchain]
-channel = "1.94.0"
+channel = "1.95.0"
 components = ["rustfmt", "clippy"]
 targets = ["wasm32-unknown-unknown"]
 profile = "minimal"

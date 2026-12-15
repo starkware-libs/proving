@@ -294,7 +294,7 @@ mod tests {
             .parse::<u32>()
             .unwrap();
         let config = PcsConfig::from_fri_config(FriConfig {
-            params: FriParams::new(10, 5, 4, 64, 1),
+            params: FriParams::new(10, 5, 4, 64, 1, 6),
             trace_log_size: log_n_instances,
         });
 

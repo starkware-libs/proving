@@ -11,6 +11,17 @@ on:
   workflow_dispatch:
     inputs: *crate_group_input
 
+<<<<<<< HEAD
+||||||| e0035ffc8
+env:
+  STABLE_VERSION: "1.94.0"
+  NIGHTLY_VERSION: "nightly-2026-01-15"
+
+=======
+env:
+  NIGHTLY_VERSION: "nightly-2026-11-30"
+
+>>>>>>> origin/sharp-8.0
 jobs:
   tests:
     runs-on: namespace-profile-starkware-libs-proving-dev-xlarge-ubuntu-24-04-amd64
@@ -27,7 +38,13 @@ jobs:
       - name: Install Rust toolchain
         uses: ./.github/actions/setup-rust
         with:
+<<<<<<< HEAD
           toolchain: nightly
+||||||| e0035ffc8
+          toolchain: ${{ env.STABLE_VERSION }}
+=======
+          toolchain: ${{ env.NIGHTLY_VERSION }}
+>>>>>>> origin/sharp-8.0
       - name: Install latest nextest release
         uses: taiki-e/install-action@3d7d7cd5ac7f994c1892ae0c06165095b9139094 # v2
         with:
@@ -60,7 +77,13 @@ jobs:
       - name: Install Rust toolchain
         uses: ./.github/actions/setup-rust
         with:
+<<<<<<< HEAD
           toolchain: nightly
+||||||| e0035ffc8
+          toolchain: ${{ env.STABLE_VERSION }}
+=======
+          toolchain: ${{ env.NIGHTLY_VERSION }}
+>>>>>>> origin/sharp-8.0
       - name: Install latest nextest release
         uses: taiki-e/install-action@3d7d7cd5ac7f994c1892ae0c06165095b9139094 # v2
         with:
@@ -93,7 +116,9 @@ jobs:
           components: rust-src
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - name: Build stwo_cairo_prover for wasm64
-        run: RUSTFLAGS='--cfg getrandom_backend="custom"' cargo check --target wasm64-unknown-unknown -Z build-std=std,panic_abort -p stwo-cairo-prover --release
+        # cairo-vm v4.0.2 depends indirectly on zlib-rs which uses the unstable `simd_wasm64` feature.
+        # TODO(Leo): Drop -Zcrate-attr=feature(simd_wasm64) once that feature stabilizes or zlib-rs drops its use.
+        run: RUSTFLAGS='--cfg getrandom_backend="custom" -Zcrate-attr=feature(simd_wasm64)' cargo check --target wasm64-unknown-unknown -Z build-std=std,panic_abort -p stwo-cairo-prover --release
 
   cairo-air-wasm:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64

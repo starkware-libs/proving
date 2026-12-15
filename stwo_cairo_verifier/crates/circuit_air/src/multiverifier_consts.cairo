@@ -14,21 +14,47 @@ use crate::per_component::PerComponent;
 
 /// Expected FRI params of the multiverifier circuit's proof, a tree's root.
 ///
+<<<<<<< HEAD
 /// Pinned to the production registry's `cairo_verifier_root` config, so only roots
 /// produced with that configuration are accepted. This pins every FRI security
 /// parameter: a weaker config, with fewer queries, a smaller blowup or less proof-of-work,
 /// is rejected, independently of stwo's `security_bits >= SECURITY_BITS` floor.
 /// Note `pow_bits + log_blowup_factor * n_queries = 24 + 3 * 24 = 96 = SECURITY_BITS`.
+||||||| e0035ffc8
+/// Pinned to the production registry's proof config, so the verifier accepts
+/// only proofs produced with that canonical configuration. This pins
+/// every FRI security parameter (a weaker config — fewer queries, smaller
+/// blowup, or less proof-of-work — is rejected, independently of stwo's
+/// `security_bits >= SECURITY_BITS` floor).
+/// Note `pow_bits + log_blowup_factor * n_queries = 26 + 1 * 70 = 96 = SECURITY_BITS`.
+=======
+/// Pinned to the production registry's proof config, so the verifier accepts
+/// only proofs produced with that canonical configuration. This pins
+/// every FRI security parameter (a weaker config — fewer queries, smaller
+/// blowup, or less proof-of-work — is rejected, independently of stwo's
+/// `security_bits >= SECURITY_BITS` floor).
+>>>>>>> origin/sharp-8.0
 pub const CIRCUIT_FRI_PARAMS: FriParams = FriParams {
+<<<<<<< HEAD
     pow_bits: 24, log_blowup_factor: 3, log_last_layer_degree_bound: 0, n_queries: 24, fold_step: 4,
+||||||| e0035ffc8
+    pow_bits: 26, log_blowup_factor: 1, log_last_layer_degree_bound: 0, n_queries: 70, fold_step: 4,
+=======
+    pow_bits: 26,
+    log_blowup_factor: 1,
+    log_last_layer_degree_bound: 0,
+    n_queries: 91,
+    fold_step: 4,
+    fold_pow_bits: 24,
+>>>>>>> origin/sharp-8.0
 };
 
 /// Each component's log size.
 pub const COMPONENT_LOG_SIZES: PerComponent<u32> = PerComponent {
     eq: 20,
     qm_31_ops: 23,
-    triple_xor: 19,
-    m_31_to_u_32: 20,
+    triple_xor: 20,
+    m_31_to_u_32: 21,
     blake_g_gate: 23,
     verify_bitwise_xor_8: 16,
     verify_bitwise_xor_12: 20,
@@ -57,19 +83,19 @@ pub const PREPROCESSED_COLUMN_LOG_SIZES: [u32; 45] = [
     COMPONENT_LOG_SIZES.verify_bitwise_xor_9, // bitwise_xor_9_0
     COMPONENT_LOG_SIZES.verify_bitwise_xor_9, // bitwise_xor_9_1
     COMPONENT_LOG_SIZES.verify_bitwise_xor_9, // bitwise_xor_9_2
+    COMPONENT_LOG_SIZES.eq, // eq_in0_address
+    COMPONENT_LOG_SIZES.eq, // eq_in1_address
     COMPONENT_LOG_SIZES.triple_xor, // triple_xor_input_addr_0
     COMPONENT_LOG_SIZES.triple_xor, // triple_xor_input_addr_1
     COMPONENT_LOG_SIZES.triple_xor, // triple_xor_input_addr_2
     COMPONENT_LOG_SIZES.triple_xor, // triple_xor_output_addr
     COMPONENT_LOG_SIZES.triple_xor, // triple_xor_multiplicity
-    COMPONENT_LOG_SIZES.eq, // eq_in0_address
-    COMPONENT_LOG_SIZES.eq, // eq_in1_address
-    COMPONENT_LOG_SIZES.m_31_to_u_32, // m31_to_u32_input_addr
-    COMPONENT_LOG_SIZES.m_31_to_u_32, // m31_to_u32_output_addr
-    COMPONENT_LOG_SIZES.m_31_to_u_32, // m31_to_u32_multiplicity
     COMPONENT_LOG_SIZES.verify_bitwise_xor_12, // bitwise_xor_10_0
     COMPONENT_LOG_SIZES.verify_bitwise_xor_12, // bitwise_xor_10_1
     COMPONENT_LOG_SIZES.verify_bitwise_xor_12, // bitwise_xor_10_2
+    COMPONENT_LOG_SIZES.m_31_to_u_32, // m31_to_u32_input_addr
+    COMPONENT_LOG_SIZES.m_31_to_u_32, // m31_to_u32_output_addr
+    COMPONENT_LOG_SIZES.m_31_to_u_32, // m31_to_u32_multiplicity
     COMPONENT_LOG_SIZES.qm_31_ops, // qm_31_ops_add_flag
     COMPONENT_LOG_SIZES.qm_31_ops, // qm_31_ops_sub_flag
     COMPONENT_LOG_SIZES.qm_31_ops, // qm_31_ops_mul_flag

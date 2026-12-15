@@ -63,9 +63,19 @@ mod tests {
     use cairo_vm::types::layout_name::LayoutName;
     use cairo_vm::types::program::Program;
     use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
+<<<<<<< HEAD
     use cairo_vm::vm::vm_core::VirtualMachine;
     use starknet_types_core::felt::Felt as FieldElement252;
     use stwo_cairo_utils::file_utils::repo_root;
+||||||| e0035ffc8
+    use cairo_vm::vm::vm_core::VirtualMachine;
+    use starknet_types_core::felt::Felt;
+    use starknet_types_core::hash::Blake2Felt252;
+=======
+    use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
+    use starknet_types_core::felt::Felt;
+    use starknet_types_core::hash::Blake2Felt252;
+>>>>>>> origin/sharp-8.0
 
     use super::*;
     use crate::hints::program_hash::compute_program_hash_chain;
@@ -113,7 +123,7 @@ mod tests {
             FieldElement252::from(30u64),
         ];
 
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
 

@@ -30,8 +30,14 @@ pub fn fibonacci_load_claim_idx(
 #[cfg(test)]
 mod tests {
     use cairo_vm::types::relocatable::Relocatable;
+<<<<<<< HEAD
     use cairo_vm::vm::vm_core::VirtualMachine;
     use starknet_types_core::felt::Felt as FieldElement252;
+||||||| e0035ffc8
+    use cairo_vm::vm::vm_core::VirtualMachine;
+=======
+    use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
+>>>>>>> origin/sharp-8.0
 
     use super::*;
     use crate::{PROGRAM_INPUT, ProgramInput};
@@ -39,7 +45,10 @@ mod tests {
     fn prepare_vm_for_fibonacci_test(
         fibonacci_input: &FibonacciInput,
     ) -> (VirtualMachine, ExecutionScopes) {
-        let mut vm = VirtualMachine::new(false, true);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig {
+            disable_trace_padding: true,
+            ..Default::default()
+        });
         vm.segments.add();
         vm.segments.add();
         vm.set_ap(0);

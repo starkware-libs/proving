@@ -1,4 +1,4 @@
-use cairo_vm::cairo_run::{CairoRunConfig, cairo_run_program_with_initial_scope};
+use cairo_vm::cairo_run::{Cairo0RunConfig, cairo_run_program_with_initial_scope};
 use cairo_vm::hint_processor::hint_processor_definition::HintProcessor;
 use cairo_vm::types::exec_scope::ExecutionScopes;
 use cairo_vm::types::program::Program;
@@ -38,7 +38,7 @@ pub use utils::ProgramInput;
 pub fn cairo_run_program(
     program: &Program,
     program_input: Option<ProgramInput>,
-    cairo_run_config: CairoRunConfig<'_>,
+    cairo_run_config: Cairo0RunConfig<'_>,
     extra_hint_processor: Option<&mut dyn HintProcessor>,
 ) -> Result<CairoRunner, CairoRunError> {
     let _span = span!(Level::INFO, "cairo_run_program").entered();

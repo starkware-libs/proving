@@ -162,6 +162,7 @@ mod tests {
     use cairo_vm::types::program::Program;
     use cairo_vm::types::relocatable::Relocatable;
     use cairo_vm::vm::runners::cairo_pie::StrippedProgram;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use rstest::{fixture, rstest};
     use starknet_types_core::felt::Felt as FieldElement252;
 
@@ -201,7 +202,10 @@ mod tests {
     fn test_load_builtins() {
         let builtins = vec![BuiltinName::bitwise, BuiltinName::output, BuiltinName::pedersen];
 
-        let mut vm = VirtualMachine::new(false, true);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig {
+            disable_trace_padding: true,
+            ..Default::default()
+        });
         let builtin_list_ptr = vm.add_memory_segment();
 
         let builtins_offset = 4;
@@ -250,7 +254,10 @@ mod tests {
     fn test_load_header(fibonacci: Program) -> Result<(), Box<dyn std::error::Error>> {
         let program = fibonacci.get_stripped_program().unwrap();
 
-        let mut vm = VirtualMachine::new(false, true);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig {
+            disable_trace_padding: true,
+            ..Default::default()
+        });
         let base_address = vm.add_memory_segment();
 
         let builtins_offset = 4;
@@ -287,7 +294,10 @@ mod tests {
     fn test_load_program(fibonacci: Program) {
         let program = fibonacci.get_stripped_program().unwrap();
 
-        let mut vm = VirtualMachine::new(false, true);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig {
+            disable_trace_padding: true,
+            ..Default::default()
+        });
         let base_address = vm.add_memory_segment();
 
         let builtins_offset = 4;

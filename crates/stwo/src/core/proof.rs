@@ -75,7 +75,13 @@ impl<H: MerkleHasherLifted> StarkProof<H> {
             config: _,
         } = commitment_scheme_proof;
 
-        let FriProof { first_layer, inner_layers, last_layer_poly, proof_of_work } = fri_proof;
+        let FriProof {
+            first_layer,
+            inner_layers,
+            last_layer_poly,
+            proof_of_work,
+            fold_proofs_of_work,
+        } = fri_proof;
 
         let mut inner_layers_samples_size = 0;
         let mut inner_layers_hashes_size = 0;
@@ -95,7 +101,9 @@ impl<H: MerkleHasherLifted> StarkProof<H> {
                 + first_layer.decommitment.size_estimate()
                 + first_layer.commitment.size_estimate(),
             trace_decommitments: commitments.size_estimate() + decommitments.size_estimate(),
-            proof_of_work: mem::size_of_val(oods_proof_of_work) + mem::size_of_val(proof_of_work),
+            proof_of_work: mem::size_of_val(oods_proof_of_work)
+                + mem::size_of_val(proof_of_work)
+                + mem::size_of_val(fold_proofs_of_work.as_slice()),
         }
     }
 }
@@ -122,7 +130,8 @@ pub struct StarkProofSizeBreakdown {
     pub fri_samples: usize,
     pub fri_decommitments: usize,
     pub trace_decommitments: usize,
-    /// Both grinding nonces: the one before the OODS point and the one before the FRI queries.
+    /// All grinding nonces: the one before the OODS point, the one before the FRI queries, and the
+    /// ones before the FRI folding alphas.
     pub proof_of_work: usize,
 }
 
@@ -176,11 +185,13 @@ impl<H: MerkleHasherLifted> SizeEstimate for FriLayerProof<H> {
 
 impl<H: MerkleHasherLifted> SizeEstimate for FriProof<H> {
     fn size_estimate(&self) -> usize {
-        let Self { first_layer, inner_layers, last_layer_poly, proof_of_work } = self;
+        let Self { first_layer, inner_layers, last_layer_poly, proof_of_work, fold_proofs_of_work } =
+            self;
         first_layer.size_estimate()
             + inner_layers.size_estimate()
             + last_layer_poly.size_estimate()
             + mem::size_of_val(proof_of_work)
+            + mem::size_of_val(fold_proofs_of_work.as_slice())
     }
 }
 

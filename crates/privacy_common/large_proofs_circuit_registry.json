@@ -6,8 +6,9 @@
       "pow_bits": 26,
       "log_blowup_factor": 1,
       "log_last_layer_degree_bound": 0,
-      "n_queries": 70,
-      "fold_step": 4
+      "n_queries": 91,
+      "fold_step": 4,
+      "fold_pow_bits": 24
     },
     "preprocessed_trace_variant": "canonical",
     "store_polynomials_coefficients": false,
@@ -95,15 +96,16 @@
         "pow_bits": 26,
         "log_blowup_factor": 2,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 35,
-        "fold_step": 4
+        "n_queries": 43,
+        "fold_step": 4,
+        "fold_pow_bits": 24
       },
       "component_log_sizes": {
         "eq": 19,
         "qm31_ops": 23,
         "m31_to_u32": 20,
         "triple_xor": 19,
-        "blake_g_gate": 22
+        "blake_g_gate": 23
       }
     }
   },
@@ -112,6 +114,7 @@
       "config": "default",
       "trace_log_size": 25,
       "preprocessed_root": [
+<<<<<<< HEAD
         "0x8571efc8",
         "0x9d1f2ac5",
         "0xa1ec103f",
@@ -120,8 +123,28 @@
         "0xc90c7979",
         "0x8cd44acd",
         "0x77e34ea3"
+||||||| e0035ffc8
+        "0xbacad086",
+        "0x180f1930",
+        "0x3f819a11",
+        "0x42249a0d",
+        "0xcc47c604",
+        "0xffb3d457",
+        "0x5ce83904",
+        "0xe475c508"
+=======
+        "0x8cae7bac",
+        "0xe1b7811f",
+        "0x9007d791",
+        "0x47415fba",
+        "0xbf927d0d",
+        "0xc7574ff5",
+        "0x2c612178",
+        "0xa3ba42bb"
+>>>>>>> origin/sharp-8.0
       ],
       "circuit_hash": [
+<<<<<<< HEAD
         "0x62504536",
         "0x348474a5",
         "0xe1e8edfa",
@@ -130,6 +153,25 @@
         "0x3448730b",
         "0xd6f39f76",
         "0x73aa106f"
+||||||| e0035ffc8
+        "0x01f43c75",
+        "0x6b47794c",
+        "0x830a4c14",
+        "0x3a9a91bc",
+        "0x6d80a54a",
+        "0xe804d6dd",
+        "0xe81cb023",
+        "0xd2b1cd07"
+=======
+        "0x7a585ecb",
+        "0xdbe910aa",
+        "0x624e6317",
+        "0x037b5a75",
+        "0x48059856",
+        "0xeecab553",
+        "0x88310cb0",
+        "0x928d1db4"
+>>>>>>> origin/sharp-8.0
       ],
       "zk_blinding": true
     },
@@ -137,6 +179,7 @@
       "config": "default",
       "trace_log_size": 26,
       "preprocessed_root": [
+<<<<<<< HEAD
         "0x082e748e",
         "0xc7a1bb4f",
         "0x234b0fea",
@@ -145,8 +188,28 @@
         "0x907a414e",
         "0x013de30e",
         "0x1fd6dfb5"
+||||||| e0035ffc8
+        "0xe2e25c45",
+        "0x0b992924",
+        "0x078790aa",
+        "0xcf6cf209",
+        "0xe5b95834",
+        "0x42c5f0e7",
+        "0x947310db",
+        "0x6bba7277"
+=======
+        "0x3855aa28",
+        "0x87bb837a",
+        "0x98cb4320",
+        "0xdb79901e",
+        "0x92d2a847",
+        "0x13f57f33",
+        "0x84677cfe",
+        "0x23595263"
+>>>>>>> origin/sharp-8.0
       ],
       "circuit_hash": [
+<<<<<<< HEAD
         "0x182f2da4",
         "0xd43354a0",
         "0x615d1843",
@@ -155,6 +218,25 @@
         "0x4907f55e",
         "0xf04a52d4",
         "0x3b8df333"
+||||||| e0035ffc8
+        "0x0b6254b2",
+        "0x6150702a",
+        "0x7d8ced44",
+        "0xc97ef870",
+        "0x4ec1b265",
+        "0x4bd481b7",
+        "0x55cab669",
+        "0x15557c92"
+=======
+        "0x19c5566b",
+        "0x14d7a710",
+        "0x38f0a901",
+        "0xb5c5b083",
+        "0x46a815c6",
+        "0xbb73c68b",
+        "0x3687359d",
+        "0xdee58cea"
+>>>>>>> origin/sharp-8.0
       ],
       "zk_blinding": true
     },
@@ -162,6 +244,7 @@
       "config": "default",
       "trace_log_size": 27,
       "preprocessed_root": [
+<<<<<<< HEAD
         "0x2cd354d3",
         "0x058de695",
         "0x40e463a9",
@@ -170,8 +253,28 @@
         "0x1045293e",
         "0xbd897706",
         "0xf108220b"
+||||||| e0035ffc8
+        "0x3e739390",
+        "0xcdf63212",
+        "0xdbf1e99c",
+        "0x2e002cb6",
+        "0x41323bed",
+        "0xe450fdcf",
+        "0x63034599",
+        "0x2c7f6693"
+=======
+        "0x7f2d09d7",
+        "0xb20d3064",
+        "0x08696f3a",
+        "0x81a51045",
+        "0x73ce33b1",
+        "0xd8a6bfc6",
+        "0x1e887be0",
+        "0x5432426a"
+>>>>>>> origin/sharp-8.0
       ],
       "circuit_hash": [
+<<<<<<< HEAD
         "0x38943d38",
         "0x4cbbd8f5",
         "0x9e208857",
@@ -180,6 +283,25 @@
         "0x9f065884",
         "0xaeb56d20",
         "0x5e0c9cf4"
+||||||| e0035ffc8
+        "0x96cfc68e",
+        "0x0952d802",
+        "0x568b3ce0",
+        "0xc644e741",
+        "0x96cdfac8",
+        "0x9001cacb",
+        "0xe7a0df2f",
+        "0x1d5b0880"
+=======
+        "0x742cb729",
+        "0xf57b618b",
+        "0x85582ad7",
+        "0xc0f2b084",
+        "0xd2855c57",
+        "0x24822ac0",
+        "0x7e5a7887",
+        "0x668acc51"
+>>>>>>> origin/sharp-8.0
       ],
       "zk_blinding": true
     },
@@ -187,6 +309,7 @@
       "config": "default",
       "trace_log_size": 28,
       "preprocessed_root": [
+<<<<<<< HEAD
         "0x45f04ba4",
         "0x1b0efe70",
         "0xb3bc88a7",
@@ -195,8 +318,28 @@
         "0x5a1a3e1f",
         "0x263e24b4",
         "0xa3b8b6a4"
+||||||| e0035ffc8
+        "0x729d8d6d",
+        "0x6d329a19",
+        "0x55966a09",
+        "0x8fff33b0",
+        "0xfd53dd18",
+        "0xa68a8851",
+        "0xc4f27f33",
+        "0x9e1f1bcf"
+=======
+        "0x2ef2a97c",
+        "0xa0809134",
+        "0x34cc8984",
+        "0x048c9b9e",
+        "0xec7361bd",
+        "0x75e5baf1",
+        "0xbdd2be25",
+        "0xc63e9ffa"
+>>>>>>> origin/sharp-8.0
       ],
       "circuit_hash": [
+<<<<<<< HEAD
         "0x21cab1d6",
         "0x67d114ff",
         "0xfaa51a80",
@@ -205,6 +348,25 @@
         "0x54ab5ad0",
         "0xefe7a055",
         "0x545719c0"
+||||||| e0035ffc8
+        "0xb97bb2bf",
+        "0x21dc45e6",
+        "0x9af3db45",
+        "0x7e226cf8",
+        "0x0db83346",
+        "0xdf2f6759",
+        "0x744ddc3b",
+        "0xdfb665c3"
+=======
+        "0x29d0571d",
+        "0x9dbaf8a7",
+        "0x6740933c",
+        "0x5182b7f8",
+        "0xa633e21c",
+        "0xf646d05c",
+        "0x8b11bee3",
+        "0x25e6e862"
+>>>>>>> origin/sharp-8.0
       ],
       "zk_blinding": true
     },
@@ -212,6 +374,7 @@
       "config": "default",
       "trace_log_size": 29,
       "preprocessed_root": [
+<<<<<<< HEAD
         "0x243e7f29",
         "0xeac8cc87",
         "0x8ff52591",
@@ -220,8 +383,28 @@
         "0xc5a52c43",
         "0x4f1057cc",
         "0xdbaf4df4"
+||||||| e0035ffc8
+        "0xd730dd54",
+        "0xe21b5eac",
+        "0xb10582c9",
+        "0x125ad77a",
+        "0x31c33beb",
+        "0x2efcee3b",
+        "0x431147fa",
+        "0x7fc0f6d6"
+=======
+        "0x5093f70f",
+        "0x6184de22",
+        "0x665369bd",
+        "0xda08ba40",
+        "0x4cc96d64",
+        "0x96657696",
+        "0xe6757a95",
+        "0x9da38166"
+>>>>>>> origin/sharp-8.0
       ],
       "circuit_hash": [
+<<<<<<< HEAD
         "0x3e22f506",
         "0xfaba811d",
         "0x8dbcfeef",
@@ -230,8 +413,89 @@
         "0x8e9434b9",
         "0xe3bb758b",
         "0xf125e797"
+||||||| e0035ffc8
+        "0xf9a53e91",
+        "0x88d018d9",
+        "0x1d614711",
+        "0x74cf6f36",
+        "0xf6323b4a",
+        "0xe1bf388f",
+        "0xd2c5b4e5",
+        "0x1411e326"
+=======
+        "0x3c713b48",
+        "0x7710ca93",
+        "0x908739eb",
+        "0x8749b9be",
+        "0x8a90f658",
+        "0x2738910a",
+        "0x9f98cd92",
+        "0x90a9875c"
+>>>>>>> origin/sharp-8.0
       ],
       "zk_blinding": true
     }
+<<<<<<< HEAD
+||||||| e0035ffc8
+  ],
+  "multiverifiers": [
+    {
+      "config": "default",
+      "input_configs": [
+        "default",
+        "default"
+      ],
+      "preprocessed_root": [
+        "0xda28aaa8",
+        "0x860db644",
+        "0x9b1398c8",
+        "0x0b8e31b5",
+        "0x281a8d19",
+        "0xb3741507",
+        "0x295119f1",
+        "0xae9bdf04"
+      ],
+      "circuit_hash": [
+        "0x65f581aa",
+        "0x0b8f589c",
+        "0xdd8e912d",
+        "0xc0de9489",
+        "0xcd211cbd",
+        "0xbd3863d6",
+        "0xa757be3c",
+        "0xd76ad075"
+      ]
+    }
+=======
+  ],
+  "multiverifiers": [
+    {
+      "config": "default",
+      "input_configs": [
+        "default",
+        "default"
+      ],
+      "preprocessed_root": [
+        "0xcb914c4f",
+        "0xbfcd6d9e",
+        "0xcb8ebf5b",
+        "0x7a24d7c9",
+        "0x35d1405a",
+        "0x635fc47a",
+        "0xf5e6899c",
+        "0x5e54893d"
+      ],
+      "circuit_hash": [
+        "0xe9d6eef4",
+        "0x68773346",
+        "0x506483c4",
+        "0xb0ec8aea",
+        "0x2765599e",
+        "0xb0ac70ed",
+        "0x0091ad20",
+        "0x935432b6"
+      ]
+    }
+>>>>>>> origin/sharp-8.0
   ]
 }

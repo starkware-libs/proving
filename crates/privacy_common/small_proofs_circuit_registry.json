@@ -6,8 +6,17 @@
       "pow_bits": 27,
       "log_blowup_factor": 3,
       "log_last_layer_degree_bound": 0,
+<<<<<<< HEAD:crates/privacy_common/small_proofs_circuit_registry.json
       "n_queries": 23,
       "fold_step": 4
+||||||| e0035ffc8:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
+      "n_queries": 70,
+      "fold_step": 4
+=======
+      "n_queries": 91,
+      "fold_step": 4,
+      "fold_pow_bits": 14
+>>>>>>> origin/sharp-8.0:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
     },
     "preprocessed_trace_variant": "canonical_small",
     "store_polynomials_coefficients": true,
@@ -81,14 +90,29 @@
         "log_blowup_factor": 2,
         "log_last_layer_degree_bound": 0,
         "n_queries": 35,
-        "fold_step": 4
+        "fold_step": 4,
+        "fold_pow_bits": 24
       },
       "component_log_sizes": {
+<<<<<<< HEAD:crates/privacy_common/small_proofs_circuit_registry.json
         "eq": 17,
         "qm31_ops": 21,
         "m31_to_u32": 18,
         "triple_xor": 17,
         "blake_g_gate": 20
+||||||| e0035ffc8:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
+        "eq": 20,
+        "qm31_ops": 23,
+        "m31_to_u32": 20,
+        "triple_xor": 19,
+        "blake_g_gate": 22
+=======
+        "eq": 20,
+        "qm31_ops": 23,
+        "m31_to_u32": 20,
+        "triple_xor": 19,
+        "blake_g_gate": 23
+>>>>>>> origin/sharp-8.0:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
       }
     }
   },
@@ -97,6 +121,7 @@
       "config": "default",
       "trace_log_size": 20,
       "preprocessed_root": [
+<<<<<<< HEAD:crates/privacy_common/small_proofs_circuit_registry.json
         "0x7e82f4dc",
         "0x6e4524f3",
         "0x9297fd42",
@@ -105,8 +130,28 @@
         "0x41232761",
         "0x48f6638f",
         "0xdad5deac"
+||||||| e0035ffc8:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
+        "0xdba04ac3",
+        "0x0d83453b",
+        "0x31af91a9",
+        "0xd0b20acd",
+        "0x490e6fbf",
+        "0x09ac8fad",
+        "0x9a55f847",
+        "0xb853f5f4"
+=======
+        "0x8c856b20",
+        "0xd493c4f8",
+        "0x8731603c",
+        "0xd6e71bdf",
+        "0xb98831f5",
+        "0x514bbc83",
+        "0xf0e4ea3c",
+        "0x520ae19e"
+>>>>>>> origin/sharp-8.0:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
       ],
       "circuit_hash": [
+<<<<<<< HEAD:crates/privacy_common/small_proofs_circuit_registry.json
         "0x89771c27",
         "0x4618ad80",
         "0x7463260f",
@@ -115,8 +160,91 @@
         "0x18285b01",
         "0xd88e9a0d",
         "0xf7ad2ec0"
+||||||| e0035ffc8:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
+        "0x2b400432",
+        "0xee516f8a",
+        "0xf0093233",
+        "0xcdb72b58",
+        "0x61214094",
+        "0x2e546afb",
+        "0xe9251376",
+        "0xe2681089"
+=======
+        "0x4d07679e",
+        "0x0b0f0862",
+        "0x0dc6658b",
+        "0xdf55ba74",
+        "0x256e7c54",
+        "0x5ef17dd8",
+        "0x88869b2a",
+        "0xf0ff30cc"
+>>>>>>> origin/sharp-8.0:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
       ],
+<<<<<<< HEAD:crates/privacy_common/small_proofs_circuit_registry.json
       "zk_blinding": true
+||||||| e0035ffc8:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
+      "zk_blinding": false
+    }
+  ],
+  "multiverifiers": [
+    {
+      "config": "default",
+      "input_configs": [
+        "default",
+        "default"
+      ],
+      "preprocessed_root": [
+        "0xfb5dfdc7",
+        "0x1e25945b",
+        "0xd054c48e",
+        "0x4cdb2d9c",
+        "0xa5a79de9",
+        "0x9dd4279b",
+        "0x5c6879fa",
+        "0x71ccff4e"
+      ],
+      "circuit_hash": [
+        "0x95093912",
+        "0xa00fd11b",
+        "0xbe0a2c1a",
+        "0xdcccf2b4",
+        "0x7c7b3399",
+        "0x98e47656",
+        "0x659ffb6a",
+        "0xc5a1bf35"
+      ]
+=======
+      "zk_blinding": false
+    }
+  ],
+  "multiverifiers": [
+    {
+      "config": "default",
+      "input_configs": [
+        "default",
+        "default"
+      ],
+      "preprocessed_root": [
+        "0x581dc9e1",
+        "0x1bc7dfd0",
+        "0xbe535044",
+        "0xdf43f79c",
+        "0x410c61fd",
+        "0xae882986",
+        "0xd2d0a65a",
+        "0x784a0869"
+      ],
+      "circuit_hash": [
+        "0x0115b4f6",
+        "0xfa55048b",
+        "0xcb58562b",
+        "0xdc18c195",
+        "0x3aceb630",
+        "0xfcac176d",
+        "0x92c28a40",
+        "0x4e423c8c"
+      ]
+>>>>>>> origin/sharp-8.0:crates/leaf_prover/tests/data/circuit_registry_canonical_small.json
     }
   ]
 }

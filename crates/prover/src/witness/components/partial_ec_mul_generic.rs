@@ -76,6 +76,7 @@ struct SubComponentInputs {
 #[allow(unused_variables)]
 #[allow(clippy::double_parens)]
 #[allow(non_snake_case)]
+#[allow(clippy::large_unopt_stack_frames)]
 fn write_trace_simd(
     inputs: Vec<PackedInputType>,n_rows: usize,range_check_8_state: &range_check_8::ClaimGenerator,
 range_check_9_9_state: &range_check_9_9::ClaimGenerator,

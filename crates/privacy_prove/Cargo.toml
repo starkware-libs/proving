@@ -25,7 +25,27 @@ leaf-proof-format.workspace = true
 leaf-prover.workspace = true
 
 # cairo-vm
+<<<<<<< HEAD
 cairo-vm.workspace = true
+||||||| e0035ffc8
+cairo-vm = { workspace = true, features = [
+    "extensive_hints",
+    "mod_builtin",
+    "clap",
+] }
+
+# stwo cairo
+stwo-cairo-adapter.workspace = true
+stwo-cairo-prover.workspace = true
+stwo-cairo-common.workspace = true
+=======
+cairo-vm.workspace = true
+
+# stwo cairo
+stwo-cairo-adapter.workspace = true
+stwo-cairo-prover.workspace = true
+stwo-cairo-common.workspace = true
+>>>>>>> origin/sharp-8.0
 
 # stwo circuits
 circuits.workspace = true

@@ -1,7 +1,6 @@
 use itertools::Itertools;
-use num_traits::Zero;
+use stwo::core::fields::Field;
 use stwo::core::fields::cm31::CM31;
-use stwo::core::fields::m31::M31;
 use stwo::core::fields::qm31::QM31;
 
 use crate::blake::blake_qm31;
@@ -43,10 +42,13 @@ pub trait IValue:
     /// `(x0 * y0) + (x1 * y1) * i + (x2 * y2) * u + (x3 * y3) * iu`.
     fn pointwise_mul(a: Self, b: Self) -> Self;
 
-    /// For each of the four [M31] coordinates, returns `1/x` if `x != 0` and `0` if `x = 0`.
+    /// For each of the four M31 coordinates, returns `1/x` if `x != 0` and `0` if `x = 0`.
     fn pointwise_inv_or_zero(&self) -> Self;
 
-    /// Returns a [QM31] value that consists of the LSB of each of the four [M31] coordinates.
+    /// Returns the inverse `1/x` if `x != 0` and `0` if `x = 0`.
+    fn inv_or_zero(&self) -> Self;
+
+    /// Returns a [QM31] value that consists of the LSB of each of the four M31 coordinates.
     fn pointwise_lsb(&self) -> Self;
 
     /// Hashes the [QM31] inputs with Blake2s, returning the eight raw output words as
@@ -83,9 +85,13 @@ impl IValue for QM31 {
 
     fn pointwise_inv_or_zero(&self) -> Self {
         QM31(
-            CM31(inv_or_zero(self.0.0), inv_or_zero(self.0.1)),
-            CM31(inv_or_zero(self.1.0), inv_or_zero(self.1.1)),
+            CM31(field_inv_or_zero(self.0.0), field_inv_or_zero(self.0.1)),
+            CM31(field_inv_or_zero(self.1.0), field_inv_or_zero(self.1.1)),
         )
+    }
+
+    fn inv_or_zero(&self) -> Self {
+        field_inv_or_zero(*self)
     }
 
     fn pointwise_lsb(&self) -> Self {
@@ -135,6 +141,10 @@ impl IValue for NoValue {
     }
 
     fn pointwise_inv_or_zero(&self) -> Self {
+        Self
+    }
+
+    fn inv_or_zero(&self) -> Self {
         Self
     }
 
@@ -189,6 +199,6 @@ impl std::ops::Div for NoValue {
 }
 
 /// Computes the inverse of a value. Returns zero if the value is zero.
-fn inv_or_zero(value: M31) -> M31 {
-    if value.is_zero() { M31::zero() } else { value.inverse() }
+fn field_inv_or_zero<T: Field>(value: T) -> T {
+    if value.is_zero() { T::zero() } else { value.inverse() }
 }

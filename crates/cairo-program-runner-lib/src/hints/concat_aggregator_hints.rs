@@ -104,8 +104,14 @@ pub fn concat_aggregator_get_handle_task_output(
 
 #[cfg(test)]
 mod tests {
+<<<<<<< HEAD
     use starknet_types_core::felt::Felt as FieldElement252;
 
+||||||| e0035ffc8
+=======
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
+
+>>>>>>> origin/sharp-8.0
     use super::*;
     use crate::test_utils::fill_ids_data_for_test;
     use crate::{PROGRAM_INPUT, ProgramInput};
@@ -121,9 +127,7 @@ mod tests {
         // the second task's single output felt is wider than a `u64`.
         let input_json = r#"{"bootloader_output": ["0x6f", "0x2", "0x3", "0x64", "0x65", "0x2", "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcd"]}"#;
 
-        let trace_enabled = false;
-        let disable_trace_padding = false;
-        let mut vm = VirtualMachine::new(trace_enabled, disable_trace_padding);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         // Segment 0 (program) and segment 1 (execution, where fp lives and `n_tasks` is written).
         vm.segments.add();
         vm.segments.add();

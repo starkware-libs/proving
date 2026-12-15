@@ -402,7 +402,7 @@ mod tests {
     #[wasm_bindgen_test::wasm_bindgen_test]
     fn test_poseidon_prove_wasm() {
         const LOG_N_INSTANCES: u32 = 10;
-        let config = poseidon_pcs_config(LOG_N_INSTANCES, FriParams::new(10, 5, 1, 64, 1));
+        let config = poseidon_pcs_config(LOG_N_INSTANCES, FriParams::new(10, 5, 1, 64, 1, 6));
 
         // Prove.
         prove_poseidon(LOG_N_INSTANCES, config);
@@ -477,7 +477,7 @@ mod tests {
             .unwrap_or_else(|_| "10".to_string())
             .parse::<u32>()
             .unwrap();
-        let config = poseidon_pcs_config(log_n_instances, FriParams::new(10, 5, 1, 64, 1));
+        let config = poseidon_pcs_config(log_n_instances, FriParams::new(10, 5, 1, 64, 1, 6));
 
         // Prove.
         let (component, proof) = prove_poseidon(log_n_instances, config);
@@ -522,7 +522,7 @@ mod tests {
             .unwrap_or_else(|_| "10".to_string())
             .parse::<u32>()
             .unwrap();
-        let config = poseidon_pcs_config(log_n_instances, FriParams::new(10, 5, 1, 64, 1));
+        let config = poseidon_pcs_config(log_n_instances, FriParams::new(10, 5, 1, 64, 1, 6));
 
         // Prove.
         let _ = prove_poseidon(log_n_instances, config);

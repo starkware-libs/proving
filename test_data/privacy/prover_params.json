@@ -4,8 +4,9 @@
         "pow_bits": 27,
         "log_blowup_factor": 3,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 23,
-        "fold_step": 4
+        "n_queries": 27,
+        "fold_step": 4,
+        "fold_pow_bits": 25
     },
     "preprocessed_trace_variant": "canonical_small",
     "store_polynomials_coefficients": true,
