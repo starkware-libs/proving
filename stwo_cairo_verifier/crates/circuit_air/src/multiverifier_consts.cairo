@@ -18,14 +18,13 @@ use crate::per_component::PerComponent;
 /// produced with that configuration are accepted. This pins every FRI security
 /// parameter: a weaker config, with fewer queries, a smaller blowup or less proof-of-work,
 /// is rejected, independently of stwo's `security_bits >= SECURITY_BITS` floor.
-/// Note `pow_bits + log_blowup_factor * n_queries = 24 + 3 * 24 = 96 = SECURITY_BITS`.
 pub const CIRCUIT_FRI_PARAMS: FriParams = FriParams {
-    pow_bits: 24,
+    pow_bits: 25,
     log_blowup_factor: 3,
     log_last_layer_degree_bound: 0,
-    n_queries: 24,
+    n_queries: 28,
     fold_step: 4,
-    fold_pow_bits: 0,
+    fold_pow_bits: 24,
 };
 
 /// Each component's log size.

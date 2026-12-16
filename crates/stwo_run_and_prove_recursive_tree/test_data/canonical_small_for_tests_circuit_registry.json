@@ -99,18 +99,18 @@
   "circuit_proof_configs": {
     "cairo_verifier_root": {
       "fri_params": {
-        "pow_bits": 24,
+        "pow_bits": 25,
         "log_blowup_factor": 3,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 24,
+        "n_queries": 28,
         "fold_step": 4,
-        "fold_pow_bits": 0
+        "fold_pow_bits": 24
       },
       "component_log_sizes": {
         "eq": 20,
         "qm31_ops": 23,
-        "m31_to_u32": 20,
-        "triple_xor": 19,
+        "m31_to_u32": 21,
+        "triple_xor": 20,
         "blake_g_gate": 23
       }
     },
