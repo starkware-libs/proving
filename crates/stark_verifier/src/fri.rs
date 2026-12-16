@@ -101,7 +101,6 @@ pub fn fri_decommit<Value: IValue>(
     let mut base_point = queries.points.clone();
     let mut packed_bits = queries.bits.as_slice();
 
-    let log_last_layer_degree_bound = config.params.log_last_layer_degree_bound;
     let mut fold_steps = config.fold_steps().expect("Invalid FRI configuration.").into_iter();
     let mut step = fold_steps.next().unwrap();
 
@@ -211,7 +210,8 @@ pub fn fri_decommit<Value: IValue>(
     }
     assert!(fold_steps.next().is_none());
     let log_blowup_factor: usize = config.params.log_blowup_factor.try_into().unwrap();
-    let log_last_layer_degree_bound: usize = log_last_layer_degree_bound.try_into().unwrap();
+    let log_last_layer_degree_bound: usize =
+        config.params.log_last_layer_degree_bound.try_into().unwrap();
     let log_last_layer_domain_size = log_blowup_factor + log_last_layer_degree_bound;
     assert_eq!(bits.len(), log_last_layer_domain_size);
     assert_eq!(packed_bits.len(), log_last_layer_domain_size);

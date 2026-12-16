@@ -353,7 +353,6 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
             CanonicCoset::new(column_bound.log_degree_bound + params.log_blowup_factor)
                 .circle_domain();
 
-        // The fold step of every round: the first layer's, then one per inner layer.
         let fold_steps = params.fold_steps(column_bound.log_degree_bound)?;
         let fold_pow_bits = params.fold_rounds_pow_bits(column_bound.log_degree_bound);
         let (&first_fold_step, inner_fold_steps) = fold_steps.split_first().unwrap();
