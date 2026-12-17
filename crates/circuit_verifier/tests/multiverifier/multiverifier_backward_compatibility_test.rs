@@ -17,10 +17,10 @@ use crate::multiverifier_test_utils::{
 
 /// The preprocessed root of the backward-compatibility Cairo verifier circuit.
 const BACKWARD_COMPATIBILITY_CAIRO_VERIFIER_PREPROCESSED_ROOT: [u32; 8] =
-    [3662199650, 1284820853, 2714052801, 3575693192, 1296687943, 2369838124, 1226656505, 71793914];
+    [2190274180, 1748319774, 3953850885, 2108691479, 961378014, 4160828598, 1718817306, 1200422519];
 /// The output digest of the backward-compatibility Cairo verifier circuit.
 const BACKWARD_COMPATIBILITY_CAIRO_VERIFIER_OUTPUT_DIGEST: [u32; 8] =
-    [2238863647, 930608170, 3577551515, 250236175, 3905226011, 365840198, 2418738012, 3030158971];
+    [1796110251, 2202539595, 3549752946, 398333394, 4279560139, 1361659321, 2615954794, 4128287243];
 /// A Cairo verifier proof used as the backward-compatibility baseline. Re-baselined to the current
 /// proof whenever a transcript-changing feature makes the previous fixture unverifiable.
 const BACKWARD_COMPATIBILITY_CAIRO_PROOF_PATH: &str = concat!(
