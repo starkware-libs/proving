@@ -38,6 +38,7 @@ pub fn mix_fri_config<Value: IValue>(
         n_queries,
         log_last_layer_degree_bound,
         fold_step,
+        fold_pow_bits,
     } = params;
     let words = [
         *pow_bits,
@@ -45,22 +46,34 @@ pub fn mix_fri_config<Value: IValue>(
         (*n_queries).try_into().unwrap(),
         *log_last_layer_degree_bound,
         *fold_step,
+        *fold_pow_bits,
     ]
     .map(|value| U32Wrapper::const_u32(context, value));
     channel.mix_u32s(context, words.into_iter());
 }
 
-/// Commits to the FRI layers and returns the random alphas.
+/// Commits to the FRI layers, verifies the folding proofs-of-work, and returns the random alphas.
+///
+/// Proof of work is only verified for rounds with positive proof of work bits. Whether a round
+/// grinds depends only on the config, so rounds that do not grind add no gates.
 pub fn fri_commit(
     context: &mut Context<impl IValue>,
     channel: &mut Channel,
     proof: &FriCommitProof<Var>,
+    rounds_pow_bits: &[u32],
 ) -> Vec<Var> {
+    let mut fold_pow_nonces = proof.fold_pow_nonces.iter();
+
     let mut alphas = Vec::new();
-    for root in &proof.layer_commitments {
+    for (root, &pow_bits) in zip_eq(&proof.layer_commitments, rounds_pow_bits) {
         channel.mix_commitment(context, root);
+        if pow_bits != 0 {
+            let nonce = *fold_pow_nonces.next().expect("missing folding proof of work nonce");
+            channel.pow(context, pow_bits, nonce);
+        }
         alphas.push(channel.draw_qm31(context));
     }
+    assert!(fold_pow_nonces.next().is_none(), "unused folding proof of work nonce");
     channel.mix_qm31s(context, proof.last_layer_coefs.iter().cloned());
 
     alphas
@@ -78,7 +91,7 @@ pub fn fri_decommit<Value: IValue>(
     alphas: &[Var],
 ) {
     let FriProof {
-        commit: FriCommitProof { layer_commitments, last_layer_coefs },
+        commit: FriCommitProof { layer_commitments, fold_pow_nonces: _, last_layer_coefs },
         pow_nonce: _,
         auth_paths,
         witness: FriWitness(witness_per_query_per_tree),
@@ -88,10 +101,8 @@ pub fn fri_decommit<Value: IValue>(
     let mut base_point = queries.points.clone();
     let mut packed_bits = queries.bits.as_slice();
 
-    let log_last_layer_degree_bound = config.params.log_last_layer_degree_bound;
-    let mut log_degree_bound = config.trace_log_size;
-    let mut step = config.params.fold_step;
-    assert!(log_degree_bound >= log_last_layer_degree_bound + step);
+    let mut fold_steps = config.fold_steps().expect("Invalid FRI configuration.").into_iter();
+    let mut step = fold_steps.next().unwrap();
 
     // Translate base_point to the base of the current circle domain.
     let mut packed_lowest_bits = packed_bits.split_off(..usize::try_from(step).unwrap()).unwrap();
@@ -179,18 +190,14 @@ pub fn fri_decommit<Value: IValue>(
             })
             .collect();
 
-        log_degree_bound = log_degree_bound.saturating_sub(step);
-        if log_degree_bound == log_last_layer_degree_bound {
+        if tree_idx == layer_commitments.len() - 1 {
             break;
         }
-
         // Double the base point to get the query domain point corresponding to `layer_values` for
         // the next step. This is done after the early exit check because the query domain
         // points are not needed after we exit the loop.
         let query_domain_point = repeated_double_point_simd(context, &base_point, n_doubles);
-
-        // Advance step for the next iteration, then set `n_doubles` to the new step.
-        step = std::cmp::min(step, log_degree_bound - log_last_layer_degree_bound);
+        step = fold_steps.next().unwrap();
         n_doubles = step;
 
         packed_lowest_bits = packed_bits.split_off(..usize::try_from(step).unwrap()).unwrap();
@@ -201,8 +208,10 @@ pub fn fri_decommit<Value: IValue>(
         // Compute twiddles for the next step.
         twiddles_per_fold = compute_twiddles_from_base_point(context, &base_point, step);
     }
+    assert!(fold_steps.next().is_none());
     let log_blowup_factor: usize = config.params.log_blowup_factor.try_into().unwrap();
-    let log_last_layer_degree_bound: usize = log_last_layer_degree_bound.try_into().unwrap();
+    let log_last_layer_degree_bound: usize =
+        config.params.log_last_layer_degree_bound.try_into().unwrap();
     let log_last_layer_domain_size = log_blowup_factor + log_last_layer_degree_bound;
     assert_eq!(bits.len(), log_last_layer_domain_size);
     assert_eq!(packed_bits.len(), log_last_layer_domain_size);

@@ -125,6 +125,7 @@ mod tests {
 
     use cairo_vm::types::program::Program;
     use cairo_vm::types::relocatable::MaybeRelocatable;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
 
     use super::*;
     use crate::hints::types::{Cairo0Executable, HashFunc, Task, TaskSpec};
@@ -170,7 +171,7 @@ mod tests {
         let expected_preimage: Vec<FieldElement252> =
             (10u64..14).map(FieldElement252::from).collect();
 
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
 
@@ -218,7 +219,7 @@ mod tests {
         prefix_len: usize,
         aggregated_len: usize,
     ) -> (VirtualMachine, HashMap<String, HintReference>) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         vm.load_data(

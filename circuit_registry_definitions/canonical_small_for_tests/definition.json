@@ -7,8 +7,9 @@
             "pow_bits": 16,
             "log_blowup_factor": 1,
             "log_last_layer_degree_bound": 0,
-            "n_queries": 70,
-            "fold_step": 4
+            "n_queries": 91,
+            "fold_step": 4,
+            "fold_pow_bits": 14
         },
         "store_polynomials_coefficients": false,
         "include_all_preprocessed_columns": true,
@@ -19,23 +20,25 @@
         "pow_bits": 26,
         "log_blowup_factor": 1,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 70,
-        "fold_step": 4
+        "n_queries": 91,
+        "fold_step": 4,
+        "fold_pow_bits": 24
     },
     "cairo_verifier_root_fri_params": {
-        "pow_bits": 24,
+        "pow_bits": 25,
         "log_blowup_factor": 3,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 24,
-        "fold_step": 4
+        "n_queries": 28,
+        "fold_step": 4,
+        "fold_pow_bits": 24
     },
     "min_trace_log_size": 20,
     "max_trace_log_size": 20,
     "pad_to_component_log_sizes": {
         "eq": 20,
         "qm31_ops": 23,
-        "m31_to_u32": 20,
-        "triple_xor": 19,
+        "m31_to_u32": 21,
+        "triple_xor": 20,
         "blake_g_gate": 23
     },
     "add_zk_blinding": false,

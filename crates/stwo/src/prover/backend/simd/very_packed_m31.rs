@@ -200,8 +200,8 @@ impl<A: AddAssign<B> + Copy, B: Copy, const N: usize> AddAssign<Vectorized<B, N>
 
 impl<A: AddAssign<B> + Copy, B: Scalar + Copy, const N: usize> AddAssign<B> for Vectorized<A, N> {
     fn add_assign(&mut self, other: B) {
-        for i in 0..N {
-            self.0[i] += other;
+        for x in &mut self.0 {
+            *x += other;
         }
     }
 }

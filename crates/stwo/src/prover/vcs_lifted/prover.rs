@@ -132,7 +132,7 @@ impl<B: MerkleOpsLifted<H>, H: MerkleHasherLifted> MerkleProverLifted<B, H> {
             let prev_layer_hashes = self.layers.get(layer_log_size + 1).unwrap();
             // All chunks have either length 1 (only one child is present) or 2 (both children are
             // present).
-            for queries_chunk in prev_layer_queries.as_slice().chunk_by(|a, b| a ^ 1 == *b) {
+            for queries_chunk in prev_layer_queries.chunk_by(|a, b| a ^ 1 == *b) {
                 let first = queries_chunk[0];
                 // If the brother of `first` was not queried before, add its hash to the witness.
                 if queries_chunk.len() == 1 {

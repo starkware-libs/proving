@@ -179,24 +179,27 @@ pub fn mul_into(context: &mut Context<impl IValue>, a: Var, b: Var, out: Var) {
     context.circuit.mul.push(Mul { in0: a.idx, in1: b.idx, out: out.idx });
 }
 
-/// Computes `a / b` by guessing `a / b`, constraining `out * b = a`, and returning `out`.
-/// Does not constrain `b != 0` — the caller must ensure this through other means.
+/// Computes `a / b` by guessing `a / b` if `b != 0` and zero otherwise. Constrains `out * b = a`,
+/// and returns `out`.
+/// Soundness: does *not* constrain `b != 0`. If `a == b == 0`, then `out` is unconstrained; the
+/// caller must rule out `b == 0` through other means.
 pub fn div(context: &mut Context<impl IValue>, a: Var, b: Var) -> Var {
     context.stats.div += 1;
-    let out = guess(context, context.get(a) / context.get(b));
+    let out = guess(context, context.get(a) * context.get(b).inv_or_zero());
     let mul_res = mul(context, out, b);
     eq(context, mul_res, a);
     out
 }
 
-/// Computes `b`'s inverse by guessing it, constraining `b * b_inv = 1` (which proves
-/// `b != 0`), and returning `b_inv`.
+/// Computes `b`'s inverse by guessing it, constraining `b * b_inv = 1`, and returning `b_inv`. If
+/// `b == 0`, no satisfying assignment exists: in that case, this function arbitrarily assigns zero
+/// to `b_inv` instead of panicking. The failure surfaces in [`crate::circuit::Circuit::check`].
 pub fn inv(context: &mut Context<impl IValue>, b: Var) -> Var {
     context.stats.inv += 1;
-    let one = context.one();
-    let b_inv = guess(context, context.get(one) / context.get(b));
+    let b_inv_val = context.get(b).inv_or_zero();
+    let b_inv = guess(context, b_inv_val);
     let b_times_b_inv = mul(context, b, b_inv);
-    eq(context, b_times_b_inv, one);
+    eq(context, b_times_b_inv, context.one());
     b_inv
 }
 

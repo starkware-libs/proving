@@ -93,7 +93,9 @@ jobs:
           components: rust-src
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       - name: Build stwo_cairo_prover for wasm64
-        run: RUSTFLAGS='--cfg getrandom_backend="custom"' cargo check --target wasm64-unknown-unknown -Z build-std=std,panic_abort -p stwo-cairo-prover --release
+        # cairo-vm v4.0.2 depends indirectly on zlib-rs which uses the unstable `simd_wasm64` feature.
+        # TODO(Leo): Drop -Zcrate-attr=feature(simd_wasm64) once that feature stabilizes or zlib-rs drops its use.
+        run: RUSTFLAGS='--cfg getrandom_backend="custom" -Zcrate-attr=feature(simd_wasm64)' cargo check --target wasm64-unknown-unknown -Z build-std=std,panic_abort -p stwo-cairo-prover --release
 
   cairo-air-wasm:
     runs-on: namespace-profile-starkware-libs-proving-dev-small-ubuntu-24-04-amd64

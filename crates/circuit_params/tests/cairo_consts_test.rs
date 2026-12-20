@@ -115,6 +115,7 @@ fn render_multiverifier_consts(fri_params: FriParams, target_sizes: &ComponentSi
         log_last_layer_degree_bound,
         n_queries,
         fold_step,
+        fold_pow_bits,
     } = fri_params;
 
     let mut out = render_header(MULTIVERIFIER_CONSTS_HEADER);
@@ -131,21 +132,13 @@ fn render_multiverifier_consts(fri_params: FriParams, target_sizes: &ComponentSi
     ] {
         writeln!(w, "{}", format!("/// {line}").trim_end()).unwrap();
     }
-    writeln!(
-        w,
-        "/// Note `pow_bits + log_blowup_factor * n_queries = {pow_bits} + {log_blowup_factor} * \
-         {n_queries} = {} = SECURITY_BITS`.",
-        pow_bits as usize + log_blowup_factor as usize * n_queries
-    )
-    .unwrap();
     writeln!(w, "pub const CIRCUIT_FRI_PARAMS: FriParams = FriParams {{").unwrap();
-    writeln!(
-        w,
-        "    pow_bits: {pow_bits}, log_blowup_factor: {log_blowup_factor}, \
-         log_last_layer_degree_bound: {log_last_layer_degree_bound}, n_queries: {n_queries}, \
-         fold_step: {fold_step},"
-    )
-    .unwrap();
+    writeln!(w, "    pow_bits: {pow_bits},").unwrap();
+    writeln!(w, "    log_blowup_factor: {log_blowup_factor},").unwrap();
+    writeln!(w, "    log_last_layer_degree_bound: {log_last_layer_degree_bound},").unwrap();
+    writeln!(w, "    n_queries: {n_queries},").unwrap();
+    writeln!(w, "    fold_step: {fold_step},").unwrap();
+    writeln!(w, "    fold_pow_bits: {fold_pow_bits},").unwrap();
     writeln!(w, "}};").unwrap();
     writeln!(w).unwrap();
     writeln!(w, "/// Each component's log size.").unwrap();

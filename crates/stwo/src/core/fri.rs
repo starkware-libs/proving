@@ -39,6 +39,9 @@ pub struct FriParams {
     pub n_queries: usize,
     /// The step of the folds in FRI's layers.
     pub fold_step: u32,
+    /// The number of proof of work bits ground before the first folding challenge is drawn.
+    /// The proof of work phase is skipped when the bits are set to 0.
+    pub fold_pow_bits: u32,
 }
 
 impl FriParams {
@@ -52,6 +55,10 @@ impl FriParams {
     const LOG_BLOWUP_FACTOR_RANGE: RangeInclusive<u32> =
         Self::LOG_MIN_BLOWUP_FACTOR..=Self::LOG_MAX_BLOWUP_FACTOR;
 
+    /// The largest supported [`FriParams::fold_pow_bits`]. Bounded by the in-circuit verifier's
+    /// proof of work check, which supports at most 30 bits.
+    pub const MAX_FOLD_POW_BITS: u32 = 30;
+
     /// Creates new FRI parameters.
     ///
     /// # Panics
@@ -59,22 +66,39 @@ impl FriParams {
     /// Panics if:
     /// * `log_last_layer_degree_bound` is greater than 10.
     /// * `log_blowup_factor` is equal to zero or greater than 16.
+    /// * `fold_step` is zero.
+    /// * `fold_pow_bits` is greater than [`FriParams::MAX_FOLD_POW_BITS`].
     pub fn new(
         pow_bits: u32,
         log_last_layer_degree_bound: u32,
         log_blowup_factor: u32,
         n_queries: usize,
         fold_step: u32,
+        fold_pow_bits: u32,
     ) -> Self {
         assert!(Self::LOG_LAST_LAYER_DEGREE_BOUND_RANGE.contains(&log_last_layer_degree_bound));
         assert!(Self::LOG_BLOWUP_FACTOR_RANGE.contains(&log_blowup_factor));
         assert!(fold_step > 0, "Line fold step must be positive.");
-        Self { pow_bits, log_blowup_factor, log_last_layer_degree_bound, n_queries, fold_step }
+        assert!(fold_pow_bits <= Self::MAX_FOLD_POW_BITS, "fold_pow_bits is too large.");
+        Self {
+            pow_bits,
+            log_blowup_factor,
+            log_last_layer_degree_bound,
+            n_queries,
+            fold_step,
+            fold_pow_bits,
+        }
     }
 
     pub fn mix_into(&self, channel: &mut impl Channel) {
-        let Self { pow_bits, log_blowup_factor, n_queries, log_last_layer_degree_bound, fold_step } =
-            self;
+        let Self {
+            pow_bits,
+            log_blowup_factor,
+            n_queries,
+            log_last_layer_degree_bound,
+            fold_step,
+            fold_pow_bits,
+        } = self;
 
         channel.mix_u32s(&[
             *pow_bits,
@@ -82,6 +106,7 @@ impl FriParams {
             (*n_queries).try_into().unwrap(),
             *log_last_layer_degree_bound,
             *fold_step,
+            *fold_pow_bits,
         ]);
     }
 
@@ -89,14 +114,69 @@ impl FriParams {
         1 << (self.log_last_layer_degree_bound + self.log_blowup_factor)
     }
 
+    /// The security bits of the query phase.
     pub const fn security_bits(&self) -> u32 {
         self.pow_bits + self.log_blowup_factor * self.n_queries as u32
     }
 
-    /// Parameters for tests and benchmarks. Their security is nowhere near enough for a real
-    /// proof: they are 13 bits, against the 96 a production config is held to.
+    /// The fold step of each FRI round for a trace of size `2^trace_log_size`, in round order: one
+    /// entry per FRI layer commitment. Every round folds `fold_step` times except the last, which
+    /// folds whatever remains to reach the last layer degree bound.
+    ///
+    /// The first round always folds a full `fold_step`, so there is at least one round.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FriVerificationError::InvalidFriConfiguration`] if `fold_step` is zero, or if
+    /// `log_last_layer_degree_bound + fold_step` is greater than `trace_log_size`, i.e. the first
+    /// round cannot fold a full `fold_step`.
+    pub fn fold_steps(&self, trace_log_size: u32) -> Result<Vec<u32>, FriVerificationError> {
+        let degree_log_ratio = trace_log_size
+            .checked_sub(self.log_last_layer_degree_bound)
+            .ok_or(FriVerificationError::InvalidFriConfiguration)?;
+        let fold_step = self.fold_step;
+        if fold_step == 0 || degree_log_ratio < fold_step {
+            return Err(FriVerificationError::InvalidFriConfiguration);
+        }
+        let n_folds = degree_log_ratio.div_ceil(fold_step).try_into().unwrap();
+        let rem = degree_log_ratio % fold_step;
+        let mut fold_steps = vec![fold_step; n_folds];
+        if rem != 0 {
+            *fold_steps.last_mut().unwrap() = rem;
+        }
+        Ok(fold_steps)
+    }
+
+    /// The proof of work bits to grind before the folding challenge of each FRI round for a trace
+    /// of size `2^trace_log_size`, in round order: one entry per FRI layer, 0 for the rounds that
+    /// do not grind.
+    ///
+    /// A round's commit-phase soundness error is proportional to the size of the domain it folds.
+    /// A round with fold step `k` shrinks the domain by `2^k`, so the next round needs `k` fewer
+    /// bits to reach the same security. Thus the first round grinds `fold_pow_bits`, and each
+    /// later round grinds its predecessor's bits minus the predecessor's fold step, floored at 0.
+    /// Every round then has at least the first round's security.
+    ///
+    /// # Panics
+    ///
+    /// Panics when [`FriParams::fold_steps`] raises an error. For error sensitive applications,
+    /// call [`FriParams::fold_steps`] first, and only call this method if it returns `Ok`.
+    pub fn fold_rounds_pow_bits(&self, trace_log_size: u32) -> Vec<u32> {
+        let mut fold_pow_bits = self.fold_pow_bits;
+        self.fold_steps(trace_log_size)
+            .unwrap()
+            .iter()
+            .map(|&step| {
+                let round_pow_bits = fold_pow_bits;
+                fold_pow_bits = fold_pow_bits.saturating_sub(step);
+                round_pow_bits
+            })
+            .collect()
+    }
+
+    /// Parameters for tests and benchmarks.
     pub fn test_params() -> Self {
-        FriParams::new(10, 0, 1, 3, 1)
+        FriParams::new(10, 0, 1, 3, 1, 6)
     }
 }
 
@@ -117,16 +197,119 @@ impl FriConfig {
     pub const fn log_evaluation_domain_size(&self) -> u32 {
         self.trace_log_size + self.params.log_blowup_factor
     }
+
+    /// See [`FriParams::fold_steps`].
+    pub fn fold_steps(&self) -> Result<Vec<u32>, FriVerificationError> {
+        self.params.fold_steps(self.trace_log_size)
+    }
+
+    /// See [`FriParams::fold_rounds_pow_bits`].
+    pub fn fold_rounds_pow_bits(&self) -> Vec<u32> {
+        self.params.fold_rounds_pow_bits(self.trace_log_size)
+    }
+
+    /// The number of FRI folding rounds that grind, i.e. the number of entries in
+    /// [`FriProof::fold_proofs_of_work`]. See [`FriParams::fold_rounds_pow_bits`] for panic
+    /// information.
+    pub fn n_fold_pow_nonces(&self) -> usize {
+        self.fold_rounds_pow_bits().into_iter().filter(|&bits| bits != 0).count()
+    }
 }
 
 #[cfg(test)]
 mod config_tests {
-    use super::FriParams;
+    use std_shims::vec;
+
+    use super::{FriConfig, FriParams, FriVerificationError};
 
     #[test]
     fn test_security_bits() {
-        let config = FriParams::new(42, 10, 10, 70, 1);
+        let config = FriParams::new(42, 10, 10, 70, 1, 10);
         assert!(config.security_bits() == 10 * 70 + 42);
+    }
+
+    #[test]
+    fn test_fold_steps() {
+        // Degree ratio divisible by the fold step.
+        assert_eq!(fri_config(10, 1, 3, 0).fold_steps().unwrap(), [3, 3, 3]);
+        assert_eq!(fri_config(4, 0, 1, 0).fold_steps().unwrap(), [1, 1, 1, 1]);
+        // A remainder shortens the last step.
+        assert_eq!(fri_config(10, 2, 3, 0).fold_steps().unwrap(), [3, 3, 2]);
+        // A ratio equal to the fold step gives a single round.
+        assert_eq!(fri_config(6, 2, 4, 0).fold_steps().unwrap(), [4]);
+    }
+
+    #[test]
+    fn test_fold_steps_errors() {
+        let assert_is_invalid = |res| {
+            assert!(
+                matches!(res, Err(FriVerificationError::InvalidFriConfiguration)),
+                "Got {:?}",
+                res.err()
+            );
+        };
+        // The last layer bound exceeds the trace size.
+        assert_is_invalid(fri_config(2, 3, 1, 0).fold_steps());
+        // No folding: the trace is already at the last layer bound.
+        assert_is_invalid(fri_config(3, 3, 2, 0).fold_steps());
+        // The first round cannot fold a full fold step.
+        assert_is_invalid(fri_config(2, 0, 4, 0).fold_steps());
+        // A zero fold step (only reachable by bypassing `FriParams::new`).
+        let params = FriParams { fold_step: 0, ..FriParams::test_params() };
+        assert_is_invalid(params.fold_steps(10));
+    }
+
+    #[test]
+    fn test_fold_rounds_pow_bits_and_n_fold_pow_nonces() {
+        // (trace_log_size, log_last_layer_degree_bound, fold_step, fold_pow_bits,
+        //  expected bits per round, expected nonces).
+        let cases = [
+            // Steps [3, 3, 2], bits folded before each round [0, 3, 6]: every round grinds.
+            (10, 2, 3, 7, vec![7, 4, 1], 3),
+            // Same steps, the last round reaches zero and is skipped.
+            (10, 2, 3, 5, vec![5, 2, 0], 2),
+            // Steps [4, 4, 1]: the short last step still grinds.
+            (9, 0, 4, 9, vec![9, 5, 1], 3),
+            // Steps [1, 1, 1, 1].
+            (4, 0, 1, 2, vec![2, 1, 0, 0], 2),
+            // Disabled: no round grinds.
+            (10, 2, 3, 0, vec![0, 0, 0], 0),
+        ];
+        for (trace_log_size, last_layer, fold_step, fold_pow_bits, bits, n_nonces) in cases {
+            let config = fri_config(trace_log_size, last_layer, fold_step, fold_pow_bits);
+            assert_eq!(config.fold_rounds_pow_bits(), bits, "{config:?}");
+            assert_eq!(config.n_fold_pow_nonces(), n_nonces, "{config:?}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "fold_pow_bits is too large.")]
+    fn test_fold_pow_bits_above_max_panics() {
+        FriParams::new(0, 0, 1, 1, 1, FriParams::MAX_FOLD_POW_BITS + 1);
+    }
+
+    #[test]
+    fn test_mix_into_word_layout() {
+        use crate::core::channel::{Blake2sChannel, Channel};
+
+        for fold_pow_bits in [0, 8] {
+            let params = FriParams::new(26, 1, 2, 70, 3, fold_pow_bits);
+            let mut mixed = Blake2sChannel::default();
+            params.mix_into(&mut mixed);
+            let mut expected = Blake2sChannel::default();
+            expected.mix_u32s(&[26, 2, 70, 1, 3, fold_pow_bits]);
+            assert_eq!(mixed.digest(), expected.digest());
+        }
+    }
+
+    fn fri_config(
+        trace_log_size: u32,
+        log_last_layer_degree_bound: u32,
+        fold_step: u32,
+        fold_pow_bits: u32,
+    ) -> FriConfig {
+        let params = FriParams::new(0, log_last_layer_degree_bound, 1, 1, fold_step, fold_pow_bits);
+        FriConfig { params, trace_log_size }
     }
 }
 
@@ -154,7 +337,9 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
     /// # Errors
     ///
     /// An `Err` will be returned if:
+    /// * The FRI configuration is invalid for the given trace size.
     /// * The proof contains an invalid number of FRI layers.
+    /// * A folding round's proof of work is invalid, or the proof carries the wrong number of them.
     /// * The degree of the last layer polynomial is too high.
     pub fn commit(
         channel: &mut MC::C,
@@ -168,47 +353,42 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
             CanonicCoset::new(column_bound.log_degree_bound + params.log_blowup_factor)
                 .circle_domain();
 
+        let fold_steps = params.fold_steps(column_bound.log_degree_bound)?;
+        let fold_pow_bits = params.fold_rounds_pow_bits(column_bound.log_degree_bound);
+        let (&first_fold_step, inner_fold_steps) = fold_steps.split_first().unwrap();
+        let (&first_pow_bits, inner_pow_bits) = fold_pow_bits.split_first().unwrap();
+        let mut fold_proofs_of_work = proof.fold_proofs_of_work.into_iter();
+        if proof.inner_layers.len() != inner_fold_steps.len() {
+            return Err(FriVerificationError::InvalidNumFriLayers);
+        }
+
+        Self::verify_fold_proof_of_work(channel, first_pow_bits, 0, &mut fold_proofs_of_work)?;
         let first_layer = FriFirstLayerVerifier {
             column_commitment_domain,
             proof: proof.first_layer,
             folding_alpha: channel.draw_secure_felt(),
-            fold_step: params.fold_step,
+            fold_step: first_fold_step,
             pack_leaves: column_commitment_domain.log_size() >= LOG_PACKED_LEAF_SIZE
-                && params.fold_step > 1,
+                && first_fold_step > 1,
         };
 
         let mut inner_layers = Vec::new();
-        let initial_line_log_degree = column_bound
-            .log_degree_bound
-            .checked_sub(params.fold_step)
-            .ok_or(FriVerificationError::InvalidNumFriLayers)?;
-        let mut layer_bound = LinePolyDegreeBound { log_degree_bound: initial_line_log_degree };
-        let mut layer_domain = LineDomain::new(Coset::half_odds(
-            layer_bound.log_degree_bound + params.log_blowup_factor,
-        ));
+        // `fold_steps` guarantees the first fold does not go below the last layer degree bound.
+        let initial_line_log_degree = column_bound.log_degree_bound - first_fold_step;
+        let mut layer_domain =
+            LineDomain::new(Coset::half_odds(initial_line_log_degree + params.log_blowup_factor));
 
-        let n_inner_layers = proof.inner_layers.len();
-        for (layer_index, proof) in proof.inner_layers.into_iter().enumerate() {
+        for (layer_index, (proof, (&fold_step, &pow_bits))) in
+            zip(proof.inner_layers, zip(inner_fold_steps, inner_pow_bits)).enumerate()
+        {
             MC::mix_hash(channel, proof.commitment);
 
-            // Compute the folding step.
-            let is_last = layer_index == n_inner_layers - 1;
-            // If we're not at the last inner layer, fold by `params.fold_step`.
-            let fold_step = if !is_last {
-                params.fold_step
-            } else {
-                // At the last inner layer, fold by the number required to get exactly to the last
-                // layer size.
-                let res = (layer_bound.log_degree_bound)
-                    .checked_sub(params.log_last_layer_degree_bound)
-                    .ok_or(FriVerificationError::InvalidNumFriLayers)?;
-                // `res` should be in (0, fold_step].
-                if !(1..=params.fold_step).contains(&res) {
-                    return Err(FriVerificationError::InvalidNumFriLayers);
-                }
-                res
-            };
-
+            Self::verify_fold_proof_of_work(
+                channel,
+                pow_bits,
+                layer_index + 1,
+                &mut fold_proofs_of_work,
+            )?;
             inner_layers.push(FriInnerLayerVerifier {
                 domain: layer_domain,
                 folding_alpha: channel.draw_secure_felt(),
@@ -217,15 +397,11 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
                 fold_step,
                 pack_leaves: layer_domain.log_size() >= LOG_PACKED_LEAF_SIZE && fold_step > 1,
             });
-            layer_bound =
-                layer_bound.fold(fold_step).ok_or(FriVerificationError::InvalidNumFriLayers)?;
             layer_domain = layer_domain.repeated_double(fold_step);
         }
-
-        if layer_bound.log_degree_bound != params.log_last_layer_degree_bound {
-            return Err(FriVerificationError::InvalidNumFriLayers);
+        if fold_proofs_of_work.next().is_some() {
+            return Err(FriVerificationError::InvalidNumFoldProofsOfWork);
         }
-
         let last_layer_domain = layer_domain;
         let last_layer_poly = proof.last_layer_poly;
 
@@ -336,6 +512,29 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
         Ok(())
     }
 
+    /// Verifies the proof of work of a folding round and mixes its nonce into the channel, if the
+    /// round grinds any bits (see [`FriParams::fold_rounds_pow_bits`]). A round that grinds no bits
+    /// consumes no nonce and leaves the channel untouched.
+    ///
+    /// Must be called after the round's layer commitment is mixed and before its folding alpha is
+    /// drawn.
+    fn verify_fold_proof_of_work(
+        channel: &mut MC::C,
+        pow_bits: u32,
+        round: usize,
+        nonces: &mut impl Iterator<Item = u64>,
+    ) -> Result<(), FriVerificationError> {
+        if pow_bits == 0 {
+            return Ok(());
+        }
+        let nonce = nonces.next().ok_or(FriVerificationError::InvalidNumFoldProofsOfWork)?;
+        if !channel.verify_pow_nonce(pow_bits, nonce) {
+            return Err(FriVerificationError::FoldProofOfWork { round });
+        }
+        channel.mix_u64(nonce);
+        Ok(())
+    }
+
     /// Verifies the query proof of work and mixes the nonce into the channel.
     ///
     /// Must be called before [`Self::sample_query_positions`]: the nonce gates the query
@@ -359,10 +558,12 @@ impl<MC: MerkleChannel> FriVerifier<MC> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Error)]
+#[derive(Clone, Copy, Debug, Error, Eq, PartialEq)]
 pub enum FriVerificationError {
     #[error("proof contains an invalid number of FRI layers")]
     InvalidNumFriLayers,
+    #[error("invalid combination of fold step, trace size and last layer size")]
+    InvalidFriConfiguration,
     #[error("evaluations are invalid in the first layer")]
     FirstLayerEvaluationsInvalid,
     #[error("queries do not resolve to their commitment in the first layer")]
@@ -377,6 +578,10 @@ pub enum FriVerificationError {
     LastLayerEvaluationsInvalid,
     #[error("proof of work is invalid")]
     ProofOfWork,
+    #[error("proof of work of folding round {round} is invalid")]
+    FoldProofOfWork { round: usize },
+    #[error("proof contains the wrong number of folding round proofs of work")]
+    InvalidNumFoldProofsOfWork,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -390,35 +595,6 @@ impl CirclePolyDegreeBound {
     }
 }
 
-impl PartialOrd<LinePolyDegreeBound> for CirclePolyDegreeBound {
-    fn partial_cmp(&self, other: &LinePolyDegreeBound) -> Option<core::cmp::Ordering> {
-        Some(self.log_degree_bound.cmp(&other.log_degree_bound))
-    }
-}
-
-impl PartialEq<LinePolyDegreeBound> for CirclePolyDegreeBound {
-    fn eq(&self, other: &LinePolyDegreeBound) -> bool {
-        self.log_degree_bound == other.log_degree_bound
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct LinePolyDegreeBound {
-    log_degree_bound: u32,
-}
-
-impl LinePolyDegreeBound {
-    /// Returns [None] if the unfolded degree bound is smaller than the folding factor.
-    const fn fold(self, n_folds: u32) -> Option<Self> {
-        if self.log_degree_bound < n_folds {
-            return None;
-        }
-
-        let log_degree_bound = self.log_degree_bound - n_folds;
-        Some(Self { log_degree_bound })
-    }
-}
-
 /// A FRI proof.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FriProof<H: MerkleHasherLifted> {
@@ -427,6 +603,9 @@ pub struct FriProof<H: MerkleHasherLifted> {
     pub last_layer_poly: LinePoly,
     /// Nonce for the proof of work that gates the query phase.
     pub proof_of_work: u64,
+    /// Nonces for the proofs of work that gate the folding alphas, in round order: one for each
+    /// round with nonzero grinding, and none for rounds that grind no bits.
+    pub fold_proofs_of_work: Vec<u64>,
 }
 
 /// Auxiliary data produced by the prover.
@@ -843,7 +1022,9 @@ mod tests {
     use crate::core::fields::Field;
     use crate::core::fields::m31::BaseField;
     use crate::core::fields::qm31::SecureField;
-    use crate::core::fri::{CirclePolyDegreeBound, FriParams, fold_circle_into_line, fold_coset};
+    use crate::core::fri::{
+        CirclePolyDegreeBound, FriConfig, FriParams, fold_circle_into_line, fold_coset,
+    };
     use crate::core::poly::circle::CircleDomain;
     use crate::core::poly::line::{LineDomain, LinePoly};
     use crate::core::queries::Queries;
@@ -917,7 +1098,7 @@ mod tests {
         let column = polynomial_evaluation(LOG_DEGREE, LOG_BLOWUP_FACTOR);
         let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
         let queries = Queries::from_positions(vec![5], column.domain.log_size());
-        let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let decommitment_value = query_polynomial(&column, &queries);
         let prover = FriProver::commit(&mut test_channel(), config, &column, &twiddles);
         let proof = prover.decommit_on_queries(&queries, 0).proof;
@@ -925,6 +1106,113 @@ mod tests {
         let verifier = FriVerifier::commit(&mut test_channel(), config, proof, bound).unwrap();
 
         verifier.decommit_on_queries(&queries, decommitment_value)
+    }
+
+    /// Proves a random polynomial of degree `2^LOG_FOLD_GRINDING_DEGREE` (last layer bound 0)
+    /// with commit-phase grinding, returning everything needed to verify it.
+    fn prove_with_fold_grinding(
+        fold_step: u32,
+        fold_pow_bits: u32,
+    ) -> (
+        FriParams,
+        super::FriProof<<Blake2sMerkleChannel as crate::core::channel::MerkleChannel>::H>,
+        Queries,
+        Vec<SecureField>,
+    ) {
+        let column = polynomial_evaluation(LOG_FOLD_GRINDING_DEGREE, LOG_BLOWUP_FACTOR);
+        let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
+        let queries = Queries::from_positions(vec![5], column.domain.log_size());
+        let config =
+            FriParams::new(0, 0, LOG_BLOWUP_FACTOR, queries.len(), fold_step, fold_pow_bits);
+        let decommitment_value = query_polynomial(&column, &queries);
+        let prover = FriProver::commit(&mut test_channel(), config, &column, &twiddles);
+        let proof = prover.decommit_on_queries(&queries, 0).proof;
+        (config, proof, queries, decommitment_value)
+    }
+
+    const LOG_FOLD_GRINDING_DEGREE: u32 = 8;
+
+    /// Round-trips proofs with commit-phase grinding at each fold step. `(2, 5)` grinds 5, 3 and 1
+    /// bits and then reaches zero, so its last round must be skipped (no nonce).
+    #[test]
+    fn proof_with_fold_grinding_passes_verification() {
+        for (fold_step, fold_pow_bits) in [(1, 8), (2, 5), (3, 8), (4, 8)] {
+            let (params, proof, queries, decommitment_value) =
+                prove_with_fold_grinding(fold_step, fold_pow_bits);
+            assert_eq!(
+                proof.fold_proofs_of_work.len(),
+                FriConfig { params, trace_log_size: LOG_FOLD_GRINDING_DEGREE }.n_fold_pow_nonces(),
+                "fold_step={fold_step}, fold_pow_bits={fold_pow_bits}"
+            );
+            let bound = CirclePolyDegreeBound::new(LOG_FOLD_GRINDING_DEGREE);
+            let verifier = FriVerifier::commit(&mut test_channel(), params, proof, bound).unwrap();
+            verifier.decommit_on_queries(&queries, decommitment_value).unwrap();
+        }
+    }
+
+    #[test]
+    fn proof_without_fold_grinding_has_no_fold_nonces() {
+        let (params, proof, ..) = prove_with_fold_grinding(3, 0);
+        assert_eq!(params.fold_pow_bits, 0);
+        assert!(proof.fold_proofs_of_work.is_empty());
+    }
+
+    #[test]
+    fn proof_with_invalid_fold_nonce_fails_verification() {
+        // Fold step 4 with 8 bits grinds in both rounds (8 then 4 bits).
+        let (params, mut proof, ..) = prove_with_fold_grinding(4, 8);
+        assert_eq!(proof.fold_proofs_of_work.len(), 2);
+        proof.fold_proofs_of_work[1] += 1;
+        let bound = CirclePolyDegreeBound::new(LOG_FOLD_GRINDING_DEGREE);
+
+        let verifier = FriVerifier::commit(&mut test_channel(), params, proof, bound);
+
+        assert!(
+            matches!(verifier, Err(FriVerificationError::FoldProofOfWork { round: 1 })),
+            "Got: {:?}",
+            verifier.err()
+        );
+    }
+
+    #[test]
+    fn proof_with_missing_or_extra_fold_nonce_fails_verification() {
+        let bound = CirclePolyDegreeBound::new(LOG_FOLD_GRINDING_DEGREE);
+        let (params, proof, ..) = prove_with_fold_grinding(4, 8);
+
+        let mut missing = proof.clone();
+        missing.fold_proofs_of_work.pop();
+        let verifier = FriVerifier::commit(&mut test_channel(), params, missing, bound);
+        assert!(matches!(verifier, Err(FriVerificationError::InvalidNumFoldProofsOfWork)));
+
+        let mut extra = proof;
+        extra.fold_proofs_of_work.push(0);
+        let verifier = FriVerifier::commit(&mut test_channel(), params, extra, bound);
+        assert!(matches!(verifier, Err(FriVerificationError::InvalidNumFoldProofsOfWork)));
+    }
+
+    /// The verifier enforces its own config: a proof made without grinding is rejected by a
+    /// verifier that expects it, and vice versa.
+    #[test]
+    fn fold_grinding_config_mismatch_fails_verification() {
+        let bound = CirclePolyDegreeBound::new(LOG_FOLD_GRINDING_DEGREE);
+
+        let (params, proof, ..) = prove_with_fold_grinding(4, 0);
+        let verifier = FriVerifier::commit(
+            &mut test_channel(),
+            FriParams { fold_pow_bits: 8, ..params },
+            proof,
+            bound,
+        );
+        assert!(verifier.is_err());
+
+        let (params, proof, ..) = prove_with_fold_grinding(4, 8);
+        let verifier = FriVerifier::commit(
+            &mut test_channel(),
+            FriParams { fold_pow_bits: 0, ..params },
+            proof,
+            bound,
+        );
+        assert!(matches!(verifier, Err(FriVerificationError::InvalidNumFoldProofsOfWork)));
     }
 
     #[test]
@@ -936,7 +1224,7 @@ mod tests {
         let column = polynomial_evaluation(LOG_DEGREE, LOG_BLOWUP_FACTOR);
         let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
         let queries = Queries::from_positions(vec![5], column.domain.log_size());
-        let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let decommitment_value = query_polynomial(&column, &queries);
         let prover =
             crate::prover::fri::FriProver::<'_, CpuBackend, Keccak256MerkleChannel>::commit(
@@ -966,7 +1254,8 @@ mod tests {
         let column = polynomial_evaluation(LOG_DEGREE, LOG_BLOWUP_FACTOR);
         let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
         let queries = Queries::from_positions(vec![5], column.domain.log_size());
-        let config = FriParams::new(0, LAST_LAYER_LOG_BOUND, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config =
+            FriParams::new(0, LAST_LAYER_LOG_BOUND, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let decommitment_value = query_polynomial(&column, &queries);
         let prover = FriProver::commit(&mut test_channel(), config, &column, &twiddles);
         let proof = prover.decommit_on_queries(&queries, 0).proof;
@@ -983,7 +1272,7 @@ mod tests {
         let twiddles = CpuBackend::precompute_twiddles(evaluation.domain.half_coset);
         let log_domain_size = evaluation.domain.log_size();
         let queries = Queries::from_positions(vec![1], log_domain_size);
-        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let prover = FriProver::commit(&mut test_channel(), config, &evaluation, &twiddles);
         let proof = prover.decommit_on_queries(&queries, 0).proof;
         let bound = CirclePolyDegreeBound::new(LOG_DEGREE);
@@ -1007,7 +1296,7 @@ mod tests {
         let twiddles = CpuBackend::precompute_twiddles(evaluation.domain.half_coset);
         let log_domain_size = evaluation.domain.log_size();
         let queries = Queries::from_positions(vec![1], log_domain_size);
-        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let prover = FriProver::commit(&mut test_channel(), config, &evaluation, &twiddles);
         let proof = prover.decommit_on_queries(&queries, 0).proof;
         let bound = CirclePolyDegreeBound::new(LOG_DEGREE);
@@ -1031,7 +1320,7 @@ mod tests {
         let twiddles = CpuBackend::precompute_twiddles(evaluation.domain.half_coset);
         let log_domain_size = evaluation.domain.log_size();
         let queries = Queries::from_positions(vec![5], log_domain_size);
-        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let decommitment_value = query_polynomial(&evaluation, &queries);
         let prover = FriProver::commit(&mut test_channel(), config, &evaluation, &twiddles);
         let bound = CirclePolyDegreeBound::new(LOG_DEGREE);
@@ -1055,7 +1344,7 @@ mod tests {
         let twiddles = CpuBackend::precompute_twiddles(evaluation.domain.half_coset);
         let log_domain_size = evaluation.domain.log_size();
         let queries = Queries::from_positions(vec![5], log_domain_size);
-        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let decommitment_value = query_polynomial(&evaluation, &queries);
         let prover = FriProver::commit(&mut test_channel(), config, &evaluation, &twiddles);
         let bound = CirclePolyDegreeBound::new(LOG_DEGREE);
@@ -1081,7 +1370,7 @@ mod tests {
         let log_domain_size = evaluation.domain.log_size();
         let queries = Queries::from_positions(vec![1, 7, 8], log_domain_size);
         let config =
-            FriParams::new(0, LOG_MAX_LAST_LAYER_DEGREE, LOG_BLOWUP_FACTOR, queries.len(), 1);
+            FriParams::new(0, LOG_MAX_LAST_LAYER_DEGREE, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let prover = FriProver::commit(&mut test_channel(), config, &evaluation, &twiddles);
         let bound = CirclePolyDegreeBound::new(LOG_DEGREE);
         let mut proof = prover.decommit_on_queries(&queries, 0).proof;
@@ -1100,7 +1389,7 @@ mod tests {
         let twiddles = CpuBackend::precompute_twiddles(evaluation.domain.half_coset);
         let log_domain_size = evaluation.domain.log_size();
         let queries = Queries::from_positions(vec![1, 7, 8], log_domain_size);
-        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config = FriParams::new(0, 2, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let decommitment_value = query_polynomial(&evaluation, &queries);
         let prover = FriProver::commit(&mut test_channel(), config, &evaluation, &twiddles);
         let bound = CirclePolyDegreeBound::new(LOG_DEGREE);
@@ -1125,7 +1414,7 @@ mod tests {
         let twiddles = CpuBackend::precompute_twiddles(evaluation.domain.half_coset);
         let log_domain_size = evaluation.domain.log_size();
         let queries = Queries::from_positions(vec![5], log_domain_size);
-        let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), 1);
+        let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), 1, 0);
         let decommitment_value = query_polynomial(&evaluation, &queries);
         let prover = FriProver::commit(&mut test_channel(), config, &evaluation, &twiddles);
         let proof = prover.decommit_on_queries(&queries, 0).proof;
@@ -1267,7 +1556,7 @@ mod tests {
                 let column = polynomial_evaluation(log_degree, LOG_BLOWUP_FACTOR);
                 let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
                 let queries = Queries::from_positions(vec![5], column.domain.log_size());
-                let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), fold_step);
+                let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), fold_step, 0);
                 let decommitment_value = query_polynomial(&column, &queries);
                 let prover = FriProver::commit(&mut test_channel(), config, &column, &twiddles);
                 let proof = prover.decommit_on_queries(&queries, 0).proof;
@@ -1294,7 +1583,7 @@ mod tests {
             let column = polynomial_evaluation(LOG_DEGREE, LOG_BLOWUP_FACTOR);
             let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
             let queries = Queries::from_positions(vec![5], column.domain.log_size());
-            let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), fold_step);
+            let config = FriParams::new(0, 1, LOG_BLOWUP_FACTOR, queries.len(), fold_step, 0);
             let decommitment_value = query_polynomial(&column, &queries);
             let prover = FriProver::commit(&mut test_channel(), config, &column, &twiddles);
             let proof = prover.decommit_on_queries(&queries, 0).proof;

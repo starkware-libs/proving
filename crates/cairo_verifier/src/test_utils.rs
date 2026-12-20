@@ -84,10 +84,10 @@ pub fn privacy_cairo_verifier_config(
 }
 
 pub const fn privacy_pcs_config(trace_log_size: u32, log_blowup_factor: u32) -> PcsConfig {
-    let (pow_bits, n_queries) = match log_blowup_factor {
-        1 => (26, 70),
-        2 => (26, 35),
-        3 => (27, 23),
+    let (pow_bits, n_queries, fold_pow_bits) = match log_blowup_factor {
+        1 => (26, 91, 24),
+        2 => (26, 43, 24),
+        3 => (27, 27, 25),
         _ => panic!("Unsupported log blowup factor."),
     };
     assert!(
@@ -101,6 +101,7 @@ pub const fn privacy_pcs_config(trace_log_size: u32, log_blowup_factor: u32) -> 
         log_last_layer_degree_bound: 0,
         n_queries,
         fold_step: 4,
+        fold_pow_bits,
     };
     PcsConfig::from_fri_config(FriConfig { params: fri_params, trace_log_size })
 }
@@ -126,13 +127,13 @@ fn output_hash_from_output_cells(output: &[PubMemoryValue]) -> Result<Blake2sHas
     const BYTES_PER_WORD: usize = size_of::<u32>();
     const BYTES_PER_CELL: usize = N_WORDS_PER_OUTPUT_CELL * BYTES_PER_WORD;
     for (memory_cell_bytes, (_id, value)) in
-        zip_eq(output_hash_bytes.chunks_exact_mut(BYTES_PER_CELL), output.iter())
+        zip_eq(output_hash_bytes.as_chunks_mut::<BYTES_PER_CELL>().0, output.iter())
     {
         if value[N_WORDS_PER_OUTPUT_CELL..].iter().any(|word| *word != 0) {
             return Err("Each output cell must fit in 128 bits.".to_string());
         }
         for (dst, word) in zip_eq(
-            memory_cell_bytes.chunks_exact_mut(BYTES_PER_WORD),
+            memory_cell_bytes.as_chunks_mut::<BYTES_PER_WORD>().0,
             &value[..N_WORDS_PER_OUTPUT_CELL],
         ) {
             dst.copy_from_slice(&word.to_le_bytes());
@@ -149,7 +150,7 @@ pub fn verify_cairo_with_component_set(
     let FlatClaim { component_enable_bits, component_log_sizes: _, public_data } =
         cairo_proof.claim.flatten_claim();
     let components: IndexMap<&'static str, Box<dyn CircuitEval<QM31>>> =
-        zip_eq(all_components::<QM31>().into_iter(), &component_enable_bits)
+        zip_eq(all_components::<QM31>(), &component_enable_bits)
             .filter_map(|((component_name, component), &enable_bit)| {
                 let component_in_set = component_set.contains(component_name);
                 if component_in_set != enable_bit {

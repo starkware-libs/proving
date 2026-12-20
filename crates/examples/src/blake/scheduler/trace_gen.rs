@@ -76,7 +76,7 @@ pub fn gen_trace(
         write_u32_array(m, &mut col_index);
         write_u32_array(v, &mut col_index);
 
-        for r in 0..N_ROUNDS {
+        for (r, round_lookups) in lookup_data.round_lookups.iter_mut().enumerate() {
             let prev_v = v;
             blake2s::round(&mut v, m, r);
             write_u32_array(v, &mut col_index);
@@ -90,7 +90,7 @@ pub fn gen_trace(
                 round_m.iter().flat_map(to_felts)
             ]
             .enumerate()
-            .for_each(|(i, val)| lookup_data.round_lookups[r][i].data[vec_row] = val);
+            .for_each(|(i, val)| round_lookups[i].data[vec_row] = val);
         }
 
         chain![

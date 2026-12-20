@@ -314,12 +314,14 @@ pub fn dump_inner_task_fact_topology(exec_scopes: &mut ExecutionScopes) -> Resul
 
 #[cfg(test)]
 mod setup_task_execution_tests {
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
+
     use super::*;
     use crate::test_utils::fill_ids_data_for_test;
 
     #[test]
     fn test_setup_task_execution() {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         vm.set_fp(1);

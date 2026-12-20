@@ -438,7 +438,7 @@ fn test_prove_all_opcode_components_proof_regression() {
             .unwrap();
     let prover_params = ProverParameters {
         channel_hash: ChannelHash::Blake2s,
-        fri_params: FriParams::new(26, 0, 1, 70, 3),
+        fri_params: FriParams::new(26, 0, 1, 91, 3, 24),
         preprocessed_trace_variant: PreProcessedTraceVariant::Canonical,
         channel_salt: 0,
         store_polynomials_coefficients: false,
@@ -481,7 +481,7 @@ fn test_prove_verify_all_builtins_non_default_fri_params() {
             .unwrap();
     let prover_params = ProverParameters {
         channel_hash: ChannelHash::Blake2s,
-        fri_params: FriParams::new(26, 0, 1, 70, 1),
+        fri_params: FriParams::new(26, 0, 1, 91, 1, 24),
         preprocessed_trace_variant: PreProcessedTraceVariant::Canonical,
         channel_salt: 0,
         store_polynomials_coefficients: false,

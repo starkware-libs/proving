@@ -171,7 +171,8 @@ pub fn verify<Value: IValue>(
     let oods_quotient_coef = channel.draw_qm31(context);
 
     // Run the commit phase of FRI.
-    let fri_alphas = fri_commit(context, &mut channel, &proof.fri.commit);
+    let fri_alphas =
+        fri_commit(context, &mut channel, &proof.fri.commit, &config.fri.fold_rounds_pow_bits());
 
     // Proof of work before query selection.
     channel.pow(context, config.fri.params.pow_bits, proof.fri.pow_nonce);

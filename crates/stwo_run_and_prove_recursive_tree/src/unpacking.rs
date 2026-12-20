@@ -71,10 +71,7 @@ impl WrapperLeaf {
             })
             .collect::<Result<Vec<u32>, _>>()?;
         let (task_slot_words, aggregated_words) = words.split_at((CAPACITY - 1) * DIGEST_N_WORDS);
-        let task_slot_digests = task_slot_words
-            .chunks_exact(DIGEST_N_WORDS)
-            .map(|digest| digest.try_into().expect("a chunk of DIGEST_N_WORDS words"))
-            .collect();
+        let task_slot_digests = task_slot_words.as_chunks::<DIGEST_N_WORDS>().0.to_vec();
         let aggregated_output_digest =
             aggregated_words.try_into().expect("exactly DIGEST_N_WORDS words");
         Ok(Self { task_slot_digests, aggregated_output_digest })

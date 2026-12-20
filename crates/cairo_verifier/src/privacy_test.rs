@@ -205,8 +205,9 @@ fn test_privacy_proof_info() {
             pow_bits: 26,
             log_blowup_factor,
             log_last_layer_degree_bound: 0,
-            n_queries: 35,
+            n_queries: 43,
             fold_step: 4,
+            fold_pow_bits: 24,
         },
         lifting_log_size,
     );
@@ -221,5 +222,5 @@ fn test_privacy_proof_info() {
     let proof_info = ProofInfo::from_config(&proof_config);
     println!("{proof_info}");
     // Assert the total size in bytes.
-    assert_eq!(proof_info.total_bytes(), 263788);
+    assert_eq!(proof_info.total_bytes(), 322684);
 }

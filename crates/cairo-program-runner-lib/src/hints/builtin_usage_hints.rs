@@ -178,7 +178,7 @@ mod tests {
         BuiltinRunner, OutputBuiltinRunner, OutputBuiltinState, SignatureBuiltinRunner,
     };
     use cairo_vm::vm::runners::cairo_pie::PublicMemoryPage;
-    use cairo_vm::vm::vm_core::VirtualMachine;
+    use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
     use rstest::rstest;
 
     use super::*;
@@ -204,7 +204,7 @@ mod tests {
         // local n_mul_mod;
         // local n_memory_holes;
         // local n_blake2s;
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         let ids_data = fill_ids_data_for_test(&[
             "n_output",
             "n_pedersen",
@@ -235,7 +235,7 @@ mod tests {
     /// Checks that other_segment is added correctly and segment is finalized based on the flag.
     #[rstest(finalize, case(true), case(false))]
     fn test_builtin_usage_add_other_segment(finalize: bool) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         let ids_data = fill_ids_data_for_test(&["other_segment"]);
         vm.segments.add();
         vm.segments.add();
@@ -264,7 +264,7 @@ mod tests {
     /// Checks that the signature is added correctly to the VM's state.
     #[test]
     fn test_builtin_usage_add_signature() {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         let ids_data = fill_ids_data_for_test(&["ecdsa_ptr"]);
         let ap_tracking = ApTracking::default();
         vm.segments.add();
@@ -316,7 +316,7 @@ mod tests {
     /// Checks that Ap indeed has the value 5 and not 6.
     #[test]
     fn test_builtin_usage_5_to_ap() {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.segments.add();
         vm.segments.add();
         vm.set_fp(1);
@@ -340,7 +340,7 @@ mod tests {
     /// output builtin.
     #[rstest(left_pedersen_hash, case::hash_matches(123_usize), case::hash_mismatch(122_usize))]
     fn test_builtin_usage_set_pages_and_fact_topology(left_pedersen_hash: usize) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         let ids_data = fill_ids_data_for_test(&["output_ptr"]);
         let ap_tracking = ApTracking::default();
         vm.segments.add();

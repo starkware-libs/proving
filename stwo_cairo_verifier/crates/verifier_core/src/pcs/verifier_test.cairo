@@ -11,6 +11,7 @@ fn new_commitment_scheme(log_degree_bound: u32) -> CommitmentSchemeVerifier {
         log_last_layer_degree_bound: 0,
         n_queries: 1,
         fold_step: 1,
+        fold_pow_bits: 0,
     };
     CommitmentSchemeVerifierImpl::new(log_degree_bound, fri_params)
 }

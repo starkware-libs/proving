@@ -1,5 +1,6 @@
 use core::dict::Felt252Dict;
 use core::iter::{IntoIterator, Iterator};
+use core::num::traits::SaturatingSub;
 use crate::Hash;
 use crate::channel::{Channel, ChannelTrait};
 use crate::circle::{CirclePointM31Impl, CosetImpl};
@@ -22,6 +23,8 @@ const MIN_FOLD_STEP: u32 = 1;
 const MAX_FOLD_STEP: u32 = 4;
 /// The minimum number of proof-of-work bits before the FRI query phase.
 const MIN_POW_BITS: u32 = 20;
+/// The maximum number of commit-phase proof-of-work bits.
+const MAX_FOLD_POW_BITS: u32 = 30;
 
 #[derive(Drop, Serde, Copy, PartialEq)]
 pub struct FriParams {
@@ -30,10 +33,12 @@ pub struct FriParams {
     pub log_last_layer_degree_bound: u32,
     pub n_queries: usize,
     pub fold_step: u32,
+    pub fold_pow_bits: u32,
 }
 
 #[generate_trait]
 pub impl FriParamsImpl of FriParamsTrait {
+    /// The security bits of the query phase.
     fn security_bits(self: @FriParams) -> u32 {
         *self.pow_bits + *self.log_blowup_factor * *self.n_queries
     }
@@ -59,22 +64,46 @@ pub impl FriParamsImpl of FriParamsTrait {
             FriVerificationError::LastLayerLogDegreeMustBeZero,
         );
         assert!(*self.pow_bits >= MIN_POW_BITS, "{}", FriVerificationError::ProofOfWorkBitsTooLow);
+        assert!(
+            *self.fold_pow_bits <= MAX_FOLD_POW_BITS,
+            "{}",
+            FriVerificationError::FoldProofOfWorkBitsTooHigh,
+        );
     }
 
     fn mix_into(self: @FriParams, ref channel: Channel) {
         let FriParams {
-            pow_bits, log_blowup_factor, log_last_layer_degree_bound, n_queries, fold_step,
+            pow_bits,
+            log_blowup_factor,
+            log_last_layer_degree_bound,
+            n_queries,
+            fold_step,
+            fold_pow_bits,
         } = self;
 
-        channel
-            .mix_u32s(
-                [
-                    *pow_bits, *log_blowup_factor, *n_queries, *log_last_layer_degree_bound,
-                    *fold_step,
-                ]
-                    .span(),
-            );
+        let words = array![
+            *pow_bits, *log_blowup_factor, *n_queries, *log_last_layer_degree_bound, *fold_step,
+            *fold_pow_bits,
+        ];
+        channel.mix_u32s(words.span());
     }
+}
+
+/// Verifies the proof of work of a folding round and mixes its nonce into the channel, if the
+/// round grinds any bits. A round that grinds no bits consumes no nonce and leaves the channel
+/// untouched.
+///
+/// Must be called after the round's layer commitment is mixed and before its folding alpha is
+/// drawn.
+fn verify_fold_proof_of_work(ref channel: Channel, pow_bits: u32, ref nonces: Span<u64>) {
+    if pow_bits == 0 {
+        return;
+    }
+    let nonce = *nonces
+        .pop_front()
+        .unwrap_or_else(|| panic!("{}", FriVerificationError::InvalidNumFoldProofsOfWork));
+    assert!(channel.verify_pow_nonce(pow_bits, nonce), "{}", FriVerificationError::FoldProofOfWork);
+    channel.mix_u64(nonce);
 }
 
 #[derive(Drop)]
@@ -101,6 +130,7 @@ pub impl FriVerifierImpl of FriVerifierTrait {
             inner_layers: mut inner_layer_proofs,
             last_layer_poly,
             proof_of_work_nonce,
+            fold_proofs_of_work: mut fold_nonces,
         } = proof;
 
         channel.mix_commitment(first_layer_proof.commitment);
@@ -108,6 +138,10 @@ pub impl FriVerifierImpl of FriVerifierTrait {
         let commitment_domain_log_size = log_degree_bound + params.log_blowup_factor;
         let commitment_domain = CanonicCosetImpl::new(commitment_domain_log_size).circle_domain();
 
+        // Each round grinds `fold_pow_bits` minus the bits folded before it, floored at 0, so that
+        // every round has the same security (see stwo's `FriParams::fold_rounds_pow_bits`).
+        let mut fold_pow_bits = params.fold_pow_bits;
+        verify_fold_proof_of_work(ref channel, fold_pow_bits, ref fold_nonces);
         let first_layer = FriLayerVerifier {
             log_degree_bound,
             domain: FriLayerDomain::Circle(commitment_domain),
@@ -117,6 +151,7 @@ pub impl FriVerifierImpl of FriVerifierTrait {
             fold_step: params.fold_step,
         };
         let mut layers = array![first_layer];
+        fold_pow_bits = fold_pow_bits.saturating_sub(params.fold_step);
 
         let mut layer_log_bound = log_degree_bound - params.fold_step;
         let mut layer_domain = LineDomainImpl::new_unchecked(
@@ -142,6 +177,7 @@ pub impl FriVerifierImpl of FriVerifierTrait {
                 params.fold_step
             };
 
+            verify_fold_proof_of_work(ref channel, fold_pow_bits, ref fold_nonces);
             layers
                 .append(
                     FriLayerVerifier {
@@ -154,9 +190,11 @@ pub impl FriVerifierImpl of FriVerifierTrait {
                 );
 
             layer_log_bound -= fold_step;
+            fold_pow_bits = fold_pow_bits.saturating_sub(fold_step);
 
             layer_domain = layer_domain.repeated_double(fold_step);
         }
+        assert!(fold_nonces.is_empty(), "{}", FriVerificationError::InvalidNumFoldProofsOfWork);
         assert!(
             layer_log_bound == params.log_last_layer_degree_bound,
             "{}",
@@ -267,6 +305,9 @@ pub struct FriProof {
     pub last_layer_poly: LinePoly,
     /// Nonce for the proof of work that gates the query phase.
     pub proof_of_work_nonce: u64,
+    /// Nonces for the proofs of work that gate the folding alphas, in round order: one for each
+    /// round with nonzero grinding, and none for rounds that grind no bits.
+    pub fold_proofs_of_work: Span<u64>,
 }
 
 /// The commitment domain of a FRI layer.
@@ -599,6 +640,9 @@ pub enum FriVerificationError {
     SecurityBitsTooLow,
     InvalidFoldStep,
     ProofOfWorkBitsTooLow,
+    FoldProofOfWork,
+    InvalidNumFoldProofsOfWork,
+    FoldProofOfWorkBitsTooHigh,
 }
 
 impl FriVerificationErrorDisplay of core::fmt::Display<FriVerificationError> {
@@ -620,6 +664,15 @@ impl FriVerificationErrorDisplay of core::fmt::Display<FriVerificationError> {
             FriVerificationError::InvalidFoldStep => write!(f, "Unsupported FRI fold step"),
             FriVerificationError::ProofOfWorkBitsTooLow => write!(
                 f, "Number of proof of work bits is too low",
+            ),
+            FriVerificationError::FoldProofOfWork => write!(
+                f, "Folding round Proof Of Work verification failed",
+            ),
+            FriVerificationError::InvalidNumFoldProofsOfWork => write!(
+                f, "Invalid number of folding round proofs of work",
+            ),
+            FriVerificationError::FoldProofOfWorkBitsTooHigh => write!(
+                f, "Number of folding round proof of work bits is too high",
             ),
         }
     }

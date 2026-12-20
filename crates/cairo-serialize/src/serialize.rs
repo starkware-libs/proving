@@ -82,11 +82,13 @@ where
     H::Hash: CairoSerialize,
 {
     fn serialize(&self, output: &mut Vec<FieldElement252>) {
-        let Self { first_layer, inner_layers, last_layer_poly, proof_of_work } = self;
+        let Self { first_layer, inner_layers, last_layer_poly, proof_of_work, fold_proofs_of_work } =
+            self;
         first_layer.serialize(output);
         inner_layers.serialize(output);
         last_layer_poly.serialize(output);
         proof_of_work.serialize(output);
+        fold_proofs_of_work.serialize(output);
     }
 }
 
@@ -98,13 +100,20 @@ impl CairoSerialize for FieldElement252 {
 
 impl CairoSerialize for FriParams {
     fn serialize(&self, output: &mut Vec<FieldElement252>) {
-        let Self { pow_bits, log_blowup_factor, log_last_layer_degree_bound, n_queries, fold_step } =
-            self;
+        let Self {
+            pow_bits,
+            log_blowup_factor,
+            log_last_layer_degree_bound,
+            n_queries,
+            fold_step,
+            fold_pow_bits,
+        } = self;
         pow_bits.serialize(output);
         log_blowup_factor.serialize(output);
         log_last_layer_degree_bound.serialize(output);
         n_queries.serialize(output);
         fold_step.serialize(output);
+        fold_pow_bits.serialize(output);
     }
 }
 
@@ -202,9 +211,8 @@ impl<T0: CairoSerialize, T1: CairoSerialize, T2: CairoSerialize> CairoSerialize 
 
 impl CairoSerialize for Blake2sHash {
     fn serialize(&self, output: &mut Vec<FieldElement252>) {
-        for byte_chunk in self.0.chunks_exact(4) {
-            let bytes: [u8; 4] = byte_chunk.try_into().unwrap();
-            let v = u32::from_le_bytes(bytes);
+        for byte_chunk in self.0.as_chunks::<4>().0 {
+            let v = u32::from_le_bytes(*byte_chunk);
             CairoSerialize::serialize(&v, output);
         }
     }

@@ -57,6 +57,7 @@ pub fn select_builtin(
 mod tests {
     use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::get_integer_from_var_name;
     use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use rstest::rstest;
     use starknet_types_core::felt::Felt as FieldElement252;
 
@@ -78,7 +79,7 @@ mod tests {
         #[case] n_builtins: FieldElement252,
         #[case] should_select_builtin: bool,
     ) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
 
         let builtin_value = 10;
         let expected_value = if should_select_builtin { builtin_value } else { builtin_value + 1 };

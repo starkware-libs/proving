@@ -181,6 +181,7 @@ pub fn circuit_unpack_exit_scope(exec_scopes: &mut ExecutionScopes) -> Result<()
 mod tests {
     use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::get_integer_from_var_name;
     use cairo_vm::types::relocatable::MaybeRelocatable;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use leaf_proof_format::DigestHex;
 
     use super::*;
@@ -189,7 +190,7 @@ mod tests {
 
     /// A VM with the program/execution segments and fp/ap set past `n_ids` ids slots.
     fn vm_with_ids(names: &[&str]) -> (VirtualMachine, HashMap<String, HintReference>, ApTracking) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         vm.set_fp(names.len());

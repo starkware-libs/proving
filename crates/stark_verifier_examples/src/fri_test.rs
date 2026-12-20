@@ -5,9 +5,7 @@ use circuits::simd::Simd;
 use circuits::test_utils::simd_from_u32s;
 use circuits_stark_verifier::channel::pow_nonce_words;
 use circuits_stark_verifier::fri::fri_decommit;
-use circuits_stark_verifier::fri_proof::{
-    FriCommitProof, FriProof, FriWitness, compute_all_fold_steps,
-};
+use circuits_stark_verifier::fri_proof::{FriCommitProof, FriProof, FriWitness};
 use circuits_stark_verifier::merkle::{AuthPath, AuthPaths};
 use circuits_stark_verifier::proof::ProofConfig;
 use circuits_stark_verifier::select_queries::{Queries as CircuitQueries, select_queries};
@@ -30,23 +28,28 @@ use stwo::prover::poly::BitReversedOrder;
 use stwo::prover::poly::circle::{PolyOps, SecureEvaluation};
 
 #[rstest]
-#[case::fold_step_1(8, 2, 1, 7, 0)]
-#[case::fold_step_2(8, 2, 2, 7, 0)]
-#[case::fold_step_3(8, 2, 3, 7, 0)]
-#[case::fold_step_4(8, 2, 4, 7, 0)]
-#[case::fold_step_4_blowup_3(8, 3, 4, 7, 0)]
-#[case::last_layer_1_fold_step_1(8, 2, 1, 7, 1)]
-#[case::last_layer_1_fold_step_3(8, 2, 3, 7, 1)]
-#[case::last_layer_2_fold_step_3(8, 2, 3, 7, 2)]
-#[case::last_layer_3_fold_step_3(8, 2, 3, 7, 3)]
-#[case::last_layer_3_fold_step_4(8, 2, 4, 7, 3)]
-#[case::fold_directly_to_last_layer(8, 2, 4, 7, 4)]
+#[case::fold_step_1(8, 2, 1, 7, 0, 0)]
+#[case::fold_step_2(8, 2, 2, 7, 0, 0)]
+#[case::fold_step_3(8, 2, 3, 7, 0, 0)]
+#[case::fold_step_4(8, 2, 4, 7, 0, 0)]
+#[case::fold_step_4_blowup_3(8, 3, 4, 7, 0, 0)]
+#[case::last_layer_1_fold_step_1(8, 2, 1, 7, 1, 0)]
+#[case::last_layer_1_fold_step_3(8, 2, 3, 7, 1, 0)]
+#[case::last_layer_2_fold_step_3(8, 2, 3, 7, 2, 0)]
+#[case::last_layer_3_fold_step_3(8, 2, 3, 7, 3, 0)]
+#[case::last_layer_3_fold_step_4(8, 2, 4, 7, 3, 0)]
+#[case::fold_directly_to_last_layer(8, 2, 4, 7, 4, 0)]
+#[case::grinding_some_rounds_fold_step_1(8, 2, 1, 7, 0, 3)]
+#[case::grinding_all_rounds_fold_step_2(8, 2, 2, 7, 0, 8)]
+#[case::grinding_some_rounds_fold_step_3(8, 2, 3, 7, 0, 4)]
+#[case::grinding_fold_directly_to_last_layer(4, 2, 4, 7, 0, 6)]
 fn test_fri_decommit_with_jumps(
     #[case] trace_log_size: u32,
     #[case] log_blowup_factor: u32,
     #[case] fold_step: u32,
     #[case] n_queries: usize,
     #[case] log_last_layer_degree_bound: u32,
+    #[case] fold_pow_bits: u32,
 ) {
     let log_evaluation_domain_size = trace_log_size + log_blowup_factor;
     let query_indices = generate_query_indices(n_queries, log_evaluation_domain_size);
@@ -56,6 +59,7 @@ fn test_fri_decommit_with_jumps(
         fold_step,
         n_queries,
         log_last_layer_degree_bound,
+        fold_pow_bits,
         &query_indices,
     );
 
@@ -75,6 +79,7 @@ fn test_fri_decommit_with_jumps(
                 log_blowup_factor,
                 n_queries,
                 fold_step,
+                fold_pow_bits,
             ),
             trace_log_size,
         },
@@ -93,8 +98,7 @@ fn test_fri_decommit_with_jumps(
     let queries = CircuitQueries { bits, points };
 
     // Compute the circuit FriProof.
-    let all_fold_steps =
-        compute_all_fold_steps(trace_log_size - log_last_layer_degree_bound, fold_step);
+    let all_fold_steps = config.fri.fold_steps().unwrap();
     let witness = test_construct_fri_witness(&fri_proof, &all_fold_steps, &query_indices);
     let auth_paths =
         test_construct_fri_auth_paths(&fri_proof, &config, &query_indices, &all_fold_steps);
@@ -106,6 +110,12 @@ fn test_fri_decommit_with_jumps(
                 fri_proof.proof.inner_layers.iter().map(|layer| layer.commitment.into()),
             )
             .collect(),
+            fold_pow_nonces: fri_proof
+                .proof
+                .fold_proofs_of_work
+                .iter()
+                .map(|&nonce| pow_nonce_words(nonce))
+                .collect(),
             last_layer_coefs: last_layer_coefficients.clone(),
         },
         pow_nonce: pow_nonce_words(0),
@@ -114,18 +124,28 @@ fn test_fri_decommit_with_jumps(
     };
     let circuit_fri_proof = circuit_fri_proof.guess(&mut context);
 
-    // Compute the folding alphas.
+    // Compute the folding alphas by replaying the commit phase, including the proof of work nonce
+    // of each round that grinds.
+    let rounds_pow_bits = config.fri.fold_rounds_pow_bits();
+    assert_eq!(fri_proof.proof.fold_proofs_of_work.len(), config.fri.n_fold_pow_nonces());
+    let mut fold_pow_nonces = fri_proof.proof.fold_proofs_of_work.iter();
     let mut channel = Blake2sChannel::default();
     let proof_layer_commitments = chain!(
         [fri_proof.proof.first_layer.commitment],
         fri_proof.proof.inner_layers.iter().map(|layer| layer.commitment),
     );
-    let alpha_values: Vec<_> = proof_layer_commitments
-        .map(|commitment| {
+    let alpha_values: Vec<_> = zip_eq(proof_layer_commitments, rounds_pow_bits)
+        .map(|(commitment, pow_bits)| {
             Blake2sMerkleChannel::mix_hash(&mut channel, commitment);
+            if pow_bits != 0 {
+                let nonce = *fold_pow_nonces.next().unwrap();
+                assert!(channel.verify_pow_nonce(pow_bits, nonce));
+                channel.mix_u64(nonce);
+            }
             channel.draw_secure_felt()
         })
         .collect();
+    assert!(fold_pow_nonces.next().is_none());
     channel.mix_felts(&last_layer_coefficients);
     let alphas: Vec<_> = alpha_values.iter().map(|x| context.constant(*x)).collect();
 
@@ -164,10 +184,17 @@ fn create_fri_proof(
     fold_step: u32,
     n_queries: usize,
     log_last_layer_degree_bound: u32,
+    fold_pow_bits: u32,
     query_indices: &[usize],
 ) -> ExtendedFriProof<Blake2sMerkleHasher> {
-    let config =
-        FriParams::new(0, log_last_layer_degree_bound, log_blowup_factor, n_queries, fold_step);
+    let config = FriParams::new(
+        0,
+        log_last_layer_degree_bound,
+        log_blowup_factor,
+        n_queries,
+        fold_step,
+        fold_pow_bits,
+    );
     let column = polynomial_evaluation(trace_log_size, log_blowup_factor);
     let twiddles = CpuBackend::precompute_twiddles(column.domain.half_coset);
     let prover = FriProver::<CpuBackend, Blake2sMerkleChannel>::commit(

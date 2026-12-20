@@ -197,13 +197,14 @@ pub fn scope_usize_to_ap(
 
 #[cfg(test)]
 mod tests {
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use starknet_types_core::felt::Felt as FieldElement252;
 
     use super::*;
 
     #[test]
     fn test_scope_usize_to_ap() {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         let mut exec_scopes = ExecutionScopes::new();
@@ -219,7 +220,7 @@ mod tests {
 
     #[test]
     fn test_scope_usize_to_ap_requires_the_scope_variable() {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         assert!(scope_usize_to_ap(&mut vm, &ExecutionScopes::new(), "hash_func").is_err());

@@ -6,8 +6,9 @@
       "pow_bits": 27,
       "log_blowup_factor": 3,
       "log_last_layer_degree_bound": 0,
-      "n_queries": 23,
-      "fold_step": 4
+      "n_queries": 27,
+      "fold_step": 4,
+      "fold_pow_bits": 25
     },
     "preprocessed_trace_variant": "canonical_small",
     "store_polynomials_coefficients": true,
@@ -80,15 +81,16 @@
         "pow_bits": 26,
         "log_blowup_factor": 2,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 35,
-        "fold_step": 4
+        "n_queries": 43,
+        "fold_step": 4,
+        "fold_pow_bits": 24
       },
       "component_log_sizes": {
-        "eq": 17,
+        "eq": 18,
         "qm31_ops": 21,
         "m31_to_u32": 18,
         "triple_xor": 17,
-        "blake_g_gate": 20
+        "blake_g_gate": 21
       }
     }
   },
@@ -97,24 +99,24 @@
       "config": "default",
       "trace_log_size": 20,
       "preprocessed_root": [
-        "0x7e82f4dc",
-        "0x6e4524f3",
-        "0x9297fd42",
-        "0x06924294",
-        "0xc349b3d5",
-        "0x41232761",
-        "0x48f6638f",
-        "0xdad5deac"
+        "0x00bd1796",
+        "0x21f1c942",
+        "0x1f3ed426",
+        "0xd1c78434",
+        "0xc52bd032",
+        "0xbdccfa12",
+        "0x7a2a27ee",
+        "0x4eec46e6"
       ],
       "circuit_hash": [
-        "0x89771c27",
-        "0x4618ad80",
-        "0x7463260f",
-        "0x611cc404",
-        "0xb9f96e07",
-        "0x18285b01",
-        "0xd88e9a0d",
-        "0xf7ad2ec0"
+        "0x505723b5",
+        "0xf10b80e6",
+        "0x36339a09",
+        "0x37603ce9",
+        "0x35d9fde6",
+        "0xd8c196d9",
+        "0x0deffd71",
+        "0x1d6fdc76"
       ],
       "zk_blinding": true
     }

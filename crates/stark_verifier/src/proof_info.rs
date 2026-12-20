@@ -3,7 +3,6 @@
 use stwo::core::fields::qm31::SECURE_EXTENSION_DEGREE;
 
 use crate::channel::N_POW_NONCE_WORDS;
-use crate::fri_proof::compute_all_fold_steps;
 use crate::proof::{N_TRACES, ProofConfig};
 
 const N_U8S_PER_U32: usize = 4;
@@ -27,7 +26,8 @@ pub struct ProofInfo {
     pub claim: usize,
     // OODS evaluations (QM31 per column, plus cumulative sum prev-point samples).
     pub oods: usize,
-    // FRI commitments: one HashValue (32 bytes each) per layer.
+    // FRI commit phase: one HashValue (32 bytes each) per layer, plus a proof-of-work nonce
+    // (`N_POW_NONCE_WORDS` u32 words) per folding round that grinds.
     pub fri_commitments: usize,
     // FRI last layer coefs (QM31).
     pub fri_last_layer: usize,
@@ -67,12 +67,12 @@ impl ProofInfo {
 
         let eval_auth_per_query = N_TRACES * log_eval_domain * hash_size;
 
-        let degree_log_ratio =
-            config.log_trace_size() - config.fri.params.log_last_layer_degree_bound;
-        let all_fold_steps = compute_all_fold_steps(degree_log_ratio, config.fri.params.fold_step);
+        let all_fold_steps = config.fri.fold_steps().expect("Invalid FRI configuration.");
         let n_fri_layers = all_fold_steps.len();
 
-        let fri_commitments = n_fri_layers * hash_size;
+        let n_fold_pow_nonces = config.fri.n_fold_pow_nonces();
+        let fri_commitments =
+            n_fri_layers * hash_size + n_fold_pow_nonces * N_POW_NONCE_WORDS * N_U8S_PER_U32;
 
         let fri_last_layer = (1 << config.fri.params.log_last_layer_degree_bound)
             * SECURE_EXTENSION_DEGREE

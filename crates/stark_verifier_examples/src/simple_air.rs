@@ -186,16 +186,17 @@ pub fn create_proof() -> (
     u64,
     u32,
 ) {
-    let (fold_step, log_last_layer_degree_bound) = (1, 0);
-    create_proof_with_fri_params(fold_step, log_last_layer_degree_bound)
+    let (fold_step, log_last_layer_degree_bound, fold_pow_bits) = (1, 0, 0);
+    create_proof_with_fri_params(fold_step, log_last_layer_degree_bound, fold_pow_bits)
 }
 
 #[allow(clippy::type_complexity)]
-/// Creates a proof for the simple AIR with a configurable FRI fold step and last layer degree
-/// bound.
+/// Creates a proof for the simple AIR with a configurable FRI fold step, last layer degree
+/// bound and folding proof-of-work bits.
 pub fn create_proof_with_fri_params(
     fold_step: u32,
     log_last_layer_degree_bound: u32,
+    fold_pow_bits: u32,
 ) -> (
     Vec<Box<dyn Component>>,
     Vec<QM31>,
@@ -209,6 +210,7 @@ pub fn create_proof_with_fri_params(
             log_blowup_factor: 2,
             fold_step,
             log_last_layer_degree_bound,
+            fold_pow_bits,
             ..FriParams::test_params()
         },
         trace_log_size: LOG_SIZE_LONG,

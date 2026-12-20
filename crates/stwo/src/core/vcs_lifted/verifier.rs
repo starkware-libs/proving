@@ -165,7 +165,7 @@ impl<H: MerkleHasherLifted> MerkleVerifierLifted<H> {
         for _ in 0..self.height {
             let mut curr_layer_hashes: Vec<(usize, H::Hash)> = vec![];
             // Chunk the previous layer by siblings.
-            for chunk in prev_layer_hashes.as_slice().chunk_by(|a, b| a.0 ^ 1 == b.0) {
+            for chunk in prev_layer_hashes.chunk_by(|a, b| a.0 ^ 1 == b.0) {
                 // If `chunk` has length 1, we need to fetch the brother of `hash_0` from the
                 // witness.
                 let (idx_0, hash_0) = chunk[0];

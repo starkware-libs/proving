@@ -338,6 +338,7 @@ mod tests {
         BuiltinRunner, OutputBuiltinRunner, OutputBuiltinState,
     };
     use cairo_vm::vm::runners::cairo_pie::PublicMemoryPage;
+    use cairo_vm::vm::vm_core::VirtualMachineConfig;
     use leaf_proof_format::{DigestHex, N_DIGEST_WORDS, PackedNode};
     use rstest::{fixture, rstest};
 
@@ -441,7 +442,7 @@ mod tests {
 
     /// A VM with the program and execution segments and fp/ap past `names.len()` ids slots.
     fn vm_with_ids(names: &[&str]) -> (VirtualMachine, HashMap<String, HintReference>, ApTracking) {
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         vm.set_fp(names.len());
@@ -455,7 +456,7 @@ mod tests {
         // the VM has a new output segment and the output builtin state is updated correctly.
         // The VM should have an output builtin with a new segment for the bootloader output,
         // and it should be accessible from the program IDs.
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.segments.add();
         vm.set_fp(1);
 
@@ -502,7 +503,7 @@ mod tests {
     fn test_prepare_simple_bootloader_output_segment_missing_input() {
         // Tests that prepare_simple_bootloader_output_segment fails when the bootloader input
         // variable is not set in the execution scopes.
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         let mut exec_scopes = ExecutionScopes::new();
         let ids_data = HashMap::<String, HintReference>::new();
         let ap_tracking = ApTracking::default();
@@ -530,7 +531,7 @@ mod tests {
     fn test_restore_bootloader_output() {
         // Tests that restore_bootloader_output correctly restores the output builtin state
         // from the execution scopes.
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         // The VM must have an existing output segment
         let output_segment = vm.add_memory_segment();
         let mut output_builtin_runner = OutputBuiltinRunner::new(true);
@@ -582,7 +583,7 @@ mod tests {
         ]);
         let ap_tracking = ApTracking::new();
         let load = |input: &serde_json::Value| {
-            let mut vm = VirtualMachine::new(false, false);
+            let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
             vm.add_memory_segment();
             vm.add_memory_segment();
             vm.set_fp(2);
@@ -642,7 +643,7 @@ mod tests {
             ("task_output_start", -1),
         ]);
         let ap_tracking = ApTracking::new();
-        let mut vm = VirtualMachine::new(false, false);
+        let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.add_memory_segment();
         vm.add_memory_segment();
         vm.set_fp(2);
@@ -864,7 +865,7 @@ mod tests {
     fn test_assert_program_address(#[case] expect_fail: bool) {
         // Tests that assert_program_address correctly checks the program address
         // and returns an error if the program address is incorrect.
-        let mut vm: VirtualMachine = VirtualMachine::new(false, false);
+        let mut vm: VirtualMachine = VirtualMachine::new(&VirtualMachineConfig::default());
         vm.segments.add();
         vm.segments.add();
         vm.set_fp(2);

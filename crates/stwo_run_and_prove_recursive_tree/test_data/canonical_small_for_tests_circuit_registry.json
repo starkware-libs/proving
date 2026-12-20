@@ -6,8 +6,9 @@
       "pow_bits": 16,
       "log_blowup_factor": 1,
       "log_last_layer_degree_bound": 0,
-      "n_queries": 70,
-      "fold_step": 4
+      "n_queries": 91,
+      "fold_step": 4,
+      "fold_pow_bits": 14
     },
     "preprocessed_trace_variant": "canonical_small",
     "store_polynomials_coefficients": false,
@@ -98,17 +99,18 @@
   "circuit_proof_configs": {
     "cairo_verifier_root": {
       "fri_params": {
-        "pow_bits": 24,
+        "pow_bits": 25,
         "log_blowup_factor": 3,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 24,
-        "fold_step": 4
+        "n_queries": 28,
+        "fold_step": 4,
+        "fold_pow_bits": 24
       },
       "component_log_sizes": {
         "eq": 20,
         "qm31_ops": 23,
-        "m31_to_u32": 20,
-        "triple_xor": 19,
+        "m31_to_u32": 21,
+        "triple_xor": 20,
         "blake_g_gate": 23
       }
     },
@@ -117,14 +119,15 @@
         "pow_bits": 26,
         "log_blowup_factor": 1,
         "log_last_layer_degree_bound": 0,
-        "n_queries": 70,
-        "fold_step": 4
+        "n_queries": 91,
+        "fold_step": 4,
+        "fold_pow_bits": 24
       },
       "component_log_sizes": {
         "eq": 20,
         "qm31_ops": 23,
-        "m31_to_u32": 20,
-        "triple_xor": 19,
+        "m31_to_u32": 21,
+        "triple_xor": 20,
         "blake_g_gate": 23
       }
     }
@@ -134,24 +137,24 @@
       "config": "default",
       "trace_log_size": 20,
       "preprocessed_root": [
-        "0xcf12d840",
-        "0xb63779f8",
-        "0x87160470",
-        "0x3d6071b3",
-        "0x45f39a18",
-        "0x0c054d94",
-        "0x33c913b5",
-        "0x2e2a8cbf"
+        "0x520c61f4",
+        "0x03b3a686",
+        "0xb6010dac",
+        "0x2ffe8302",
+        "0x87817863",
+        "0x463d019a",
+        "0x7c92e660",
+        "0xc07e0694"
       ],
       "circuit_hash": [
-        "0xaa6ff79a",
-        "0xb578f155",
-        "0x951d28d0",
-        "0xb2474aa9",
-        "0x6e2c4ab1",
-        "0x4b2ea4a3",
-        "0xe21ada21",
-        "0x5e83209a"
+        "0xce2d254a",
+        "0x0abe0296",
+        "0x4cb564c9",
+        "0xe8ccc405",
+        "0xdb4719d4",
+        "0x5be6b4e9",
+        "0x672d4558",
+        "0xd472b8af"
       ],
       "zk_blinding": false
     }
@@ -164,28 +167,28 @@
         "default"
       ],
       "preprocessed_root": [
-        "0x34b7151b",
-        "0x8fe4963d",
-        "0x89aca750",
-        "0x11802ca9",
-        "0xf73e184f",
-        "0xe6c9723d",
-        "0xf04855e0",
-        "0x7696bdc4"
+        "0x560486c0",
+        "0x0c136d90",
+        "0x9334c5d0",
+        "0xa53b63ab",
+        "0xa42847ae",
+        "0xa537d394",
+        "0x4117a143",
+        "0xc4cf5dc9"
       ],
       "circuit_hash": [
-        "0xc927220e",
-        "0xcfa2a8d3",
-        "0xc9eb16e0",
-        "0xf6843e6d",
-        "0x8c075db0",
-        "0xfcd66864",
-        "0xd6138a35",
-        "0xa26cdd73"
+        "0xe30e0bf2",
+        "0xb58df2dd",
+        "0xebba77f8",
+        "0x28100c68",
+        "0xaf7f241a",
+        "0xbeb5ea59",
+        "0x40fa178c",
+        "0x0594b3db"
       ],
       "cairo_verifier_root": {
         "config": "cairo_verifier_root",
-        "poseidon_circuit_hash": "0x4c9d9ad190c4f76900527b4c162130009b413b107482a6050d30703185015a9"
+        "poseidon_circuit_hash": "0x372f90e6dd9b49f92f3a4c09c201f8e0140e2dee1cab29aac6e3f6128d66fc0"
       }
     }
   ],
@@ -194,24 +197,24 @@
       "config": "default",
       "input_config": "default",
       "preprocessed_root": [
-        "0xe4425f0e",
-        "0x567c5a16",
-        "0x2687c769",
-        "0x4b2411d6",
-        "0xae57d471",
-        "0x2cee70df",
-        "0x95b82c95",
-        "0x046b4d4e"
+        "0x37c993b4",
+        "0xc6971770",
+        "0xd12fce0b",
+        "0x6ea50d0a",
+        "0xfed7be07",
+        "0xe7b148b8",
+        "0xfc7d1c36",
+        "0xeaf5d984"
       ],
       "circuit_hash": [
-        "0xa303b011",
-        "0xb40d7110",
-        "0xd0f80ff8",
-        "0xe61d7f3c",
-        "0x0b3bd2c7",
-        "0x058c8254",
-        "0x792c5362",
-        "0xa7fddca5"
+        "0xed0b349c",
+        "0xb68481bc",
+        "0x92760e20",
+        "0x402c0967",
+        "0x980f0293",
+        "0x11f26c7b",
+        "0x6e48e855",
+        "0x5e5b5169"
       ]
     }
   ]

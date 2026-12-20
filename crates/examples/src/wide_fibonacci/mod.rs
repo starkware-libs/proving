@@ -313,7 +313,7 @@ mod tests {
     #[test_log::test]
     fn test_wide_fib_prove_with_larger_blowup() {
         for log_n_instances in 4..=7 {
-            let fri_params = FriParams::new(10, 0, 2, 3, 1);
+            let fri_params = FriParams::new(10, 0, 2, 3, 1, 6);
             let config = PcsConfig {
                 fri_params,
                 trace_lifting_log_size: log_n_instances + fri_params.log_blowup_factor,
