@@ -26,16 +26,15 @@
 //!
 //! # Design (wiring-by-multiset)
 //!
-//! Built for a fixed **leaf-slot capacity** `L` (a power of two), handling any `1 ≤ n ≤ L` by
-//! padding with the all-zero node `Z`. There are always `L` leaf slots and `M = L - 1` node slots,
-//! so the gate structure depends only on `L` — never on `n`, shape, or depth; the caller's
-//! [`BinaryTree`] drives witness values only.
+//! For fixed [`RecursionTreeParams`], the circuit has `L` leaf slots and `L - 1` internal
+//! slots. The witness supplies `1 ≤ n ≤ L` leaves and fills the remaining slots with padding.
+//! Neither the tree shape nor `n` changes the circuit.
 //!
 //! Each node slot takes two children plus its own `circuit_hash` as witness and applies a
 //! **copy-up rule**:
 //!
 //! ```text
-//! out = if is_zero(right) { left } else { Node { circuit_hash, subtree_hash: hash(left, right) } }
+//! out = if is_padding(right) { left } else { Node { circuit_hash, subtree_hash: hash(left, right) } }
 //! ```
 //!
 //! One multiset identity (via [`permute_tuples`]) ties every produced node — a whole
@@ -43,18 +42,17 @@
 //! output, held back and **returned** for the caller to bind:
 //!
 //! ```text
-//! inputs  (consumed) = lefts ++ rights              (length 2M = 2(L-1))
-//! outputs (produced) = leaves ++ outs[..M-1]        (length L + M - 1 = 2(L-1))
+//! inputs  = lefts ++ rights
+//! outputs = (leaves ++ internal_outputs) excluding the last node
 //! ```
 //!
-//! Each real leaf cancels with its consumption and each padding `Z` is dropped by a node whose
-//! `right = Z` (so `out = left`). Both sides reduce to ∅ iff the witness describes a valid Merkle
-//! tree over exactly the `n` real leaves.
+//! Both sides have `2(L - 1)` entries. For `L = 1` the only leaf is the root and both sides
+//! are empty.
 
 use circuits::blake::blake2s_u32s;
 use circuits::context::{Context, Var};
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
-use circuits::ivalue::{IValue, qm31_from_u32s};
+use circuits::ivalue::IValue;
 use circuits::ops::{Guess, add, eq, guess, mul};
 use circuits::wrappers::U32Wrapper;
 use itertools::zip_eq;
@@ -103,7 +101,10 @@ impl Node<Var> {
 /// gate-count parameters.
 ///
 /// The fields are private and validated in [`RecursionTreeParams::new`], so holding an instance
-/// already guarantees a power-of-two capacity and two non-empty whitelists.
+/// already guarantees a power-of-two capacity and two non-empty, disjoint whitelists.
+///
+/// Disjoint whitelists tie a node's position to the circuit that proved it. With a shared
+/// hash, a leaf slot could hold a fold node's hash pair and leave that subtree unopened.
 pub struct RecursionTreeParams<'a> {
     capacity: usize,
     leaf_set: &'a [HashValue<QM31>],
@@ -111,7 +112,7 @@ pub struct RecursionTreeParams<'a> {
 }
 
 impl<'a> RecursionTreeParams<'a> {
-    /// Panics unless `capacity` is a power of two and both whitelists are non-empty.
+    /// Panics unless `capacity` is a power of two and the whitelists are non-empty and disjoint.
     pub fn new(
         capacity: usize,
         leaf_set: &'a [HashValue<QM31>],
@@ -122,6 +123,10 @@ impl<'a> RecursionTreeParams<'a> {
         assert!(
             !internal_node_set.is_empty(),
             "the allowed internal-node circuit-hash set must be non-empty"
+        );
+        assert!(
+            leaf_set.iter().all(|hash| !internal_node_set.contains(hash)),
+            "the leaf and internal-node circuit-hash sets must be disjoint"
         );
         Self { capacity, leaf_set, internal_node_set }
     }
@@ -179,7 +184,7 @@ fn node_value_of<Value: IValue>(context: &Context<Value>, node: &Node<Var>) -> N
     }
 }
 
-/// Guesses a fresh all-zero hash `Z`.
+/// Guesses a zero subtree hash for a padding slot.
 ///
 /// The words are *distinct guessed variables*, not the canonical zero constant (`Var { idx: 0 }`):
 /// [`add`]/[`mul`] constant-fold the canonical zero away, so padding built from it would emit fewer
@@ -204,9 +209,7 @@ fn from_hash_value_qm31<Value: IValue>(hash: &HashValue<QM31>) -> HashValue<Valu
     HashValue(hash.0.map(U32Wrapper::from_u32wrapper_qm31))
 }
 
-/// Returns a `0/1` selector that is `1` iff `node`'s `subtree_hash` is all-zero — the padding
-/// marker. The `circuit_hash` is deliberately *not* read: padding slots carry a real whitelist
-/// member there, so that a slot's membership check needs no exemption.
+/// Returns 1 when the right child's `subtree_hash` is zero and 0 otherwise.
 ///
 /// The eight `subtree_hash` words are summed into `acc`. Every word is range-constrained to a
 /// `u32` packing `(low_u16, high_u16, 0, 0)` (see [`HashValue::guess`]), so each coordinate of the
@@ -215,13 +218,7 @@ fn from_hash_value_qm31<Value: IValue>(hash: &HashValue<QM31>) -> HashValue<Valu
 /// `is_zero` is pinned to `[acc == 0]` by the standard gadget with witness `inv_or_zero`:
 /// * `acc * is_zero == 0` forces it false whenever `acc != 0`;
 /// * `acc * inv_or_zero + is_zero == 1` forces it true whenever `acc == 0`.
-///
-/// That makes it a deterministic function of `node`, so a prover cannot steer the copy-up rule.
-///
-/// Note the guarantee this gives up against summing all sixteen words: a *whitelisted* leaf whose
-/// `subtree_hash` a prover sets to zero is still dropped, and still appears in the returned
-/// `leaves`. Callers must treat a zero `subtree_hash` as padding.
-fn is_zero_node<Value: IValue>(context: &mut Context<Value>, node: &Node<Var>) -> Var {
+fn is_padding<Value: IValue>(context: &mut Context<Value>, node: &Node<Var>) -> Var {
     let zero = context.zero();
     let one = context.one();
 
@@ -229,14 +226,10 @@ fn is_zero_node<Value: IValue>(context: &mut Context<Value>, node: &Node<Var>) -
     let acc = words.iter().skip(1).fold(*words[0].raw(), |acc, w| add(context, acc, *w.raw()));
 
     let acc_val = context.get(acc);
-    let is_zero = acc_val == Value::from_qm31(qm31_from_u32s(0, 0, 0, 0));
-    let (is_zero_val, inv_or_zero_val) = if is_zero {
-        (Value::from_qm31(qm31_from_u32s(1, 0, 0, 0)), Value::from_qm31(qm31_from_u32s(0, 0, 0, 0)))
+    let (is_zero_val, inv_or_zero_val) = if acc_val.is_zero() {
+        (Value::one(), Value::zero())
     } else {
-        (
-            Value::from_qm31(qm31_from_u32s(0, 0, 0, 0)),
-            Value::from_qm31(qm31_from_u32s(1, 0, 0, 0)) / acc_val,
-        )
+        (Value::zero(), Value::one() / acc_val)
     };
     let is_zero = guess(context, is_zero_val);
     let inv_or_zero = guess(context, inv_or_zero_val);
@@ -257,12 +250,10 @@ fn is_zero_node<Value: IValue>(context: &mut Context<Value>, node: &Node<Var>) -
 /// so the sum cannot wrap).
 fn guess_one_hot<Value: IValue>(context: &mut Context<Value>, len: usize, hot: usize) -> Vec<Var> {
     let one = context.one();
-    let zero_value = Value::from_qm31(qm31_from_u32s(0, 0, 0, 0));
-    let one_value = Value::from_qm31(qm31_from_u32s(1, 0, 0, 0));
 
     let flags: Vec<Var> = (0..len)
         .map(|i| {
-            let flag = guess(context, if i == hot { one_value } else { zero_value });
+            let flag = guess(context, if i == hot { Value::one() } else { Value::zero() });
             let squared = mul(context, flag, flag);
             eq(context, squared, flag);
             flag
@@ -281,7 +272,7 @@ fn guess_one_hot<Value: IValue>(context: &mut Context<Value>, len: usize, hot: u
 /// `hash[j] == Σ_i is_match[i] * allowed[i][j]` collapses to that candidate's word.
 ///
 /// The comparison is per word, never a summed difference: word differences can be negative and
-/// cancel across words, so [`is_zero_node`]'s no-wrap argument does not survive a subtraction.
+/// cancel across words, so [`is_padding`]'s no-wrap argument does not survive a subtraction.
 ///
 /// The gates do not depend on *which* candidate matches, so the circuit stays fixed across
 /// witnesses. A single-candidate set takes the cheaper [`constrain_hash_eq`] path.
@@ -337,24 +328,23 @@ fn constrain_hash_eq<Value: IValue>(
     }
 }
 
-/// Hashes `left.circuit_hash ‖ left.subtree_hash ‖ right.circuit_hash ‖ right.subtree_hash` — four
-/// eight-word hashes, 128 bytes. Each word is already a raw `u32` digest word, so the 32 words feed
-/// straight in as message words with no unpacking.
+/// Hashes the two child contributions in the multiverifier's wire order.
 fn hash_node<Value: IValue>(
     context: &mut Context<Value>,
     left: &Node<Var>,
     right: &Node<Var>,
 ) -> HashValue<Var> {
-    let mut words: Vec<U32Wrapper<Var>> = Vec::with_capacity(32);
+    let mut words = Vec::with_capacity(4 * DIGEST_N_WORDS);
     words.extend(left.words());
     words.extend(right.words());
-    blake2s_u32s(context, words, 128)
+    let n_bytes = 4 * words.len();
+    blake2s_u32s(context, words, n_bytes)
 }
 
 /// Applies the copy-up rule:
-/// `out = is_zero(right) ? left : Node { circuit_hash, subtree_hash: hash(left, right) }`.
+/// `out = is_padding(right) ? left : Node { circuit_hash, subtree_hash: hash(left, right) }`.
 ///
-/// [`hash_node`] is always emitted — the topology is fixed — and [`is_zero_node`] selects the
+/// [`hash_node`] is always emitted — the topology is fixed — and [`is_padding`] selects the
 /// copied-up `left` (both fields) on padding edges.
 ///
 /// The supplied `circuit_hash` must lie in `internal_node_set` unconditionally: a copy-up slot
@@ -368,13 +358,13 @@ fn handle_node<Value: IValue>(
     internal_node_set: &[HashValue<QM31>],
 ) -> Node<Var> {
     let hashed = hash_node(context, left, right);
-    let right_is_zero = is_zero_node(context, right);
+    let right_is_padding = is_padding(context, right);
     constrain_hash_in_set(context, circuit_hash, internal_node_set);
     // selector = 1 -> copy `left` (both fields); selector = 0 -> use the supplied `circuit_hash`
     // and the genuine hash.
     Node {
-        circuit_hash: select_hash(context, right_is_zero, circuit_hash, &left.circuit_hash),
-        subtree_hash: select_hash(context, right_is_zero, &hashed, &left.subtree_hash),
+        circuit_hash: select_hash(context, right_is_padding, circuit_hash, &left.circuit_hash),
+        subtree_hash: select_hash(context, right_is_padding, &hashed, &left.subtree_hash),
     }
 }
 
@@ -441,10 +431,8 @@ fn build_tree<Value: IValue>(
 /// [`RecursionTreeParams::internal_node_set`]. Padding slots are checked too, against an arbitrary
 /// set member.
 ///
-/// That marker is the caller's obligation: a slot whose `subtree_hash` is zero is dropped by
-/// copy-up yet still appears in the returned `leaves`, so a prover can place a whitelisted
-/// `circuit_hash` beside a zero `subtree_hash` and have that entry show up uncommitted. **Callers
-/// must treat a zero `subtree_hash` in `leaves` as padding** rather than as a committed leaf.
+/// Callers must treat a zero `subtree_hash` as padding. A copy-up slot discards its right
+/// child in this case, even though the child still appears in the returned `leaves`.
 pub fn unpack_recursion_tree<Value: IValue>(
     context: &mut Context<Value>,
     tree: &BinaryTree<Node<Value>, HashValue<Value>>,
@@ -458,48 +446,42 @@ pub fn unpack_recursion_tree<Value: IValue>(
     assert!(n <= capacity, "got {n} leaves but capacity is only {capacity}");
 
     // Guess all `capacity` leaf nodes up front (real then padding) — see `build_tree` for why.
-    let real_leaves: Vec<Node<Var>> = leaf_values.iter().map(|node| node.guess(context)).collect();
-    let pads: Vec<Node<Var>> = (n..capacity)
-        .map(|_| Node {
-            circuit_hash: from_hash_value_qm31(&leaf_set[0]).guess(context),
-            subtree_hash: guess_zero_hash(context),
-        })
-        .collect();
-    let leaf_slots: Vec<Node<Var>> = real_leaves.iter().chain(pads.iter()).cloned().collect();
+    let mut leaf_slots = Vec::with_capacity(capacity);
+    leaf_slots.extend(leaf_values.iter().map(|node| node.guess(context)));
+    leaf_slots.extend((n..capacity).map(|_| Node {
+        circuit_hash: from_hash_value_qm31(&leaf_set[0]).guess(context),
+        subtree_hash: guess_zero_hash(context),
+    }));
 
-    // Every leaf slot names an allowed circuit, padding included — padding is marked by a zero
-    // `subtree_hash`, not by a zero `circuit_hash`. Checking all `capacity` slots in fixed order
-    // keeps the emitted gates independent of `n`.
     for leaf in &leaf_slots {
         constrain_hash_in_set(context, &leaf.circuit_hash, leaf_set);
     }
 
-    let mut slots: Vec<NodeSlot> = Vec::new();
-
-    // Emit the tree's `n - 1` internal nodes, then drop each padding `Z` with a copy-up node
-    // (`right = Z`, so `out = left`), chaining the real root up: `capacity - 1` uniform slots
-    // either way. A copy-up node discards its `circuit_hash`, so any `internal_node_set` member
-    // does.
-    let pad_circuit_hash = from_hash_value_qm31(&internal_node_set[0]);
+    let (real_leaves, pads) = leaf_slots.split_at(n);
+    // Each internal slot combines two nodes into one, reducing `capacity` leaves to a single root.
+    let mut slots = Vec::with_capacity(capacity - 1);
     let mut leaves = real_leaves.iter().cloned();
     let mut chain = build_tree(context, tree, &mut leaves, internal_node_set, &mut slots);
     assert!(leaves.next().is_none(), "the tree walk did not consume every guessed leaf");
-    for pad in &pads {
+
+    // Each padding slot copies the root up unchanged, so any allowed internal hash works.
+    let pad_circuit_hash = from_hash_value_qm31(&internal_node_set[0]);
+    for pad in pads {
         chain = push_node(context, &pad_circuit_hash, &chain, pad, internal_node_set, &mut slots);
     }
 
-    // The consumed children must equal, as a multiset, the leaves plus the outputs — minus the
-    // root, the one produced node with no consumption, which is popped off and returned for the
-    // caller to bind. Each node is permuted as a whole sixteen-word pair, tying both fields.
+    // Each child must match one produced node, with both hashes in the same tuple.
     let inputs: Vec<Vec<U32Wrapper<Var>>> = slots
         .iter()
         .map(|slot| slot.left.words())
         .chain(slots.iter().map(|slot| slot.right.words()))
         .collect();
-    let mut outputs: Vec<Node<Var>> =
-        leaf_slots.iter().cloned().chain(slots.iter().map(|slot| slot.out.clone())).collect();
-    let root = outputs.pop().expect("a Merkle tree must have at least one leaf");
-    let output_tuples: Vec<Vec<U32Wrapper<Var>>> = outputs.iter().map(Node::words).collect();
+    // Chaining leaves before internal outputs puts the root last at every capacity.
+    // At capacity one there are no internal slots, so the sole leaf is the root.
+    // Exclude the root from the permutation because no parent consumes it.
+    let mut outputs = leaf_slots.iter().chain(slots.iter().map(|slot| &slot.out));
+    let root = outputs.next_back().expect("a Merkle tree must have at least one leaf").clone();
+    let output_tuples: Vec<_> = outputs.map(Node::words).collect();
     permute_tuples(context, &inputs, &output_tuples);
     UnpackedRecursionTree { root, leaves: leaf_slots }
 }

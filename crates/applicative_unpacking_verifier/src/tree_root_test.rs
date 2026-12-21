@@ -132,6 +132,27 @@ fn verifies_a_real_root_proof() {
     assert!(verify_fixture_tree(fixture, &leaf_set, &tree));
 }
 
+/// A one-leaf tree's root is the leaf itself, so it binds to that leaf's own contribution: the
+/// root proof need not be a fold.
+#[test]
+fn binds_a_lone_leaf_to_its_own_contribution() {
+    let leaf = Node::<QM31> {
+        circuit_hash: HashValue::from(CIRCUIT_HASH_WORDS),
+        subtree_hash: HashValue::from(OUTPUT_WORDS),
+    };
+    let leaf_set = [leaf.circuit_hash.clone()];
+    let node_set = [HashValue::from([17u32; 8])];
+    let params = RecursionTreeParams::new(2, &leaf_set, &node_set);
+    let mut context = TraceContext::default();
+    let root_circuit_hash = leaf.circuit_hash.guess(&mut context);
+    let root_output_digest = leaf.subtree_hash.guess(&mut context);
+    let tree = BinaryTree::Leaf(leaf);
+    unpack_verified_tree(&mut context, &tree, &params, &root_circuit_hash, &root_output_digest);
+    let finalized = context.finalize(false);
+    finalized.circuit().check_yields();
+    assert!(finalized.is_circuit_valid());
+}
+
 /// A tree with a different leaf multiset reconstructs a different root, failing the binding.
 #[test]
 fn rejects_a_tampered_tree() {

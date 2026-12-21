@@ -1,6 +1,6 @@
 use circuits::blake::blake2s_u32s;
 use circuits::context::{Context, Var};
-use circuits::hash::HashValue;
+use circuits::hash::{DIGEST_N_WORDS, HashValue};
 use circuits::ivalue::IValue;
 use circuits::ops::{Constant, Guess, eq};
 use circuits_unpacker::unpacker::Node;
@@ -20,12 +20,13 @@ pub const CAPACITY: usize = 1024;
 /// Guesses `aggregated_output_digest` and asserts that `[wrapper_program_hash, every task slot's
 /// digest..., aggregated_output_digest]` is the preimage of `wrapper_digest` under the leaf
 /// bootloader's `blake2s(cairo0-encode(felts))`; returns the bound digest.
-// TODO(yair): slot order is bound to the wrapper's task order; consider a permutation argument
-// instead to allow first-come-first-served parallel tree folding.
+/// The task slots must follow the wrapper's output order, including trailing padding.
+// TODO(yair): Consider letting the witness builder supply slots in wrapper order independently
+// of tree traversal order so tasks can be folded as they finish.
 pub fn open_aggregator_output<Value: IValue>(
     context: &mut Context<Value>,
     wrapper_program_hash: &FieldElement252,
-    aggregated_output_digest: [u32; 8],
+    aggregated_output_digest: [u32; DIGEST_N_WORDS],
     wrapper_digest: &HashValue<Var>,
     task_leaves: &[Node<Var>],
 ) -> HashValue<Var> {

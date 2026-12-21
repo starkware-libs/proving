@@ -16,6 +16,11 @@ mod test;
 ///
 /// `tree` is the witness for the unpacking, `params` the circuit-hash whitelists, and
 /// `root_circuit_hash`/`root_output_digest` the root proof's contribution from `verify_child`.
+///
+/// `verify_child` returns the proved circuit's hash without requiring a multiverifier.
+/// With one nonpadding leaf, the root can carry that leaf's hash pair. Callers that require
+/// a fold must establish that at least two leaves have a nonzero `subtree_hash` or check
+/// the root circuit hash against the internal-node whitelist.
 pub fn unpack_verified_tree<Value: IValue>(
     context: &mut Context<Value>,
     tree: &BinaryTree<Node<Value>, HashValue<Value>>,
@@ -24,12 +29,6 @@ pub fn unpack_verified_tree<Value: IValue>(
     root_output_digest: &HashValue<Var>,
 ) -> Vec<Node<Var>> {
     let unpacked = unpack_recursion_tree(context, tree, params);
-    // Check that `unpacked.root` is consistent with the verified proof's contribution. For a tree
-    // of two or more leaves, the unpacker already constrained its `circuit_hash` to the
-    // internal-node whitelist. A one-leaf tree's root is its leaf, whose circuit hash, a leaf
-    // circuit's, can't equal the verified multiverifier proof's, so this check rejects it. It's
-    // fine since the applicative tree always holds the wrapper's leaf and at least
-    // one task leaf (and even without this invariant - a single-leaf tree gets self-folded once).
     bind_root(context, &unpacked.root, root_circuit_hash, root_output_digest);
     unpacked.leaves
 }

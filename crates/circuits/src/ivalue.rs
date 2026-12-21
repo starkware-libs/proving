@@ -1,4 +1,5 @@
 use itertools::Itertools;
+use num_traits::{One, Zero};
 use stwo::core::fields::Field;
 use stwo::core::fields::cm31::CM31;
 use stwo::core::fields::qm31::QM31;
@@ -24,9 +25,9 @@ pub trait IValue:
     + Copy
     + Clone
     + std::fmt::Debug
-    + std::ops::Add<Output = Self>
+    + Zero
+    + One
     + std::ops::Sub<Output = Self>
-    + std::ops::Mul<Output = Self>
     + std::ops::Div<Output = Self>
     + PartialEq
 {
@@ -170,6 +171,23 @@ impl IValue for NoValue {
 
     fn sort_by_u_coordinate(input: &[Self]) -> Vec<Self> {
         input.to_vec()
+    }
+}
+
+impl Zero for NoValue {
+    fn zero() -> Self {
+        Self
+    }
+
+    fn is_zero(&self) -> bool {
+        // During topology construction, zero and one share the same placeholder.
+        true
+    }
+}
+
+impl One for NoValue {
+    fn one() -> Self {
+        Self
     }
 }
 

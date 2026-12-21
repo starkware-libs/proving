@@ -1,6 +1,6 @@
 use circuit_verifier::multiverifier::{CircuitVerifierInput, SharedConfig, verify_child};
 use circuits::context::{Context, FinalizedContext};
-use circuits::hash::HashValue;
+use circuits::hash::{DIGEST_N_WORDS, HashValue};
 use circuits::ivalue::{IValue, NoValue};
 use circuits_stark_verifier::proof::empty_proof;
 use circuits_unpacker::tree::BinaryTree;
@@ -30,9 +30,15 @@ pub struct UnpackingCircuitParams<'a> {
 /// Builds the applicative unpacking verifier: a circuit proving that the aggregator wrapper
 /// aggregated exactly the tasks the recursive proof tree proves.
 ///
-/// It verifies the tree's root (multiverifier) proof against `shared_config` and unpacks the
-/// witness `tree` under it ([`unpack_verified_tree`]). The wrapper's own leaf proof is the tree's
-/// first leaf, whose digest [`open_aggregator_output`] recomputes from the other slots.
+/// It verifies the tree's root proof against `shared_config` and unpacks the witness `tree`
+/// under it ([`unpack_verified_tree`]). The unpacker binds the leaves as a multiset.
+/// [`open_aggregator_output`] checks the first slot against the wrapper's program hash and the
+/// ordered task digests in the remaining slots.
+///
+/// [`unpack_verified_tree`] alone allows a leaf proof at the root. A valid wrapper run
+/// needs at least two leaves, the wrapper itself and at least one task required by
+/// `aggregator_wrapper.cairo`. Distinguishing both from padding relies on the infeasibility
+/// of finding a task or wrapper whose Blake2s digest is zero.
 ///
 /// The circuit's eight output words are the U256-encoded
 /// `poseidon(modified_aggregator_program_hash, aggregated_output...)`, which a consumer opens by
@@ -41,7 +47,7 @@ pub fn build_applicative_unpacking_verifier_circuit<Value: IValue>(
     tree_root_input: CircuitVerifierInput<Value>,
     shared_config: &SharedConfig,
     tree: &BinaryTree<Node<Value>, HashValue<Value>>,
-    aggregated_output_digest: [u32; 8],
+    aggregated_output_digest: [u32; DIGEST_N_WORDS],
     params: &UnpackingCircuitParams<'_>,
 ) -> FinalizedContext<Value> {
     let mut context = Context::new();
@@ -102,7 +108,7 @@ pub fn build_applicative_unpacking_verifier_context(
         empty_input,
         shared_config,
         &tree,
-        [0u32; 8],
+        [0u32; DIGEST_N_WORDS],
         params,
     )
 }

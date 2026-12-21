@@ -579,7 +579,7 @@ fn multiple_node_circuits_are_accepted() {
     assert!(context.is_circuit_valid(), "a tree mixing two node circuits must verify");
 }
 
-/// The three shape asserts live in [`RecursionTreeParams::new`], so they fire at construction.
+/// The shape asserts live in [`RecursionTreeParams::new`], so they fire at construction.
 #[test]
 #[should_panic(expected = "power of two")]
 fn non_power_of_two_capacity_panics() {
@@ -596,6 +596,12 @@ fn empty_leaf_set_panics() {
 #[should_panic(expected = "internal-node circuit-hash set must be non-empty")]
 fn empty_internal_node_set_panics() {
     RecursionTreeParams::new(4, &LEAF_SET, &[]);
+}
+
+#[test]
+#[should_panic(expected = "must be disjoint")]
+fn overlapping_whitelists_panic() {
+    RecursionTreeParams::new(4, &LEAF_SET, &[node_circuit_hash(), leaf_set_entry(0)]);
 }
 
 #[test]
