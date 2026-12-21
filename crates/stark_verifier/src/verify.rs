@@ -9,6 +9,7 @@ use circuits::simd::Simd;
 use circuits::wrappers::M31Wrapper;
 use itertools::{Itertools, chain, zip_eq};
 use stwo::core::fields::m31::{M31, P};
+use stwo::core::poly::circle::MAX_CIRCLE_DOMAIN_LOG_SIZE;
 use stwo::core::proof_of_work::OODS_POW_BITS;
 use stwo::core::verifier::COMPOSITION_LOG_SPLIT;
 use stwo_constraint_framework::{INTERACTION_TRACE_IDX, ORIGINAL_TRACE_IDX};
@@ -22,9 +23,17 @@ use crate::proof::{Proof, ProofConfig};
 use crate::select_queries::{Queries, get_query_bits_from_channel, select_queries};
 use crate::statement::{EvaluateArgs, OodsSamples, Statement};
 
+#[cfg(test)]
+#[path = "verify_test.rs"]
+pub mod test;
+
 /// Number of bits used to represent a component log-size in the packed claim format.
 /// Must satisfy `2^LOG_SIZE_BITS >= max(log_trace_size) + 1`.
-pub const LOG_SIZE_BITS: u32 = 5;
+pub const LOG_SIZE_BITS: u32 = MAX_CIRCLE_DOMAIN_LOG_SIZE.ilog2() + 1;
+const _: () = assert!(
+    LOG_SIZE_BITS == 5,
+    "5 bits suffice to represent any log trace size up to the maximum of 30."
+);
 
 /// The bit-shift applied to component row counts when checking that no relation is used
 /// more than `P` times (see `check_relation_uses`).
@@ -54,8 +63,7 @@ pub fn verify<Value: IValue>(
     statement: &impl Statement<Value>,
 ) {
     proof.validate_structure(config);
-    // The largest canonical coset and hence evaluation domain size is 2^30.
-    assert!(config.log_evaluation_domain_size() <= 30);
+    assert!(config.log_evaluation_domain_size() <= MAX_CIRCLE_DOMAIN_LOG_SIZE);
     let mut channel = Channel::new(context);
 
     // Mix the channel salt.
@@ -76,7 +84,8 @@ pub fn verify<Value: IValue>(
     );
 
     // Check that the component sizes are at most 2^config.log_trace_size().
-    // Note that we need k + 1 bits to represent 2^k.
+    // Note that we need k + 1 bits to represent 2^k. `extract_bits` takes at most 30 bits, so
+    // the trace log size is at most 29.
     let component_sizes_bits = extract_bits(context, &component_sizes, config.log_trace_size() + 1);
 
     for claim_to_mix in statement.claims_to_mix(context) {
@@ -218,6 +227,23 @@ pub fn verify<Value: IValue>(
     fri_decommit(context, &proof.fri, &config.fri, fri_input, &unpacked_bits, queries, &fri_alphas);
 }
 
+/// Computes `floor(num_rows / 2^RELATION_USES_NUM_ROWS_SHIFT) + 1` per component.
+fn shifted_row_counts_plus_one(
+    context: &mut Context<impl IValue>,
+    row_count_bits: &[Simd],
+    n_components: usize,
+) -> Simd {
+    let one = Simd::one(context, n_components);
+    if row_count_bits.len() <= RELATION_USES_NUM_ROWS_SHIFT {
+        return one;
+    }
+    let shifted = combine_bits(context, &row_count_bits[RELATION_USES_NUM_ROWS_SHIFT..]);
+    let result = eval!(context, (shifted) + (one));
+    // Components without relations can leave an entire SIMD chunk unused.
+    Simd::mark_partly_used(context, &result);
+    result
+}
+
 /// Verify that no relation is used more than P times.
 /// For each relation, it verifies that sum(uses_per_row * num_rows) < P
 /// where the sum is over all the components that use the relation.
@@ -247,20 +273,8 @@ fn check_relation_uses<Value: IValue>(
     }
     assert!(max_shifted_uses_per_relation.values().all(|count| *count < (P as u64)));
 
-    // Compute floor(num_rows / DIV) + 1 for all components
-    let shifted_component_sizes_p1 = match component_sizes_bits.get(RELATION_USES_NUM_ROWS_SHIFT..)
-    {
-        Some(high_bits) => {
-            let one = Simd::one(context, components.len());
-            let shifted_component_sizes = combine_bits(context, high_bits);
-            let res = eval!(context, (shifted_component_sizes) + (one));
-            // A variable in the Simd vector might be unused in the case where all the corresponding
-            // components don't use any relations.
-            Simd::mark_partly_used(context, &res);
-            res
-        }
-        None => Simd::one(context, components.len()),
-    };
+    let shifted_component_sizes_p1 =
+        shifted_row_counts_plus_one(context, component_sizes_bits, components.len());
 
     // Sum uses_per_row * (floor(num_rows / DIV) + 1) for all relations
     let mut shifted_relation_uses = HashMap::new();
@@ -328,14 +342,7 @@ fn validate_and_compute_component_sizes(
     component_log_sizes: &Simd,
     log_trace_size: u32,
 ) -> Simd {
-    const _: () = assert!(
-        LOG_SIZE_BITS == 5,
-        "5 bits suffice to represent any log trace size up to the maximum of 30."
-    );
-
-    // Extract the bits of the component log sizes and verify that it is in the range [0,
-    // 2**log_trace_size). Note that log_trace_size is at most 30, so 2**log_trace_size does not
-    // overflow in M31.
+    // Both the log size and its difference from the trace log size must fit in LOG_SIZE_BITS.
     let component_log_size_bits = extract_bits(context, component_log_sizes, LOG_SIZE_BITS);
     let log_trace_size =
         Simd::repeat(context, M31::from(log_trace_size), component_log_sizes.len());
