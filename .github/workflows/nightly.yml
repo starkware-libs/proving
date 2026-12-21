@@ -28,12 +28,6 @@ jobs:
         with:
           tool: nextest
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-      - name: Run nightly builtin test
-        run: |
-          cargo nextest run -p stwo-cairo-prover \
-            --features="nightly" \
-            --release \
-            -j ${{ env.NEXTTEST_THREADS }}
       - name: Run mem-trace test
         run: |
           cargo nextest run \

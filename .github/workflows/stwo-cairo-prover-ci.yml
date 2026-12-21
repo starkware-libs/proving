@@ -39,8 +39,11 @@ jobs:
 
   slow-tests:
     # TODO(Leo): consider running it also on PRs if cheap enough.
-    if: ${{ github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-    runs-on: namespace-profile-starkware-libs-proving-dev-xlarge-ubuntu-24-04-amd64
+    # `workflow_dispatch` lets the slow tests be run on demand on any branch, e.g.
+    # `gh workflow run stwo-cairo-prover-ci.yml --ref <branch> -f crate_group="-p stwo-cairo-prover"`.
+    if: ${{ github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    # 128 GB: tests lift the trace to the size of `Canonical` preprocessed trace.
+    runs-on: namespace-profile-starkware-libs-proving-dev-32-128-ubuntu-24-04-amd64
     strategy:
       # A failing shard must not cancel its siblings.
       fail-fast: false

@@ -10,11 +10,6 @@ description = "STARK prover for Cairo programs using the Stwo proving system"
 relation-tracker = []
 slow-tests = []
 
-# Define Nightly features in order to allow selective tests
-# Use the following #[cfg(feature = "nightly")]
-# to enable nightly features on specific tests.
-nightly = []
-
 [dependencies]
 stwo-air-utils-derive.workspace = true
 stwo-air-utils.workspace = true
