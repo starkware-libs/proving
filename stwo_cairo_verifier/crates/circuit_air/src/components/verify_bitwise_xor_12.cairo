@@ -1,9 +1,8 @@
-// Hand-ported to mirror
-// `stwo-circuits/crates/circuit_air/src/components/verify_bitwise_xor_12.rs`.
+// This component is handwritten. Keep it in sync with
+// `crates/circuit_verifier/src/components/verify_bitwise_xor_12.rs`.
 //
-// Unlike the cairo-CPU `verify_bitwise_xor_12` (1 trace column, single lookup), the
-// circuit AIR variant builds the 12-bit XOR table by EXPANDing a 10-bit table 4×4 times:
-// for each pair (i, j) in {0..4}², a multiplicity column counts how many times
+// The 12-bit XOR table expands a 10-bit table over the two high bits of each input.
+// For each pair (i, j) in {0..4}², a multiplicity column counts how many times
 // `(a_low + i·1024, b_low + j·1024, (a_low ^ b_low) + (i ^ j)·1024)` is yielded. There
 // are 16 multiplicities — paired up via `finalize_logup_in_pairs` into 8 batches.
 

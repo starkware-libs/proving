@@ -122,8 +122,8 @@ impl Channel for Poseidon252Channel {
         words.to_vec()
     }
 
-    /// Verifies that `H(H(POW_PREFIX, digest, n_bits), nonce)` has at least `n_bits` many
-    /// leading zeros.
+    /// Verifies that `H(H(POW_PREFIX, digest, n_bits), nonce)` has at least `n_bits` trailing zero
+    /// bits in its low 128 bits.
     fn verify_pow_nonce(&self, n_bits: u32, nonce: u64) -> bool {
         let prefixed_digest =
             poseidon_hash_many(&[Self::POW_PREFIX.into(), self.digest, n_bits.into()]);

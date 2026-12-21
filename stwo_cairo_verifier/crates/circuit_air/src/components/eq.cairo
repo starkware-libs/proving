@@ -1,9 +1,5 @@
-// Hand-written mirror of stwo-circuits/crates/circuit_air/src/components/eq.rs.
-// `eq` is not in stwo-air-infra's compiled JSONs (the Rust component is also handwritten),
-// so this Cairo port follows the patterns produced by `cairo_code_gen` for paired-logup
-// components — see
-// stwo-air-infra/crates/air_code_gen/src/components_code_gen/cairo_constraints/lookups.rs for the
-// exact emission rules.
+// This component is handwritten. Keep it in sync with
+// `crates/circuit_verifier/src/components/eq.rs`.
 //
 // The component yields `[GATE_RELATION_ID, addr, c0, c1, c2, c3]` to the `Gate` relation
 // twice per row (once with `addr = eq_in0_address`, once with `addr = eq_in1_address`),

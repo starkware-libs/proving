@@ -1,8 +1,6 @@
-//! Circuit hash: `blake2s(log_blowup_factor || component_log_sizes || preprocessed_root)`.
-//!
-//! Cairo port of `compute_circuit_hash_host` in the `circuit-verifier` crate (stwo-circuits repo).
-//! The component log sizes are taken in `ComponentList` (canonical) order, so this must match the
-//! packing there byte-for-byte for the Fiat-Shamir transcript to agree.
+//! The circuit hash commits to the packed configuration followed by the preprocessed root.
+//! Both Blake2s and Poseidon252 use the word order defined by
+//! `circuit_verifier::circuit_hash::config_words` in Rust.
 use stwo_verifier_core::Hash;
 #[cfg(not(feature: "poseidon252_verifier"))]
 use stwo_verifier_utils::blake2s::hash_u32s_followed_by_digest;

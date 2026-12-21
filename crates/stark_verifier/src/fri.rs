@@ -299,8 +299,6 @@ fn eval_line_poly<Value: IValue>(
     let mut values = coeffs.to_vec();
     let mut next_len = values.len();
     assert_eq!(next_len, 1 << doublings.len());
-    // Each round halves `values`, combining pairs via the innermost doubling first. Matches
-    // the recursive split in `stwo::core::poly::utils::fold`.
     for &factor in doublings {
         next_len /= 2;
         for i in 0..next_len {

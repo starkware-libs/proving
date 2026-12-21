@@ -12,11 +12,10 @@ use crate::components;
 #[path = "zk_blinding_test.rs"]
 mod test;
 
-/// Adds random values to the qm31_ops component via trivial.
-/// the padding is
+/// Adds random values to the qm31_ops component through three trivial additions:
 /// x + 0 = x
 /// 0 + y = y
-/// 0 + z = z
+/// z + 0 = z
 fn qm31_zk_blinding(context: &mut Context<impl IValue>, rng: &mut impl RngCore) {
     let zero = context.zero();
     let value_x = qm31_from_u32s(rng.next_u32(), rng.next_u32(), rng.next_u32(), rng.next_u32());

@@ -99,8 +99,8 @@ impl Channel for Blake2sChannel {
             .collect()
     }
 
-    /// Verifies that `H(H(POW_PREFIX, digest, n_bits), nonce)` has at least `n_bits` many leading
-    /// zeros.
+    /// Verifies that `H(H(POW_PREFIX, digest, n_bits), nonce)` has at least `n_bits` trailing zero
+    /// bits when its first 16 bytes are interpreted as a little-endian u128.
     fn verify_pow_nonce(&self, n_bits: u32, nonce: u64) -> bool {
         let digest = self.digest();
         // Compute H(POW_PREFIX, digest, n_bits).
