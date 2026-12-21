@@ -52,7 +52,7 @@ jobs:
         shell: bash
         run: |
           cargo install cargo-criterion
-          ./scripts/bench.sh |& tee output.txt
+          ./scripts/bench.sh --features prover |& tee output.txt
       - name: Store benchmark result
         uses: benchmark-action/github-action-benchmark@52576c92bccf6ac60c8223ec7eb2565637cae9ba # v1
         with:
@@ -84,7 +84,7 @@ jobs:
         shell: bash
         run: |
           cargo install cargo-criterion
-          ./scripts/bench.sh --features="parallel" |& tee output.txt
+          ./scripts/bench.sh --features prover,parallel |& tee output.txt
       - name: Store benchmark result
         uses: benchmark-action/github-action-benchmark@52576c92bccf6ac60c8223ec7eb2565637cae9ba # v1
         with:
