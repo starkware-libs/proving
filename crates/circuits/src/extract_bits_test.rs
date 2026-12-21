@@ -15,6 +15,20 @@ fn guess_simd_no_value(context: &mut Context<NoValue>) -> Simd {
 }
 
 #[test]
+#[should_panic(expected = "extract_bits requires 1 to 30 bits")]
+fn test_extract_bits_rejects_zero_width() {
+    let mut context = TraceContext::default();
+    let input = guess_m31_from_u32(&mut context, 0);
+    extract_bits(&mut context, &input, 0);
+}
+
+#[test]
+#[should_panic(expected = "combine_bits requires at least one bit")]
+fn test_combine_bits_rejects_empty_input() {
+    combine_bits::<Simd>(&mut TraceContext::default(), &[]);
+}
+
+#[test]
 fn test_extract_bits_simd() {
     let mut context = TraceContext::default();
     let input = simd_from_u32s(&mut context, vec![0, 12, 2_u32.pow(30) - 1, 2_u32.pow(30) - 2]);

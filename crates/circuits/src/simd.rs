@@ -174,11 +174,8 @@ impl Simd {
         res
     }
 
-    /// Returns an *unconstrained* [Simd] initialized (hint) with the LSB of each `M31` in the
-    /// current [Simd].
-    ///
-    /// NOTE: The result is guaranteed to be either 0 or 1, but the caller MUST verify that it is
-    /// indeed the LSB of the input.
+    /// Guesses the least significant bit of each lane and constrains each guess to 0 or 1.
+    /// The caller must still verify that each guess matches the low bit of its input.
     pub fn guess_lsb(&self, context: &mut Context<impl IValue>) -> Simd {
         let values = self.data.iter().map(|x| context.get(*x).pointwise_lsb()).collect_vec();
         let out = Simd { data: values.guess(context), len: self.len };

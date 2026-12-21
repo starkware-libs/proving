@@ -18,8 +18,7 @@ pub trait BitPackingOps: CircuitOps + Clone {
     /// vector types such as [Simd]).
     fn scalar_mul(&self, context: &mut Context<impl IValue>, scalar: M31Wrapper<Var>) -> Self;
 
-    /// Returns an *unconstrained* bit value initialized (hint) with the LSB of `self` (applied to
-    /// every element of `self` for vector types such as [Simd]).
+    /// Guesses the least significant bit of each lane.
     ///
     /// NOTE: The result is guaranteed to be either 0 or 1, but the caller MUST verify that it is
     /// indeed the LSB of `self`.
@@ -78,17 +77,17 @@ impl BitPackingOps for Simd {
 
 /// Returns the `n_bits`-bit binary decomposition of `input` (per lane for vector types such as
 /// [Simd]).
-/// If any input exceeds `2^n_bits - 1`, a circuit constraints is going to be violated and
-/// `context.is_circuit_valid()` will return `false`.
+/// If any input exceeds `2^n_bits - 1`, a circuit constraint fails and
+/// `context.is_circuit_valid()` returns `false`.
 ///
-/// `n_bits` must be at most 30, so that the decomposition is unique (a 31-bit decomposition
-/// would allow `0` to be represented both as `0b0000...0000` and as `0b1111...1111`).
+/// `n_bits` must be in `1..=30`. The upper bound makes the decomposition unique. With 31 bits,
+/// `0` could be represented both as `0b0000...0000` and as `0b1111...1111`.
 pub fn extract_bits<T: BitPackingOps>(
     context: &mut Context<impl IValue>,
     input: &T,
     n_bits: u32,
 ) -> Vec<T> {
-    assert!(n_bits <= 30, "extract_bits supports at most 30 bits, got {n_bits}.");
+    assert!((1..=30).contains(&n_bits), "extract_bits requires 1 to 30 bits, got {n_bits}.");
     let inv_two = M31Wrapper::const_m31(context, M31::from(2).inverse());
 
     let mut value = input.clone();
@@ -102,7 +101,7 @@ pub fn extract_bits<T: BitPackingOps>(
 
     // `value` is now the MSB. Check that it is 0 or 1.
     value.assert_bit(context);
-    bits.push(value.clone());
+    bits.push(value);
 
     bits
 }
@@ -118,7 +117,7 @@ pub fn extract_bits<T: BitPackingOps>(
 pub fn combine_bits<T: BitPackingOps>(context: &mut Context<impl IValue>, bits: &[T]) -> T {
     assert!(bits.len() <= 30, "combine_bits supports at most 30 bits, got {}.", bits.len());
     let mut iter = bits.iter().rev();
-    let mut res = iter.next().unwrap().clone();
+    let mut res = iter.next().expect("combine_bits requires at least one bit").clone();
     let two = M31Wrapper::const_m31(context, 2.into());
     for bit in iter {
         res = res.scalar_mul(context, two);
