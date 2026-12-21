@@ -4,8 +4,6 @@ use stwo::core::fields::Field;
 use stwo::core::fields::cm31::CM31;
 use stwo::core::fields::qm31::QM31;
 
-use crate::blake::blake_qm31;
-use crate::hash::{DIGEST_N_WORDS, HashValue};
 use crate::wrappers::U32Wrapper;
 
 #[cfg(test)]
@@ -52,10 +50,6 @@ pub trait IValue:
     /// Returns a [QM31] value that consists of the LSB of each of the four M31 coordinates.
     fn pointwise_lsb(&self) -> Self;
 
-    /// Hashes the [QM31] inputs with Blake2s, returning the eight raw output words as
-    /// a [`HashValue`] (no `M31::P` reduction).
-    fn blake2s(input: &[Self], n_bytes: usize) -> HashValue<Self>;
-
     /// Sorts the input by the u coordinate.
     fn sort_by_u_coordinate(input: &[Self]) -> Vec<Self>;
 
@@ -97,10 +91,6 @@ impl IValue for QM31 {
 
     fn pointwise_lsb(&self) -> Self {
         qm31_from_u32s(self.0.0.0 % 2, self.0.1.0 % 2, self.1.0.0 % 2, self.1.1.0 % 2)
-    }
-
-    fn blake2s(input: &[Self], n_bytes: usize) -> HashValue<Self> {
-        blake_qm31(input, n_bytes)
     }
 
     fn sort_by_u_coordinate(input: &[Self]) -> Vec<Self> {
@@ -163,10 +153,6 @@ impl IValue for NoValue {
 
     fn unpack_u32(&self) -> u32 {
         0
-    }
-
-    fn blake2s(_: &[Self], _: usize) -> HashValue<Self> {
-        HashValue([U32Wrapper::no_value(); DIGEST_N_WORDS])
     }
 
     fn sort_by_u_coordinate(input: &[Self]) -> Vec<Self> {

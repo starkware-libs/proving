@@ -1574,6 +1574,7 @@ dependencies = [
 name = "circuit-cairo-verifier"
 version = "2.4.0"
 dependencies = [
+ "bytemuck",
  "cairo-air",
  "cairo-vm",
  "circuit-common",

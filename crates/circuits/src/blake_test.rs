@@ -1,21 +1,27 @@
 use blake2::{Blake2s256, Digest};
-use itertools::zip_eq;
+use itertools::{Itertools, zip_eq};
 use rstest::rstest;
-use stwo::core::vcs::blake2_hash::Blake2sHash;
+use stwo::core::fields::m31::M31;
+use stwo::core::fields::qm31::QM31;
+use stwo::core::vcs::blake2_hash::{Blake2sHash, Blake2sHasher};
+use stwo::core::vcs_lifted::Hasher;
 
-use crate::blake::{blake2s, blake2s_u32s, unpack_qm31s_to_u32_words};
-use crate::context::TraceContext;
+use crate::blake::{Blake2sSuffix, blake2s, blake2s_u32s};
+use crate::context::{TraceContext, Var};
 use crate::hash::HashValue;
-use crate::ivalue::{IValue, qm31_from_u32s};
+use crate::ivalue::qm31_from_u32s;
 use crate::ops::{Guess, eq, guess};
 use crate::stats::Stats;
-use crate::utils::bytes_from_le_u32s;
 use crate::wrappers::U32Wrapper;
 
 #[rstest]
-#[case::success(false)]
-#[case::wrong_output(true)]
-fn test_blake(#[case] wrong_output: bool) {
+#[case::success(Blake2sSuffix::None, false)]
+#[case::zero_byte(Blake2sSuffix::ZeroByte, false)]
+#[case::wrong_output(Blake2sSuffix::None, true)]
+fn test_blake2s_hashes_all_qm31_coordinates(
+    #[case] suffix: Blake2sSuffix,
+    #[case] wrong_output: bool,
+) {
     let mut context = TraceContext::default();
 
     let input = [
@@ -23,35 +29,27 @@ fn test_blake(#[case] wrong_output: bool) {
         qm31_from_u32s(5, 6, 7, 8),
         qm31_from_u32s(9, 10, 11, 12),
         qm31_from_u32s(13, 14, 15, 16),
-        qm31_from_u32s(17, 0, 0, 0),
+        qm31_from_u32s(17, 18, 19, 20),
     ]
     .guess(&mut context);
 
     let mut hasher = Blake2s256::new();
-    hasher.update([
-        1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0, 8, 0,
-        0, 0, 9, 0, 0, 0, 10, 0, 0, 0, 11, 0, 0, 0, 12, 0, 0, 0, 13, 0, 0, 0, 14, 0, 0, 0, 15, 0,
-        0, 0, 16, 0, 0, 0, 17, 0,
-    ]);
+    for word in 1u32..=20 {
+        hasher.update(word.to_le_bytes());
+    }
+    if suffix == Blake2sSuffix::ZeroByte {
+        hasher.update([0]);
+    }
     let mut expected_hash: [u8; 32] = hasher.finalize().into();
     if wrong_output {
-        expected_hash[0] += 1;
+        expected_hash[0] ^= 1;
     }
 
-    let input_u32s = unpack_qm31s_to_u32_words(&mut context, input);
-
-    let output = blake2s_u32s(&mut context, input_u32s, 66);
-    for i in 0..8 {
-        use stwo::core::fields::qm31::QM31;
-
-        let out_i = guess(
-            &mut context,
-            *QM31::pack_u32(u32::from_le_bytes(
-                expected_hash[4 * i..4 * i + 4].try_into().unwrap(),
-            ))
-            .raw(),
-        );
-        eq(&mut context, *output.0[i].raw(), out_i);
+    let output = blake2s(&mut context, &input, suffix);
+    let expected = HashValue::from(Blake2sHash(expected_hash));
+    for (out_word, exp_word) in zip_eq(output.iter(), expected.iter()) {
+        let exp = guess(&mut context, *exp_word.raw());
+        eq(&mut context, *out_word.raw(), exp);
     }
 
     assert_eq!(
@@ -81,27 +79,20 @@ fn test_blake(#[case] wrong_output: bool) {
 }
 
 #[test]
-fn test_blake2s() {
+fn test_blake2s_matches_stwo_hash_u32s() {
     let mut context = TraceContext::default();
-
-    let message: [u32; 16] = [
-        930933030, 1766240503, 3660871006, 388409270, 1948594622, 3119396969, 3924579183,
-        2089920034, 3857888532, 929304360, 1810891574, 860971754, 1822893775, 2008495810,
-        2958962335, 2340515744,
+    let message: [[u32; 4]; 4] = [
+        [930933030, 1766240503, 3660871006, 388409270],
+        [1948594622, 3119396969, 3924579183, 2089920034],
+        [3857888532, 929304360, 1810891574, 860971754],
+        [1822893775, 2008495810, 2958962335, 2340515744],
     ];
-    let n_bytes = 64;
+    let limbs = message.map(|row| row.map(M31::from));
+    let words = limbs.as_flattened().iter().map(|limb| limb.0).collect_vec();
+    let expected = HashValue::from(Blake2sHasher::hash_u32s(&words));
 
-    let input_values = [
-        qm31_from_u32s(message[0], message[1], message[2], message[3]),
-        qm31_from_u32s(message[4], message[5], message[6], message[7]),
-        qm31_from_u32s(message[8], message[9], message[10], message[11]),
-        qm31_from_u32s(message[12], message[13], message[14], message[15]),
-    ];
-
-    let expected = IValue::blake2s(&input_values, n_bytes);
-
-    let input = input_values.guess(&mut context);
-    let output = blake2s(&mut context, &input, n_bytes);
+    let input = limbs.map(QM31::from_m31_array).guess(&mut context);
+    let output = blake2s(&mut context, &input, Blake2sSuffix::None);
 
     for (out_word, exp_word) in zip_eq(output.iter(), expected.iter()) {
         let exp = guess(&mut context, *exp_word.raw());
@@ -113,35 +104,43 @@ fn test_blake2s() {
     assert!(context.is_circuit_valid());
 }
 
-/// Boundary of the `n_bytes <= 4 * message_u32s.len()` precondition: every byte of every message
-/// word is hashed.
-#[test]
-fn test_blake2s_u32s_n_bytes_fills_message_words() {
-    let mut context = TraceContext::default();
-
-    let words: [u32; 3] = [0x0403_0201, 0x0807_0605, 0x0C0B_0A09];
-    let n_bytes = 4 * words.len();
-    let message_u32s =
-        words.iter().map(|&word| U32Wrapper::const_u32(&mut context, word)).collect();
-
-    let output = blake2s_u32s(&mut context, message_u32s, n_bytes);
-
-    let message_bytes: [u8; 12] = bytes_from_le_u32s(words);
-    let mut hasher = Blake2s256::new();
-    hasher.update(message_bytes);
-    let expected = HashValue::from(Blake2sHash(hasher.finalize().into()));
+fn assert_blake2s_digest(context: TraceContext, output: HashValue<Var>, bytes: &[u8]) {
+    let expected = HashValue::from(Blake2sHash(Blake2s256::digest(bytes).into()));
     assert_eq!(HashValue(output.0.map(|word| word.get_value(&context))), expected);
-
     let context = context.finalize(false);
     context.circuit().check_yields();
-    assert!(context.is_circuit_valid());
+    context.validate_circuit();
 }
 
-#[test]
-#[should_panic(expected = "Cannot hash 5 bytes from 1 message words")]
-fn test_blake2s_u32s_n_bytes_exceeds_message_words() {
+#[rstest]
+#[case::empty(0)]
+#[case::short(3)]
+#[case::full_block(16)]
+#[case::second_block(17)]
+fn test_blake2s_u32s_hashes_every_word(#[case] n_words: u32) {
     let mut context = TraceContext::default();
-    let message_u32s = vec![U32Wrapper::const_u32(&mut context, 0)];
+    let mut bytes = Vec::new();
+    let mut message = Vec::new();
+    for i in 0..n_words {
+        let word = 0xF403_0201 + i;
+        message.push(U32Wrapper::const_u32(&mut context, word));
+        bytes.extend(word.to_le_bytes());
+    }
 
-    blake2s_u32s(&mut context, message_u32s, 5);
+    let output = blake2s_u32s(&mut context, message, Blake2sSuffix::None);
+    assert_blake2s_digest(context, output, &bytes);
+}
+
+#[rstest]
+#[case::empty(0)]
+#[case::short(1)]
+#[case::full_block(16)]
+fn test_blake2s_u32s_counts_zero_byte_suffix(#[case] n_words: usize) {
+    let mut context = TraceContext::default();
+    let words = (0..n_words).map(|_| U32Wrapper::const_u32(&mut context, 0x0403_0201)).collect();
+    let output = blake2s_u32s(&mut context, words, Blake2sSuffix::ZeroByte);
+
+    let mut bytes = [1u8, 2, 3, 4].repeat(n_words);
+    bytes.push(0);
+    assert_blake2s_digest(context, output, &bytes);
 }

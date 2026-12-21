@@ -1,4 +1,4 @@
-use circuits::blake::{blake2s_u32s, unpack_qm31s_to_u32_words};
+use circuits::blake::{Blake2sSuffix, blake2s_u32s, unpack_qm31s_to_u32_words};
 use circuits::context::{Context, Var};
 use circuits::eval;
 use circuits::extract_bits::extract_bits;
@@ -7,6 +7,7 @@ use circuits::ivalue::{IValue, qm31_from_u32s};
 use circuits::ops::{eq, inv, qm31_from_coords};
 use circuits::simd::Simd;
 use circuits::wrappers::{M31Wrapper, U32Wrapper};
+use itertools::chain;
 use stwo::core::circle::CirclePoint;
 use stwo::core::fields::m31::P;
 use stwo::core::fields::qm31::QM31;
@@ -54,7 +55,7 @@ impl Channel {
     #[cfg(test)]
     pub fn from_digest(
         context: &mut circuits::context::TraceContext,
-        init_digest: [u32; 8],
+        init_digest: [u32; DIGEST_N_WORDS],
     ) -> Self {
         Self {
             digest: HashValue(init_digest.map(|x| U32Wrapper::const_u32(context, x))),
@@ -83,11 +84,8 @@ impl Channel {
         context: &mut Context<impl IValue>,
         values: impl ExactSizeIterator<Item = U32Wrapper<Var>>,
     ) {
-        let n_words = self.digest.0.len() + values.len();
-        let mut message = Vec::with_capacity(n_words);
-        message.extend(self.digest.0);
-        message.extend(values);
-        let hash = blake2s_u32s(context, message, 4 * n_words);
+        let message = chain!(self.digest.0, values).collect();
+        let hash = blake2s_u32s(context, message, Blake2sSuffix::None);
         self.update_digest(hash);
     }
 
@@ -95,12 +93,10 @@ impl Channel {
     pub fn draw_u32s(&mut self, context: &mut Context<impl IValue>) -> HashValue<Var> {
         let n_draw_u32_var = U32Wrapper::const_u32(context, self.n_draws.try_into().unwrap());
         self.n_draws += 1;
+        let message = chain!(self.digest.0, [n_draw_u32_var]).collect();
         // We add a zero byte for domain separation between generating randomness and
-        // mixing a single u32. The byte is the first one of an explicit zero word.
-        let mut message = self.digest.to_vec();
-        message.push(n_draw_u32_var);
-        message.push(U32Wrapper::const_u32(context, 0));
-        blake2s_u32s(context, message, 4 * (DIGEST_N_WORDS + 1) + 1)
+        // mixing a single u32.
+        blake2s_u32s(context, message, Blake2sSuffix::ZeroByte)
     }
 
     /// Draws one `QM31` random value from the channel.
@@ -139,17 +135,14 @@ impl Channel {
         assert!(n_bits <= 30);
 
         // Compute `H(POW_PREFIX, digest, n_bits)`.
-        let mut prefixed_digest_preimage = vec![U32Wrapper::const_u32(context, Self::POW_PREFIX)];
-        prefixed_digest_preimage.extend(self.digest.0);
-        prefixed_digest_preimage.push(U32Wrapper::const_u32(context, n_bits));
-        let n_bytes = 4 * prefixed_digest_preimage.len();
-        let prefixed_digest = blake2s_u32s(context, prefixed_digest_preimage, n_bytes);
+        let prefix = U32Wrapper::const_u32(context, Self::POW_PREFIX);
+        let n_bits_word = U32Wrapper::const_u32(context, n_bits);
+        let preimage = chain!([prefix], self.digest.0, [n_bits_word]).collect();
+        let prefixed_digest = blake2s_u32s(context, preimage, Blake2sSuffix::None);
 
         // Compute `H(prefixed_digest, nonce)`.
-        let mut pow_hash_preimage = prefixed_digest.to_vec();
-        pow_hash_preimage.extend(nonce);
-        let n_bytes = 4 * (DIGEST_N_WORDS + N_POW_NONCE_WORDS);
-        let pow_hash = blake2s_u32s(context, pow_hash_preimage, n_bytes);
+        let pow_hash_preimage = chain!(prefixed_digest, nonce).collect();
+        let pow_hash = blake2s_u32s(context, pow_hash_preimage, Blake2sSuffix::None);
         for var in pow_hash.0.iter().skip(1) {
             context.mark_as_unused(*var.raw());
         }

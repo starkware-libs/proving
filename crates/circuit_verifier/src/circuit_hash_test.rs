@@ -1,4 +1,5 @@
 use circuits::context::TraceContext;
+use circuits::hash::DIGEST_N_WORDS;
 use circuits::ops::Guess;
 
 use super::*;

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use circuits::blake::{blake2s, blake2s_u32s, m31_to_u32};
+use circuits::blake::{Blake2sSuffix, blake2s, blake2s_u32s, m31_to_u32};
 use circuits::context::{Context, Var};
 use circuits::hash::HashValue;
 use circuits::ivalue::IValue;
@@ -74,12 +74,12 @@ fn hash_leaf_m31s(
 ) -> HashValue<Var> {
     // Convert each `M31` directly into a single Blake2s message word.
     let message_u32s = values.iter().map(|value| m31_to_u32(context, *value)).collect();
-    blake2s_u32s(context, message_u32s, values.len() * 4)
+    blake2s_u32s(context, message_u32s, Blake2sSuffix::None)
 }
 
 /// Computes the hash of a Merkle leaf with a single `QM31` value.
 pub fn hash_leaf_qm31(context: &mut Context<impl IValue>, value: Var) -> HashValue<Var> {
-    blake2s(context, &[value], 16)
+    blake2s(context, &[value], Blake2sSuffix::None)
 }
 
 /// Computes the hash of a Merkle leaf with 4 `QM31` values.
@@ -87,7 +87,7 @@ pub fn hash_packed_leaf_qm31s(
     context: &mut Context<impl IValue>,
     values: [Var; PACKED_LEAF_SIZE],
 ) -> HashValue<Var> {
-    blake2s(context, &values, 64)
+    blake2s(context, &values, Blake2sSuffix::None)
 }
 
 /// Computes the hash of an internal node in the Merkle tree by hashing `left || right` (64 bytes).
@@ -101,10 +101,7 @@ pub fn hash_node(
     right: &HashValue<Var>,
 ) -> HashValue<Var> {
     let words = chain![left.iter(), right.iter()].copied().collect_vec();
-
-    // The words are already in `blake2s_u32s` message-word form (the result of a previous
-    // `blake2s_u32s`), so they are fed directly as the 16 message words.
-    blake2s_u32s(context, words, 64)
+    blake2s_u32s(context, words, Blake2sSuffix::None)
 }
 
 /// Validates that the leaf at the index given by `bits` has the value `leaf` in a Merkle tree

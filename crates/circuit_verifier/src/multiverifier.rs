@@ -1,4 +1,4 @@
-use circuits::blake::blake2s_u32s;
+use circuits::blake::{Blake2sSuffix, blake2s_u32s};
 use circuits::context::{Context, FinalizedContext, Var};
 use circuits::hash::HashValue;
 use circuits::ivalue::{IValue, NoValue};
@@ -59,8 +59,7 @@ pub fn build_multiverifier_circuit<Value: IValue>(
     //      circuit_hash_1 (8 words), outputs_1 (8 words),
     //      ... (k children total, in the order of `inputs`)
     // ].
-    let n_bytes = 4 * preimage.len();
-    let output_hash = blake2s_u32s(&mut context, preimage, n_bytes);
+    let output_hash = blake2s_u32s(&mut context, preimage, Blake2sSuffix::None);
     context.set_outputs(&output_hash);
 
     let context = context.finalize(false);

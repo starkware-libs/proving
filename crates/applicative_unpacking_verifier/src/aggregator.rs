@@ -1,10 +1,10 @@
-use circuits::blake::blake2s_u32s;
+use circuits::blake::{Blake2sSuffix, blake2s_u32s};
 use circuits::context::{Context, Var};
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
 use circuits::ivalue::IValue;
 use circuits::ops::{Constant, Guess, eq};
 use circuits_unpacker::unpacker::Node;
-use itertools::{Itertools, zip_eq};
+use itertools::{chain, zip_eq};
 use starknet_types_core::felt::Felt as FieldElement252;
 use starknet_types_core::hash::Blake2Felt252;
 use stwo::core::fields::qm31::QM31;
@@ -33,25 +33,18 @@ pub fn open_aggregator_output<Value: IValue>(
     let aggregated_output_digest =
         HashValue(aggregated_output_digest.map(Value::pack_u32)).guess(context);
 
-    // The encoded program-hash prefix, then the wrapper output's digests.
     let zero = QM31::pack_u32(0).constant(context);
-    let mut preimage_words = Blake2Felt252::encode_felts_to_u32s(&[*wrapper_program_hash])
+    let program_hash_words = Blake2Felt252::encode_felts_to_u32s(&[*wrapper_program_hash])
         .into_iter()
-        .map(|word| QM31::pack_u32(word).constant(context))
-        .collect_vec();
-    for word in task_leaves
-        .iter()
-        .flat_map(|leaf| leaf.subtree_hash.iter())
-        .chain(aggregated_output_digest.iter())
-    {
-        // A digest is eight u32s; `encode_felts_to_u32s` encodes each u32 — a felt below `2^63` —
-        // as a zero word followed by the value itself.
-        preimage_words.push(zero);
-        preimage_words.push(*word);
-    }
-
-    let n_bytes = 4 * preimage_words.len();
-    let digest = blake2s_u32s(context, preimage_words, n_bytes);
+        .map(|word| QM31::pack_u32(word).constant(context));
+    // `encode_felts_to_u32s` encodes each u32 digest word as a zero word followed by its value.
+    let digest_words = chain!(
+        task_leaves.iter().flat_map(|leaf| leaf.subtree_hash.iter()),
+        aggregated_output_digest.iter(),
+    )
+    .flat_map(|&word| [zero, word]);
+    let preimage_words = chain!(program_hash_words, digest_words).collect();
+    let digest = blake2s_u32s(context, preimage_words, Blake2sSuffix::None);
     for (digest_word, wrapper_word) in zip_eq(digest.iter(), wrapper_digest.iter()) {
         eq(context, *digest_word.raw(), *wrapper_word.raw());
     }

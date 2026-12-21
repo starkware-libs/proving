@@ -49,13 +49,13 @@
 //! Both sides have `2(L - 1)` entries. For `L = 1` the only leaf is the root and both sides
 //! are empty.
 
-use circuits::blake::blake2s_u32s;
+use circuits::blake::{Blake2sSuffix, blake2s_u32s};
 use circuits::context::{Context, Var};
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
 use circuits::ivalue::IValue;
 use circuits::ops::{Guess, add, eq, guess, mul};
 use circuits::wrappers::U32Wrapper;
-use itertools::zip_eq;
+use itertools::{chain, zip_eq};
 use stwo::core::fields::qm31::QM31;
 
 use crate::permutation::permute_tuples;
@@ -89,8 +89,12 @@ impl<Value: IValue> Guess<Value> for Node<Value> {
 impl Node<Var> {
     /// The node's sixteen words in `circuit_hash ‖ subtree_hash` order — the atomic tuple permuted
     /// by [`permute_tuples`] and hashed by [`hash_node`].
+    fn iter_words(&self) -> impl Iterator<Item = U32Wrapper<Var>> {
+        chain!(self.circuit_hash.iter(), self.subtree_hash.iter()).copied()
+    }
+
     fn words(&self) -> Vec<U32Wrapper<Var>> {
-        self.circuit_hash.iter().chain(self.subtree_hash.iter()).copied().collect()
+        self.iter_words().collect()
     }
 }
 
@@ -334,11 +338,8 @@ fn hash_node<Value: IValue>(
     left: &Node<Var>,
     right: &Node<Var>,
 ) -> HashValue<Var> {
-    let mut words = Vec::with_capacity(4 * DIGEST_N_WORDS);
-    words.extend(left.words());
-    words.extend(right.words());
-    let n_bytes = 4 * words.len();
-    blake2s_u32s(context, words, n_bytes)
+    let words = chain!(left.iter_words(), right.iter_words()).collect();
+    blake2s_u32s(context, words, Blake2sSuffix::None)
 }
 
 /// Applies the copy-up rule:

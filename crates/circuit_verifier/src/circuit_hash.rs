@@ -1,11 +1,10 @@
-use circuits::blake::blake2s_u32s;
+use circuits::blake::{Blake2sSuffix, blake2s_u32s};
 use circuits::context::{Context, Var};
-use circuits::hash::{DIGEST_N_WORDS, HashValue};
+use circuits::hash::HashValue;
 use circuits::ivalue::IValue;
 use circuits::ops::Constant;
 use circuits::utils::le_u32s_from_bytes;
-use circuits::wrappers::U32Wrapper;
-use itertools::{Itertools, chain};
+use itertools::chain;
 use stwo::core::fields::qm31::QM31;
 
 use crate::circuit_components::{N_COMPONENTS, PerComponent};
@@ -54,12 +53,9 @@ pub fn compute_circuit_hash<Value: IValue>(
     preprocessed_root: &HashValue<Var>,
 ) -> HashValue<Var> {
     // Materialize the packed config words as circuit constants.
-    let config_words: Vec<U32Wrapper<Var>> = config_words(log_blowup_factor, component_log_sizes)
+    let config_words = config_words(log_blowup_factor, component_log_sizes)
         .into_iter()
-        .map(|word| QM31::pack_u32(word).constant(context))
-        .collect();
-    let config_and_root =
-        chain!(config_words.iter().copied(), preprocessed_root.iter().copied()).collect_vec();
-    let n_bytes = 4 * (config_words.len() + DIGEST_N_WORDS);
-    blake2s_u32s(context, config_and_root, n_bytes)
+        .map(|word| QM31::pack_u32(word).constant(context));
+    let config_and_root = chain!(config_words, preprocessed_root.iter().copied()).collect();
+    blake2s_u32s(context, config_and_root, Blake2sSuffix::None)
 }

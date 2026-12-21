@@ -8,7 +8,7 @@ use cairo_air::flat_claims::FlatClaim;
 use cairo_air::relations::{
     MEMORY_ADDRESS_TO_ID_RELATION_ID, MEMORY_ID_TO_BIG_RELATION_ID, OPCODES_RELATION_ID,
 };
-use circuits::blake::{blake2s_u32s, m31_to_u32};
+use circuits::blake::{Blake2sSuffix, blake2s_u32s, m31_to_u32};
 use circuits::context::{Context, Var};
 use circuits::eval;
 use circuits::extract_bits::{combine_bits, extract_bits};
@@ -27,6 +27,8 @@ use itertools::{Itertools, chain, zip_eq};
 use stwo::core::fields::m31::{M31, P as M31_P};
 use stwo::core::fields::qm31::QM31;
 use stwo::core::utils::SliceExt;
+use stwo::core::vcs::blake2_hash::Blake2sHasher;
+use stwo::core::vcs_lifted::Hasher;
 use stwo_cairo_common::builtins::{
     ADD_MOD_BUILTIN_MEMORY_CELLS, BITWISE_BUILTIN_MEMORY_CELLS, EC_OP_BUILTIN_MEMORY_CELLS,
     ECDSA_MEMORY_CELLS, KECCAK_MEMORY_CELLS, MUL_MOD_BUILTIN_MEMORY_CELLS,
@@ -518,16 +520,14 @@ impl<Value: IValue> Statement<Value> for CairoStatement<Value> {
         .collect_vec();
         let aux_data_words = to_padded_u32_words(context, &aux_data_vars);
 
-        // Mix the outputs as 9-bit limbs into the channel.
-        let output_limb_vars = outputs.iter().flatten().cloned().collect_vec();
-        let n_output_bytes = 4 * output_limb_vars.len();
-        let output_limb_words = to_padded_u32_words(context, &output_limb_vars);
-        let output_hash = blake2s_u32s(context, output_limb_words, n_output_bytes);
+        // Mix the hash of the 9-bit output limbs into the channel as the prover does.
+        let output_words =
+            outputs.iter().flatten().map(|&limb| m31_to_u32(context, limb)).collect();
+        let output_hash = blake2s_u32s(context, output_words, Blake2sSuffix::None);
 
-        // Compute the program hash at circuit construction time.
-        let flat_program = pack_into_qm31s(program.iter().flatten().cloned());
-        let program_hash = IValue::blake2s(&flat_program, flat_program.len() * 16);
-        let program_hash_words = program_hash.constant(context).to_vec();
+        // The program is fixed at circuit construction, so its digest is a constant.
+        let program_words = bytemuck::cast_slice(program.as_flattened());
+        let program_hash = HashValue::from(Blake2sHasher::hash_u32s(program_words));
 
         vec![
             enable_count_words,
@@ -536,7 +536,7 @@ impl<Value: IValue> Statement<Value> for CairoStatement<Value> {
             program_len_words,
             aux_data_words,
             output_hash.to_vec(),
-            program_hash_words,
+            program_hash.constant(context).to_vec(),
         ]
     }
 

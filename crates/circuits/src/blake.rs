@@ -1,14 +1,12 @@
-use blake2::{Blake2s256, Digest};
 use stwo::core::fields::qm31::QM31;
 use stwo_cairo_common::preprocessed_columns::blake::BLAKE_SIGMA;
 
 use crate::circuit::{BlakeGGate, M31ToU32, TripleXor};
 use crate::context::{Context, Var};
-use crate::hash::{DIGEST_N_WORDS, HashValue};
+use crate::hash::HashValue;
 use crate::ivalue::IValue;
 use crate::ops::Constant;
 use crate::simd::get_coord;
-use crate::utils::le_u32s_from_bytes;
 use crate::wrappers::{M31Wrapper, U32Wrapper};
 
 #[cfg(test)]
@@ -32,52 +30,15 @@ const G_STATE_INDICES: [(usize, usize, usize, usize); 8] = [
     (3, 4, 9, 14),
 ];
 
-/// Computes the Blake2s hash of the first `n_bytes` bytes of `input` outside the circuit.
-///
-/// Each QM31 is serialized as its four M31 coordinates, as little-endian u32 words. The result
-/// holds the eight raw output words.
-pub fn blake_qm31(input: &[QM31], n_bytes: usize) -> HashValue<QM31> {
-    const BYTES_PER_QM31: usize = 16; // 4 coords per QM31, 4 bytes per M31.
-
-    // Sanity check: check the number of bytes is consistent with the number of [QM31] values.
-    assert_eq!(input.len(), n_bytes.div_ceil(BYTES_PER_QM31));
-
-    // Serialize each QM31's four M31 coordinates as little-endian u32 words.
-    let mut input_bytes: Vec<u8> = Vec::with_capacity(BYTES_PER_QM31 * input.len());
-    for x in input {
-        for coord in x.to_m31_array() {
-            input_bytes.extend_from_slice(&coord.0.to_le_bytes());
-        }
-    }
-
-    let mut hasher = Blake2s256::new();
-    hasher.update(&input_bytes[0..n_bytes]);
-    let hash: [u8; 32] = hasher.finalize().into();
-
-    let words: [u32; DIGEST_N_WORDS] = le_u32s_from_bytes(hash);
-    HashValue::from(words)
-}
-
-/// Same as [`blake2s_u32s`], but the input is given as QM31s.
-///
-/// Each input `Var` is a QM31 packing four message words; they are unpacked into single-word
-/// `(low_u16, high_u16, 0, 0)` form (via [`m31_to_u32`]) before being fed to [`blake2s_u32s`].
-///
-/// NOTE: If the number of bytes is not a multiple of 16, the caller must make sure that the
-/// remaining bytes are zero.
-/// For example, if `n_bytes` is 4, only the first coordinate of the [`QM31`] may be non-zero.
-/// If `n_bytes` is 1, that coordinate must be < 256.
+/// Hashes the QM31 inputs followed by `suffix`. Each QM31 contributes four little-endian
+/// u32 words in coordinate order.
 pub fn blake2s<Value: IValue>(
     ctx: &mut Context<Value>,
     input: &[Var],
-    n_bytes: usize,
+    suffix: Blake2sSuffix,
 ) -> HashValue<Var> {
-    // Sanity check: check the number of bytes is consistent with the number of [QM31] values.
-    assert_eq!(input.len(), n_bytes.div_ceil(16));
-
-    let message_u32s = unpack_qm31s_to_u32_words(ctx, input.iter().copied());
-
-    blake2s_u32s(ctx, message_u32s, n_bytes)
+    let words = unpack_qm31s_to_u32_words(ctx, input.iter().copied());
+    blake2s_u32s(ctx, words, suffix)
 }
 
 /// Unpacks each QM31 in `input` into its four message words, re-encoding each word as a `u32` in
@@ -96,36 +57,31 @@ pub fn unpack_qm31s_to_u32_words<Value: IValue>(
     words
 }
 
-/// Adds the Blake2s block-compression gates to the circuit and returns the hash state as the eight
-/// `h` words, each encoded as QM31 `(low_u16, high_u16, 0, 0)`. No reduction modulo `M31::P` is
-/// performed (the two 16-bit limbs are not combined into a single field element).
-///
-/// Each entry of `message_u32s` is a single message word encoded as QM31 `(low_u16, high_u16, 0,
-/// 0)`. The vector is zero-padded up to a whole number of 64-byte blocks.
-///
-/// NOTE: The caller must make sure that every byte past `n_bytes` in the hashed blocks is zero;
-/// words past the last hashed block are ignored.
-///
-/// Panics if `n_bytes` exceeds `4 * message_u32s.len()`.
+/// A suffix counted in the Blake2s message length before block padding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blake2sSuffix {
+    None,
+    ZeroByte,
+}
+
+/// Hashes all the little-endian words in `message_u32s` followed by `suffix` and returns
+/// the eight unreduced Blake2s digest words.
 pub fn blake2s_u32s<Value: IValue>(
     ctx: &mut Context<Value>,
     mut message_u32s: Vec<U32Wrapper<Var>>,
-    n_bytes: usize,
+    suffix: Blake2sSuffix,
 ) -> HashValue<Var> {
     const BLOCK_BYTES: usize = 64;
     const WORDS_PER_BLOCK: usize = 16;
 
-    assert!(
-        n_bytes <= 4 * message_u32s.len(),
-        "Cannot hash {n_bytes} bytes from {} message words",
-        message_u32s.len()
-    );
+    // The resize supplies the trailing zero byte even when it starts a new block.
+    let suffix_len = match suffix {
+        Blake2sSuffix::None => 0,
+        Blake2sSuffix::ZeroByte => 1,
+    };
+    let n_bytes = 4 * message_u32s.len() + suffix_len;
     let n_blocks = std::cmp::max(1, n_bytes.div_ceil(BLOCK_BYTES));
-    let total_words = n_blocks * WORDS_PER_BLOCK;
-    let zero_u32 = QM31::pack_u32(0).constant(ctx);
-    while message_u32s.len() < total_words {
-        message_u32s.push(zero_u32);
-    }
+    message_u32s.resize(n_blocks * WORDS_PER_BLOCK, U32Wrapper::const_u32(ctx, 0));
 
     // `h`: IV XORed with the parameter block (depth 1, fanout 1, digest length 32, key length 0).
     let mut h: [U32Wrapper<Var>; 8] = std::array::from_fn(|i| {

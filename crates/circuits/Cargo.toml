@@ -9,7 +9,6 @@ edition.workspace = true
 test-utils = []
 
 [dependencies]
-blake2.workspace = true
 hashbrown.workspace = true
 indexmap = { workspace = true, features = ["std"] }
 itertools.workspace = true
@@ -18,5 +17,6 @@ stwo.workspace = true
 stwo_cairo_common.workspace = true
 
 [dev-dependencies]
+blake2.workspace = true
 rstest.workspace = true
 expect-test.workspace = true

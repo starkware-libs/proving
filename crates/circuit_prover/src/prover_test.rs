@@ -7,7 +7,7 @@ use circuit_verifier::statement::{
     INTERACTION_POW_BITS, all_circuit_components, circuit_component_log_sizes,
 };
 use circuit_verifier::verify::{CircuitConfig, verify_circuit};
-use circuits::blake::{blake_g_gate, blake2s, m31_to_u32, triple_xor};
+use circuits::blake::{Blake2sSuffix, blake_g_gate, blake2s, m31_to_u32, triple_xor};
 use circuits::context::{Context, FinalizedContext, Var};
 use circuits::eval;
 use circuits::hash::HashValue;
@@ -79,7 +79,6 @@ pub fn build_blake_context() -> Context<QM31> {
 
     let mut inputs: Vec<Var> = vec![];
     let n_inputs = 9;
-    let n_bytes = n_inputs * 16;
     let n_blakes = 15;
     for i in 0..n_inputs {
         inputs.push(guess(
@@ -88,7 +87,7 @@ pub fn build_blake_context() -> Context<QM31> {
         ));
     }
     for _ in 0..n_blakes {
-        let output = blake2s(&mut context, &inputs, n_bytes as usize).0;
+        let output = blake2s(&mut context, &inputs, Blake2sSuffix::None).0;
         eval!(&mut context, (*output[0].raw()) + (*output[1].raw()));
         eval!(&mut context, (*output[2].raw()) + (*output[3].raw()));
         eval!(&mut context, (*output[4].raw()) + (*output[5].raw()));
