@@ -4,7 +4,12 @@ use stwo::core::utils::SliceExt;
 use crate::context::{Context, Var};
 use crate::eval;
 use crate::ivalue::IValue;
-use crate::ops::sub;
+use crate::ops::{Constant, sub};
+use crate::wrappers::{U8Wrapper, U32_N_BYTES, U32Wrapper};
+
+#[cfg(test)]
+#[path = "utils_test.rs"]
+pub mod test;
 
 /// Concatenates the little-endian byte encodings of each u32 in `words`.
 ///
@@ -26,6 +31,26 @@ pub fn le_u32s_from_bytes<const N: usize, const M: usize>(bytes: [u8; M]) -> [u3
         *word = u32::from_le_bytes(*src);
     }
     words
+}
+
+/// Packs `bytes` into `u32` words, four little-endian bytes each.
+///
+/// The last word is zero-padded with the canonical zero, which the arithmetic skips, so the
+/// padding costs no gate.
+pub fn words_from_bytes(
+    context: &mut Context<impl IValue>,
+    bytes: &[U8Wrapper<Var>],
+) -> Vec<U32Wrapper<Var>> {
+    // The constant zero is the canonical zero variable.
+    let zero = U8Wrapper::from(0).constant(context);
+    bytes
+        .chunks(U32_N_BYTES)
+        .map(|chunk| {
+            let mut word_bytes = [zero; U32_N_BYTES];
+            word_bytes[..chunk.len()].copy_from_slice(chunk);
+            U32Wrapper::from_bytes(context, word_bytes)
+        })
+        .collect()
 }
 
 /// Implements a multiplexer.

@@ -334,20 +334,6 @@ impl<Value: IValue> CairoStatement<Value> {
     }
 }
 
-/// Returns the little-endian bit decomposition (LSB first) of a 32-bit `word`, as 32 single-bits.
-/// The word is stored as two 16-bit limbs `(low, high, 0, 0)`; each is decomposed and
-/// range-checked to 16 bits by [`extract_bits`].
-fn word_to_le_bits<Value: IValue>(
-    context: &mut Context<Value>,
-    word: &U32Wrapper<Var>,
-) -> [M31Wrapper<Var>; 32] {
-    let low = word.low(context);
-    let high = word.high(context);
-    let bits =
-        chain!(extract_bits(context, &low, 16), extract_bits(context, &high, 16)).collect_vec();
-    bits.try_into().unwrap()
-}
-
 /// Splits the digest `hash` into its 2 u128s, each decomposed into nine-bit limbs (little-endian).
 fn output_limbs_from_hash<Value: IValue>(
     context: &mut Context<Value>,
@@ -359,7 +345,7 @@ fn output_limbs_from_hash<Value: IValue>(
         // Little-endian bit stream of the cell's 128-bit value (LSB first).
         let mut bits = Vec::with_capacity(N_WORDS_PER_OUTPUT_CELL * 32);
         for word in half {
-            bits.extend(word_to_le_bits(context, word));
+            bits.extend(word.bits(context));
         }
         // Regroup the bits into nine-bit limbs: the 128 bits fill the low div_ceil(128, 9) = 15
         // limbs (the last only partially), and the high limbs stay zero.

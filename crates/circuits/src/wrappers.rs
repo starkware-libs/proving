@@ -1,13 +1,21 @@
 use std::fmt::Debug;
 
+use itertools::{Itertools, chain};
 use stwo::core::fields::m31::{M31, P};
 use stwo::core::fields::qm31::QM31;
 
 use crate::context::{Context, GuessVar, Var};
 use crate::eval;
+use crate::extract_bits::{combine_bits, extract_bits};
 use crate::ivalue::{IValue, NoValue, qm31_from_u32s};
 use crate::ops::{CircuitOps, Constant, Guess, add, eq, guess_m31, mul, sub};
 use crate::simd::get_coord;
+
+/// The number of bytes in a `u32`.
+pub const U32_N_BYTES: usize = 4;
+
+/// The number of bits in a `u32`.
+pub const U32_N_BITS: usize = 32;
 
 #[cfg(test)]
 #[path = "wrappers_test.rs"]
@@ -51,6 +59,14 @@ impl M31Wrapper<Var> {
 impl From<NoValue> for M31Wrapper<NoValue> {
     fn from(_: NoValue) -> Self {
         M31Wrapper(NoValue)
+    }
+}
+
+/// Widens a `u16` to the base field at no cost: a `u16` is stored as `(value, 0, 0, 0)`, which is
+/// in `M31`.
+impl<T> From<U16Wrapper<T>> for M31Wrapper<T> {
+    fn from(value: U16Wrapper<T>) -> Self {
+        Self(value.0)
     }
 }
 
@@ -210,6 +226,37 @@ impl From<NoValue> for U16Wrapper<NoValue> {
     }
 }
 
+impl U16Wrapper<Var> {
+    /// Creates a constant [Var] with the given `u16` value, as `(value, 0, 0, 0)`.
+    pub fn const_u16(context: &mut Context<impl IValue>, value: u16) -> U16Wrapper<Var> {
+        Self(context.constant(qm31_from_u32s(value.into(), 0, 0, 0)))
+    }
+
+    /// Returns the `u16` `low + 256 * high` of its two little-endian bytes.
+    pub fn from_bytes(
+        context: &mut Context<impl IValue>,
+        [low, high]: [U8Wrapper<Var>; 2],
+    ) -> U16Wrapper<Var> {
+        let base = context.constant(qm31_from_u32s(256, 0, 0, 0));
+        // Two bytes make at most `2^16 - 1`.
+        Self(eval!(context, (*low.raw()) + ((*high.raw()) * (base))))
+    }
+
+    /// Packs little-endian `bits` into a `u16`, returning `Σ bits[i] * (1 << i)`.
+    ///
+    /// Assumes each `bits[i]` is 0 or 1, as [extract_bits] makes them. `bits` must have between 1
+    /// and 16 elements.
+    pub fn from_bits(context: &mut Context<impl IValue>, bits: &[M31Wrapper<Var>]) -> Self {
+        assert!(
+            (1..=16).contains(&bits.len()),
+            "a u16 is made of 1 to 16 bits, got {}.",
+            bits.len()
+        );
+        // A sum of at most 16 bits is in `[0, 2^16)`.
+        Self(*combine_bits(context, bits).raw())
+    }
+}
+
 impl<Value: IValue> Guess<Value> for U16Wrapper<Value> {
     type Target = U16Wrapper<Var>;
 
@@ -267,6 +314,14 @@ impl From<NoValue> for U32Wrapper<NoValue> {
     }
 }
 
+/// Widens a `u16` to a `u32` at no cost: a `u16` stored as `(value, 0, 0, 0)` is also the packing
+/// `(low_u16, high_u16, 0, 0)` of the `u32` `value`, with a zero high limb.
+impl<T> From<U16Wrapper<T>> for U32Wrapper<T> {
+    fn from(value: U16Wrapper<T>) -> Self {
+        Self(value.0)
+    }
+}
+
 impl U32Wrapper<Var> {
     /// Creates a constant [Var] with the given `u32` value (represented as `low + i * high`).
     pub fn const_u32(context: &mut Context<impl IValue>, value: u32) -> U32Wrapper<Var> {
@@ -277,14 +332,78 @@ impl U32Wrapper<Var> {
         U32Wrapper(context.get(self.0))
     }
 
+    /// Returns the `u32` `low + 2^16 * high`, packed as `low + high * i`.
+    pub fn from_limbs(
+        context: &mut Context<impl IValue>,
+        low: U16Wrapper<Var>,
+        high: U16Wrapper<Var>,
+    ) -> U32Wrapper<Var> {
+        let i = context.i();
+        // Two limbs in `[0, 2^16)` make a valid `u32` packing.
+        U32Wrapper(eval!(context, (*low.raw()) + ((*high.raw()) * (i))))
+    }
+
+    /// Returns the `u32` whose little-endian bytes are `bytes`.
+    pub fn from_bytes(
+        context: &mut Context<impl IValue>,
+        [byte_0, byte_1, byte_2, byte_3]: [U8Wrapper<Var>; U32_N_BYTES],
+    ) -> U32Wrapper<Var> {
+        let low = U16Wrapper::from_bytes(context, [byte_0, byte_1]);
+        let high = U16Wrapper::from_bytes(context, [byte_2, byte_3]);
+        Self::from_limbs(context, low, high)
+    }
+
+    /// Packs little-endian `bits` into a `u32`, returning `Σ bits[i] * (1 << i)`.
+    ///
+    /// Assumes each `bits[i]` is 0 or 1, as [extract_bits] makes them. `bits` must have at most 32
+    /// elements: the first 16 make the low limb, the rest the high limb. No bits give zero.
+    pub fn from_bits(context: &mut Context<impl IValue>, bits: &[M31Wrapper<Var>]) -> Self {
+        assert!(
+            bits.len() <= U32_N_BITS,
+            "a u32 holds at most {U32_N_BITS} bits, got {}.",
+            bits.len()
+        );
+        let (low_bits, high_bits) = bits.split_at(bits.len().min(16));
+        // A limb with no bits is the canonical zero, which the arithmetic skips.
+        let [low, high] = [low_bits, high_bits].map(|limb_bits| {
+            if limb_bits.is_empty() {
+                U16Wrapper(context.zero())
+            } else {
+                U16Wrapper::from_bits(context, limb_bits)
+            }
+        });
+        Self::from_limbs(context, low, high)
+    }
+
     /// Returns the low 16-bit limb of the `u32`.
-    pub fn low(&self, context: &mut Context<impl IValue>) -> M31Wrapper<Var> {
-        get_coord(context, &self.0, 0)
+    ///
+    /// Adds no range check: the limb is in `[0, 2^16)` only if `self` is a valid `u32` packing,
+    /// e.g. one made by [Guess].
+    pub fn low(&self, context: &mut Context<impl IValue>) -> U16Wrapper<Var> {
+        // The limbs of a valid `u32` packing are in `[0, 2^16)`.
+        U16Wrapper::new_unsafe(*get_coord(context, &self.0, 0).raw())
     }
 
     /// Returns the high 16-bit limb of the `u32`.
-    pub fn high(&self, context: &mut Context<impl IValue>) -> M31Wrapper<Var> {
-        get_coord(context, &self.0, 1)
+    ///
+    /// Adds no range check: the limb is in `[0, 2^16)` only if `self` is a valid `u32` packing,
+    /// e.g. one made by [Guess].
+    pub fn high(&self, context: &mut Context<impl IValue>) -> U16Wrapper<Var> {
+        // The limbs of a valid `u32` packing are in `[0, 2^16)`.
+        U16Wrapper::new_unsafe(*get_coord(context, &self.0, 1).raw())
+    }
+
+    /// Returns the bits of the `u32`, least significant first.
+    ///
+    /// Decomposes each 16-bit limb with [extract_bits], which also range-constrains the limbs: a
+    /// value whose first two coordinates are not in `[0, 2^16)` violates a circuit constraint.
+    /// The last two coordinates are not read, so they are not constrained to be zero.
+    pub fn bits(&self, context: &mut Context<impl IValue>) -> [M31Wrapper<Var>; U32_N_BITS] {
+        let low = M31Wrapper::from(self.low(context));
+        let high = M31Wrapper::from(self.high(context));
+        let bits =
+            chain!(extract_bits(context, &low, 16), extract_bits(context, &high, 16)).collect_vec();
+        bits.try_into().unwrap()
     }
 }
 
@@ -293,14 +412,13 @@ impl<Value: IValue> Guess<Value> for U32Wrapper<Value> {
 
     fn guess(&self, context: &mut Context<Value>) -> Self::Target {
         // A `u32` is stored as `(low_u16, high_u16, 0, 0)`. Guess each 16-bit limb separately so
-        // that each is range-constrained to `[0, 2^16)` during finalization, then recombine them as
-        // `low + high * i` to rebuild the packed representation.
+        // that each is range-constrained to `[0, 2^16)` during finalization, then recombine them
+        // into the packed representation.
         let value = Value::unpack_u32(self.raw());
         let low =
             U16Wrapper::<Value>::from_u16((value & 0xffff).try_into().unwrap()).guess(context);
         let high = U16Wrapper::<Value>::from_u16((value >> 16).try_into().unwrap()).guess(context);
-        let i = context.i();
-        U32Wrapper(eval!(context, (*low.raw()) + ((*high.raw()) * (i))))
+        U32Wrapper::from_limbs(context, low, high)
     }
 }
 
