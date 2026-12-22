@@ -6,7 +6,7 @@ use stwo::core::fields::qm31::QM31;
 use crate::context::{Context, GuessVar, Var};
 use crate::eval;
 use crate::ivalue::{IValue, NoValue, qm31_from_u32s};
-use crate::ops::{CircuitOps, Constant, Guess, add, guess_m31, mul, sub};
+use crate::ops::{CircuitOps, Constant, Guess, add, eq, guess_m31, mul, sub};
 use crate::simd::get_coord;
 
 #[cfg(test)]
@@ -104,6 +104,72 @@ impl CircuitOps for M31Wrapper<Var> {
 
     fn one(context: &mut Context<impl IValue>, _like: &Self) -> Self {
         Self(context.one())
+    }
+}
+
+/// Represents a value that should be an 8-bit unsigned integer.
+///
+/// A `u8` is stored in a single `M31` limb as `(value, 0, 0, 0)`. A variable of this type is made
+/// only by [Guess], which range-constrains it to `[0, 2^8)`, or by [Constant].
+#[derive(Clone, Copy, PartialEq)]
+pub struct U8Wrapper<T>(T);
+
+impl<T> U8Wrapper<T> {
+    pub fn raw(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<Value: IValue> U8Wrapper<Value> {
+    /// Embeds a `u8` into a wrapped value, as `(value, 0, 0, 0)`.
+    pub fn from_u8(value: u8) -> Self {
+        Self(Value::from_qm31(qm31_from_u32s(value.into(), 0, 0, 0)))
+    }
+}
+
+impl From<u8> for U8Wrapper<QM31> {
+    fn from(value: u8) -> Self {
+        Self::from_u8(value)
+    }
+}
+
+impl From<NoValue> for U8Wrapper<NoValue> {
+    fn from(_: NoValue) -> Self {
+        Self(NoValue)
+    }
+}
+
+impl<Value: IValue> Guess<Value> for U8Wrapper<Value> {
+    type Target = U8Wrapper<Var>;
+
+    /// Guesses the byte and `255 - byte`, each as a [U16Wrapper], and constrains their sum to
+    /// `255`. Both range checks are needed: each forces its value below `2^16`, so the sum is
+    /// below `2^17 < P` and equals `255` without wrapping, which forces the byte into `[0, 2^8)`.
+    /// A byte in `[256, 2^16)` is rejected by the complement's check, since `255 - byte` wraps to
+    /// at least `P - 2^16`; a byte of `2^16` or more is rejected by its own check (for `P - 1` the
+    /// complement is `256`, which passes).
+    fn guess(&self, context: &mut Context<Value>) -> Self::Target {
+        let byte = U16Wrapper::new_unsafe(self.0).guess(context);
+        let complement_value = Value::from_qm31(qm31_from_u32s(255, 0, 0, 0)) - self.0;
+        let complement = U16Wrapper::new_unsafe(complement_value).guess(context);
+        let sum = add(context, *byte.raw(), *complement.raw());
+        let max_byte = context.constant(qm31_from_u32s(255, 0, 0, 0));
+        eq(context, sum, max_byte);
+        U8Wrapper(*byte.raw())
+    }
+}
+
+impl<Value: IValue> Constant<Value> for U8Wrapper<QM31> {
+    type Target = U8Wrapper<Var>;
+
+    fn constant(&self, context: &mut Context<Value>) -> Self::Target {
+        U8Wrapper(context.constant(self.0))
+    }
+}
+
+impl<T: Debug> Debug for U8Wrapper<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "U8({:?})", self.0)
     }
 }
 
