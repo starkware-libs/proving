@@ -1447,9 +1447,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-vm"
-version = "4.0.2"
+version = "4.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74b6a3930157cde0c73e9d7cbef57912633bcd02b54a1baf4eea2d12b1a46c9f"
+checksum = "15f3e208f95a452cf0b19168cfaef490728a9925194f8b2458e774f2125946fe"
 dependencies = [
  "anyhow",
  "bitvec",
