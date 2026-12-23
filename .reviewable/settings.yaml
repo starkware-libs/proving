@@ -1,0 +1,4 @@
+# Reviewable settings file. Read the docs at https://docs.reviewable.io/admincenter#file-based-settings
+github-status:
+  updates: always
+standalone-commit-types: [merge]
