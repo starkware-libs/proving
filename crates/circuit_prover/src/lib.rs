@@ -3,6 +3,8 @@
 
 pub mod circuit_air;
 pub mod circuit_hash;
+#[cfg(test)]
+mod optional_component_test;
 pub mod prover;
 #[cfg(test)]
 mod sha256_negative_test;
