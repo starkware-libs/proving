@@ -486,12 +486,12 @@ fn test_prove_and_stark_verify_sha256_context() {
 }
 
 /// Verifies a [`CircuitProof`] using the circuit verifier. Requires the expected
-/// `preprocessed_root` of the preprocessed trace.
-fn circuit_verify(
+/// `preprocessed_root` of the preprocessed trace. Returns the verifier circuit.
+pub fn circuit_verify(
     circuit_proof: CircuitProof<Blake2sMerkleHasher>,
     preprocessed_circuit: &PreprocessedCircuit,
     preprocessed_root: [u32; 8],
-) {
+) -> FinalizedContext<QM31> {
     let circuit_config = CircuitConfig::padded_to(
         circuit_proof.pcs_config.fri_params,
         &preprocessed_circuit.component_sizes,
@@ -503,7 +503,7 @@ fn circuit_verify(
     );
     let (proof, public_data) =
         prepare_circuit_proof_for_circuit_verifier(circuit_proof, &circuit_config);
-    verify_circuit(circuit_config, preprocessed_root.into(), proof, public_data).unwrap();
+    verify_circuit(circuit_config, preprocessed_root.into(), proof, public_data).unwrap()
 }
 
 #[test]
