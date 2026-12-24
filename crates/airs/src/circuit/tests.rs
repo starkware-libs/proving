@@ -1,8 +1,12 @@
+use std::collections::BTreeSet;
+
+use air_common::UseOrYield;
 use air_infra::core::air_body::{AirBody, AirBodyComponent};
 use air_infra::core::air_fn::AirFn;
 use air_infra::core::air_fn_registry::AirFnRegistry;
 use air_infra::core::expressions::felt_expr::FeltExpr;
 use air_infra::core::expressions::uint32_expr::UInt32Expr;
+use air_infra::core::state::State;
 use air_infra::core::variables::{AirVarImplInfo, AsProverType};
 use air_infra::{const_expr, const_u32_expr};
 use expect_test::expect;
@@ -13,6 +17,7 @@ use super::blake::blake_gate::*;
 use super::blake::blake_output::*;
 use super::blake::create_blake_round_input::IV;
 use super::qm_31_ops::*;
+use crate::circuit::sha256::schedule::{M, Sha256Schedule, WINDOW_SIZE};
 use crate::circuit::sha256::u32_add::U32Add;
 
 #[test]
@@ -226,42 +231,24 @@ fn test_u32_add_shape() {
     assert_eq!(constraint_degrees(&entry.air_body).into_iter().max(), Some(2));
 }
 
-/// Pins the operands of the `RangeCheck_16` lookups of `U32Add`: one on each of the 6 wire limb
-/// columns, in order. Counting the lookups alone would accept a gate that range-checks an input
-/// limb twice and skips an output limb, whose equations then also accept the non-canonical output
-/// `(out_lo + 2^16, out_hi − 1)`.
+/// Pins the operands of the lookups of `U32Add`, in lookup order:
+/// - the 6 `RangeCheck_16` uses are on the 6 wire limb columns, in order. Counting the lookups
+///   alone would accept a gate that range-checks an input limb twice and skips an output limb,
+///   whose equations then also accept the non-canonical output `(out_lo + 2^16, out_hi − 1)`;
+/// - the 2 `Gate` uses bind `in0` and `in1` (low limb, high limb) to their address columns
+///   `u32_add_in0_addr` and `u32_add_in1_addr`, with multiplicity 1;
+/// - the `Gate` yield binds `out` to `u32_add_out_addr`, with the multiplicity column.
 ///
-/// The run-mode tests cannot feed that output: a `UInt32Expr` input holds a `u32` and its limbs
-/// are derived from it, so every row they build has canonical limbs. The bindings are therefore
-/// asserted on the built AIR body.
+/// The run-mode tests cannot feed a non-canonical output: a `UInt32Expr` input holds a `u32` and
+/// its limbs are derived from it, so every row they build has canonical limbs. Run mode does not
+/// balance the lookups either, so a gate that pairs a word with the wrong address would also pass
+/// them. The bindings are therefore asserted on the built AIR body.
 #[test]
-fn test_u32_add_range_checks_every_limb() {
+fn test_u32_add_lookup_operands() {
     let func = U32Add {};
     let (_, entry) = AirFnRegistry::new(&func);
     let state_names = entry.state.get_state_names();
-    let state_felts: Vec<String> = entry.state.get_felts().iter().map(|f| f.to_string()).collect();
-
-    let checked_cols: Vec<&str> = entry
-        .air_body
-        .0
-        .iter()
-        .filter_map(|c| match c {
-            AirBodyComponent::LookupTerm { relation_name, felts, .. }
-                if relation_name == "RangeCheck_16" =>
-            {
-                // The first felt is the relation id.
-                let [_, operand] = felts.as_slice() else {
-                    panic!("a RangeCheck_16 lookup has a single operand");
-                };
-                let index = state_felts
-                    .iter()
-                    .position(|f| *f == operand.to_string())
-                    .expect("range-checked operand is a state column");
-                Some(state_names[index].as_str())
-            }
-            _ => None,
-        })
-        .collect();
+    let checked_cols = range_checked_columns(&entry.air_body, &entry.state);
 
     let wire_limbs = [
         "input_in0_limb_0",
@@ -275,4 +262,318 @@ fn test_u32_add_range_checks_every_limb() {
     for (col, limb) in checked_cols.iter().zip(wire_limbs) {
         assert!(col.starts_with(&format!("{limb}_")), "{col} is not the column of {limb}");
     }
+
+    let gate_terms = lookup_terms(&entry.air_body, &entry.state, "Gate");
+    let expected_gate_terms = [
+        (UseOrYield::Use, "u32_add_in0_addr", "in0"),
+        (UseOrYield::Use, "u32_add_in1_addr", "in1"),
+        (UseOrYield::Yield, "u32_add_out_addr", "out"),
+    ];
+    assert_eq!(gate_terms.len(), expected_gate_terms.len());
+    for (term, (use_or_yield, addr, word)) in gate_terms.iter().zip(expected_gate_terms) {
+        assert_eq!(term.use_or_yield, use_or_yield, "the lookup of {word}");
+        let [addr_col, lo_col, hi_col] = term.operands.as_slice() else {
+            panic!("the lookup of {word} has operands {:?}", term.operands);
+        };
+        assert_eq!(*addr_col, addr, "the address of {word}");
+        assert!(lo_col.starts_with(&format!("input_{word}_limb_0_")), "{lo_col} is not {word}.lo");
+        assert!(hi_col.starts_with(&format!("input_{word}_limb_1_")), "{hi_col} is not {word}.hi");
+        match use_or_yield {
+            UseOrYield::Use => {
+                assert!(term.multiplicity.is_const(), "the multiplicity of {word}");
+                assert_eq!(term.multiplicity.to_string(), const_expr!(1).to_string());
+            }
+            UseOrYield::Yield => assert_eq!(
+                term.multiplicity.external_states(),
+                BTreeSet::from(["u32_add_multiplicity".to_string()]),
+                "the multiplicity of {word}"
+            ),
+        }
+    }
+}
+
+/// The names of the state columns that the `RangeCheck_16` lookups of `air_body` check, in lookup
+/// order.
+fn range_checked_columns(air_body: &AirBody, state: &State) -> Vec<String> {
+    lookup_terms(air_body, state, "RangeCheck_16")
+        .into_iter()
+        .map(|term| {
+            let [operand] = term.operands.as_slice() else {
+                panic!("a RangeCheck_16 lookup has a single operand");
+            };
+            operand.clone()
+        })
+        .collect()
+}
+
+/// A lookup term of a built AIR body, with its operands named.
+struct NamedLookupTerm {
+    use_or_yield: UseOrYield,
+    /// The operands after the relation id: a state column by its name, an external column by its
+    /// id.
+    operands: Vec<String>,
+    multiplicity: FeltExpr,
+}
+
+/// The lookup terms of `air_body` in `relation_name`, in lookup order.
+fn lookup_terms(air_body: &AirBody, state: &State, relation_name: &str) -> Vec<NamedLookupTerm> {
+    let state_names = state.get_state_names();
+    let state_felts: Vec<String> = state.get_felts().iter().map(|f| f.to_string()).collect();
+    let operand_name = |operand: &FeltExpr| {
+        if let Some(index) = state_felts.iter().position(|f| *f == operand.to_string()) {
+            return state_names[index].clone();
+        }
+        let external = operand.external_states();
+        let [column_id]: [String; 1] =
+            Vec::from_iter(external).try_into().unwrap_or_else(|external| {
+                panic!("{operand} is neither a state column nor one external column: {external:?}")
+            });
+        column_id
+    };
+    air_body
+        .0
+        .iter()
+        .filter_map(|c| match c {
+            AirBodyComponent::LookupTerm {
+                relation_name: name,
+                felts,
+                use_or_yield,
+                multiplicity,
+            } if name == relation_name => {
+                // The first felt is the relation id.
+                Some(NamedLookupTerm {
+                    use_or_yield: *use_or_yield,
+                    operands: felts[1..].iter().map(operand_name).collect(),
+                    multiplicity: multiplicity.clone(),
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Native `σ0`, `σ1` (FIPS 180-4 §4.1.2), duplicated here because `airs` does not depend on
+/// `circuits`.
+fn native_small_sigma_0(x: u32) -> u32 {
+    x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3)
+}
+fn native_small_sigma_1(x: u32) -> u32 {
+    x.rotate_right(17) ^ x.rotate_right(19) ^ (x >> 10)
+}
+
+/// Native message schedule (FIPS 180-4 §6.2.2 step 1): `W[t] = σ1(W[t−2]) + W[t−7] +
+/// σ0(W[t−15]) + W[t−16]` for `16 ≤ t < 64`.
+fn native_schedule(block: [u32; 16]) -> [u32; 64] {
+    let mut w = [0; 64];
+    w[..16].copy_from_slice(&block);
+    for t in 16..64 {
+        w[t] = native_small_sigma_1(w[t - 2])
+            .wrapping_add(w[t - 7])
+            .wrapping_add(native_small_sigma_0(w[t - 15]))
+            .wrapping_add(w[t - 16]);
+    }
+    w
+}
+
+/// The `M` words that follow `window` in the schedule.
+fn native_schedule_row(window: [u32; WINDOW_SIZE]) -> [u32; M] {
+    native_schedule(window)[WINDOW_SIZE..WINDOW_SIZE + M].try_into().unwrap()
+}
+
+/// The padded one-block message "abc" (FIPS 180-4 example), as big-endian words.
+fn abc_block() -> [u32; 16] {
+    let mut block = [0u32; 16];
+    block[0] = 0x6162_6380;
+    block[15] = 0x18;
+    block
+}
+
+/// Runs `Sha256Schedule` on `window ++ out` and returns the row.
+fn run_sha256_schedule(window: [u32; WINDOW_SIZE], out: [u32; M]) -> String {
+    let func = Sha256Schedule {};
+    let (registry, _) = AirFnRegistry::new(&func);
+    let input: [u32; WINDOW_SIZE + M] =
+        std::array::from_fn(|j| if j < WINDOW_SIZE { window[j] } else { out[j - WINDOW_SIZE] });
+    let (state, _) = registry.run_air(&func, (), input.map(|w| const_u32_expr!(w)));
+    state.to_string()
+}
+
+/// The carries `c_lo + 4·c_hi` of the 8 new words of a row, as hex digits.
+fn schedule_row_carries(row: &str) -> String {
+    let carry_bits: Vec<u32> = row
+        .lines()
+        .filter(|line| line.contains("carry_"))
+        .map(|line| line.trim().trim_start_matches('(').split(',').next().unwrap().parse().unwrap())
+        .collect();
+    assert_eq!(carry_bits.len(), M * 4);
+    carry_bits.chunks(4).map(|c| format!("{:x}", c[0] + 2 * c[1] + 4 * (c[2] + 2 * c[3]))).collect()
+}
+
+/// The 6 schedule rows of the one-block message "abc" (FIPS 180-4 example, `W[16..64]`).
+#[test]
+fn test_sha256_schedule_abc() {
+    let w = native_schedule(abc_block());
+    // Spot-check the reference against words of the FIPS 180-4 message schedule of the "abc"
+    // block.
+    assert_eq!(w[16], 0x6162_6380);
+    assert_eq!(w[17], 0x000f_0000);
+    assert_eq!(w[31], 0xd3b7_973b);
+    assert_eq!(w[47], 0x065c_43da);
+    assert_eq!(w[63], 0x12b1_edeb);
+
+    let rows: Vec<String> = (0..6)
+        .map(|c| {
+            let window: [u32; WINDOW_SIZE] = w[8 * c..8 * c + 16].try_into().unwrap();
+            let out: [u32; M] = w[8 * c + 16..8 * c + 24].try_into().unwrap();
+            assert_eq!(native_schedule_row(window), out);
+            schedule_row_carries(&run_sha256_schedule(window, out))
+        })
+        .collect();
+    expect![[r#"
+        [
+            "00000000",
+            "00051155",
+            "a455d69b",
+            "9699995a",
+            "966a9569",
+            "59669a59",
+        ]
+    "#]]
+    .assert_debug_eq(&rows);
+}
+
+#[test]
+fn test_sha256_schedule_random_windows() {
+    let mut next_u32 = split_mix(0x5348_4132_3536_d300);
+    let rows: Vec<String> = (0..20)
+        .map(|_| {
+            let window: [u32; WINDOW_SIZE] = std::array::from_fn(|_| next_u32());
+            let out = native_schedule_row(window);
+            let carries = schedule_row_carries(&run_sha256_schedule(window, out));
+            format!("{:08x} {carries}", out[M - 1])
+        })
+        .collect();
+    expect![[r#"
+        [
+            "0baf7d48 666a55a9",
+            "573e6a23 6569546a",
+            "ad50d4e7 a65999a6",
+            "9d8bbd04 2f9968a5",
+            "e764ec1d 65359aa5",
+            "f133f39c daaaaa51",
+            "a663265d 5585e5da",
+            "924f30a0 5959912a",
+            "d9d48659 9a7555a6",
+            "6928b6c0 651a5599",
+            "cfbb240a 5595569a",
+            "8a2859a0 969a5597",
+            "40f18689 1a966a9d",
+            "65163198 949964d6",
+            "f31712f6 9a555aa6",
+            "18b66e3b 99a99aae",
+            "4d862439 56663476",
+            "361f4d61 e165a97b",
+            "10eafcd3 59665b9a",
+            "b887de3a 65525a99",
+        ]
+    "#]]
+    .assert_debug_eq(&rows);
+}
+
+#[test]
+#[should_panic(expected = "Added incorrect constraint")]
+fn test_sha256_schedule_rejects_wrong_output() {
+    let window: [u32; WINDOW_SIZE] =
+        std::array::from_fn(|j| 0x0101_0101 * u32::try_from(j).unwrap());
+    let mut out = native_schedule_row(window);
+    out[M - 1] ^= 1 << 20;
+    run_sha256_schedule(window, out);
+}
+
+/// Like `test_sha256_schedule_rejects_wrong_output`, with the wrong bit in the low limb.
+#[test]
+#[should_panic(expected = "Added incorrect constraint")]
+fn test_sha256_schedule_rejects_wrong_output_low_limb() {
+    let window: [u32; WINDOW_SIZE] =
+        std::array::from_fn(|j| 0x0101_0101 * u32::try_from(j).unwrap());
+    let mut out = native_schedule_row(window);
+    out[M - 1] ^= 1;
+    run_sha256_schedule(window, out);
+}
+
+/// Pins the operands of the lookups of `Sha256Schedule`, in lookup order:
+/// - the 12 `RangeCheck_16` uses are on the two limb columns of `window[0]` and `window[9..14)`.
+///   These are the window words that are only added, not decomposed into bits, and the `< 2^16`
+///   bound on their limbs keeps the carry equations exact over the integers;
+/// - the 16 `Gate` uses bind `window[j]` (low limb, high limb) to its address column
+///   `sha256_schedule_window_addr_j`, with multiplicity 1;
+/// - the 8 `Gate` yields bind `out[i]` to `sha256_schedule_out_addr_i`, with the multiplicity
+///   column.
+///
+/// Run-mode rows always have canonical limbs and run mode does not balance the lookups, so a gate
+/// that checks one limb twice and skips another, or that pairs a word with the wrong address,
+/// would pass every run-mode test; the bindings are therefore asserted on the built AIR body.
+#[test]
+fn test_sha256_schedule_lookup_operands() {
+    let func = Sha256Schedule {};
+    let (_, entry) = AirFnRegistry::new(&func);
+    let checked_cols = range_checked_columns(&entry.air_body, &entry.state);
+
+    let expected: Vec<String> = [0, 9, 10, 11, 12, 13]
+        .into_iter()
+        .flat_map(|j| (0..2).map(move |limb| format!("input_window_{j}_limb_{limb}_")))
+        .collect();
+    assert_eq!(checked_cols.len(), expected.len(), "{checked_cols:?}");
+    for (i, (col, prefix)) in checked_cols.iter().zip(&expected).enumerate() {
+        assert!(col.starts_with(prefix), "range check {i} is on {col}, expected {prefix}*");
+    }
+
+    let gate_terms = lookup_terms(&entry.air_body, &entry.state, "Gate");
+    let expected_gate_terms = (0..WINDOW_SIZE)
+        .map(|j| {
+            (UseOrYield::Use, format!("sha256_schedule_window_addr_{j}"), format!("window_{j}"))
+        })
+        .chain((0..M).map(|i| {
+            (UseOrYield::Yield, format!("sha256_schedule_out_addr_{i}"), format!("out_{i}"))
+        }));
+    assert_eq!(gate_terms.len(), WINDOW_SIZE + M);
+    for (term, (use_or_yield, addr, word)) in gate_terms.iter().zip(expected_gate_terms) {
+        assert_eq!(term.use_or_yield, use_or_yield, "the lookup of {word}");
+        let [addr_col, lo_col, hi_col] = term.operands.as_slice() else {
+            panic!("the lookup of {word} has operands {:?}", term.operands);
+        };
+        assert_eq!(*addr_col, addr, "the address of {word}");
+        assert!(lo_col.starts_with(&format!("input_{word}_limb_0_")), "{lo_col} is not {word}.lo");
+        assert!(hi_col.starts_with(&format!("input_{word}_limb_1_")), "{hi_col} is not {word}.hi");
+        match use_or_yield {
+            UseOrYield::Use => {
+                assert!(term.multiplicity.is_const(), "the multiplicity of {word}");
+                assert_eq!(term.multiplicity.to_string(), const_expr!(1).to_string());
+            }
+            UseOrYield::Yield => assert_eq!(
+                term.multiplicity.external_states(),
+                BTreeSet::from(["sha256_schedule_multiplicity".to_string()]),
+                "the multiplicity of {word}"
+            ),
+        }
+    }
+}
+
+/// Pins the shape of the component: 656 trace columns (48 wire limbs, 320 bits of the 10
+/// decomposed window words, 8 × (32 bits + 4 carry bits)), 25 external columns, 72 interaction
+/// columns (36 lookups: 16 `Gate` uses, 8 `Gate` yields, 12 `RangeCheck_16` uses on the limbs of
+/// `window[0]`, `window[9..14)`), constraints of degree 3 at most.
+#[test]
+fn test_sha256_schedule_shape() {
+    let func = Sha256Schedule {};
+    let (registry, entry) = AirFnRegistry::new(&func);
+
+    let stats = registry.collect_stats();
+    let stat = &stats[&func.name()];
+    assert_eq!(stat.num_state_cols, 656);
+    assert_eq!(stat.total_num_trace_cols - stat.num_state_cols, 72);
+    assert_eq!(stat.use_lookup_cols, lookup_cols(&[("RangeCheck_16", 12), ("Gate", 16)]));
+    assert_eq!(stat.yield_lookup_cols, lookup_cols(&[("Gate", 8)]));
+    assert_eq!(registry.compile()[&func.name()].external_states.len(), 25);
+    assert_eq!(constraint_degrees(&entry.air_body).into_iter().max(), Some(3));
 }
