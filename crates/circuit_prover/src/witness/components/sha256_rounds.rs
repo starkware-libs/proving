@@ -15,6 +15,7 @@
 //! yields (`state_out`) with multiplicity `−sha256_rounds_multiplicity`.
 
 use circuit_common::preprocessed::Sha256RoundsColumns;
+use circuit_verifier::circuit_components::ComponentId;
 use circuits::sha256::{SHA256_ROUNDS_PER_GROUP, big_sigma0, big_sigma1, ch, maj};
 use itertools::zip_eq;
 use stwo_air_utils::par_iter_ext::IndexedParallelIteratorExt;
@@ -136,6 +137,7 @@ pub fn write_trace(
         )
     };
     let gate_relation_id = PackedM31::broadcast(relations::GATE_RELATION_ID);
+    let hook = RowHook::new(context_values, ComponentId::Sha256Rounds);
     let range_check_16_relation_id = PackedM31::broadcast(relations::RANGE_CHECK_16_RELATION_ID);
 
     (trace.par_iter_mut(), lookup_data.par_iter_mut(), range_check_16_inputs.par_iter_mut())
@@ -153,7 +155,8 @@ pub fn write_trace(
                 });
                 sha256_rounds_row(&inputs[i], k)
             });
-            let columns = transpose_lanes(&lanes);
+            let mut columns = transpose_lanes(&lanes);
+            hook.apply(packed_row, &mut columns);
             for (dst, value) in zip_eq(row, columns) {
                 *dst = value;
             }
@@ -181,7 +184,7 @@ pub fn write_trace(
         });
 
     for inputs in range_check_16_inputs.range_check_16 {
-        range_check_16_state.add_packed_inputs(&inputs, 0);
+        hook.add_range_checks(range_check_16_state, &inputs);
     }
 
     (trace, Claim { log_size }, InteractionClaimGenerator { log_size, lookup_data })

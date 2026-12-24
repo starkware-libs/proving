@@ -5,6 +5,7 @@ pub use std::sync::Arc;
 pub use circuit_common::Qm31OpsTraceGenerator;
 pub use circuit_common::preprocessed::PreProcessedTrace;
 pub use circuit_verifier::circuit_claim::{ClaimedSum, ComponentLogSize};
+use circuit_verifier::circuit_components::ComponentId;
 pub use circuit_verifier::relations;
 pub use itertools::Itertools;
 pub use num_traits::{One, Zero};
@@ -32,6 +33,7 @@ pub use stwo_cairo_prover::witness::utils::AtomicMultiplicityColumn;
 pub use stwo_constraint_framework::preprocessed_columns::PreProcessedColumnId;
 pub use stwo_constraint_framework::{LogupTraceGenerator, Relation};
 
+use crate::witness::components::range_check_16;
 pub use crate::witness::utils::pack_values;
 
 /// Create the input_to_row map used in const-size components.
@@ -154,4 +156,49 @@ pub fn push_sum(row: &mut [u32], n: &mut usize, terms: &[u32], carry_bits: usize
     push_bits(row, n, sum_hi, 16);
     push_bits(row, n, carry_hi, carry_bits);
     (sum_lo & 0xffff) | (sum_hi << 16)
+}
+
+/// The test seam of the SHA-256 witness generators: rewrites a packed row of a component after it
+/// is computed honestly and before its lookup entries and range-check inputs are derived from it,
+/// so that tests can prove corrupted witnesses (see `sha256_negative_test`). Outside tests it is
+/// zero-sized, `apply` does nothing and `add_range_checks` adds the inputs as they are.
+pub struct RowHook {
+    #[cfg(test)]
+    corruptions: Vec<crate::sha256_negative_test::Corruption>,
+}
+
+impl RowHook {
+    /// The hook of `component` when proving `context_values`.
+    #[inline(always)]
+    pub fn new(context_values: &[QM31], component: ComponentId) -> Self {
+        #[cfg(not(test))]
+        let _ = (context_values, component);
+        Self {
+            #[cfg(test)]
+            corruptions: crate::sha256_negative_test::corruptions(context_values, component),
+        }
+    }
+
+    /// Rewrites packed row `packed_row`, given as the component's trace columns from 0 (or a prefix
+    /// of them).
+    #[inline(always)]
+    pub fn apply(&self, packed_row: usize, columns: &mut [PackedM31]) {
+        #[cfg(test)]
+        crate::sha256_negative_test::apply(&self.corruptions, packed_row, columns);
+        #[cfg(not(test))]
+        let _ = (packed_row, columns);
+    }
+
+    /// Adds the component's range-check inputs `inputs` to `state`.
+    #[inline(always)]
+    pub fn add_range_checks(
+        &self,
+        state: &range_check_16::ClaimGenerator,
+        inputs: &[range_check_16::PackedInputType],
+    ) {
+        #[cfg(not(test))]
+        state.add_packed_inputs(inputs, 0);
+        #[cfg(test)]
+        crate::sha256_negative_test::add_range_check_16_inputs(state, inputs, &self.corruptions);
+    }
 }

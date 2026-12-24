@@ -9,6 +9,7 @@
 //!   consecutive pairs, then the `Gate` yield of `out` with the multiplicity.
 
 use circuit_common::preprocessed::U32AddColumns;
+use circuit_verifier::circuit_components::ComponentId;
 use itertools::zip_eq;
 
 use crate::circuit_air::components::u_32_add::{Claim, InteractionClaim, N_TRACE_COLUMNS};
@@ -58,11 +59,12 @@ pub fn write_trace(
     assert!(n_rows.is_power_of_two() && n_rows >= N_LANES, "unpadded u32_add: {n_rows} rows");
     let log_size = n_rows.ilog2();
 
+    let hook = RowHook::new(context_values, ComponentId::U32Add);
     let packed_columns = column_ids.each_ref().map(|id| preprocessed_trace.get_packed_column(id));
     let (trace, lookup_data, range_check_16_inputs) =
-        write_trace_simd(pack_values(&inputs), &packed_columns);
+        write_trace_simd(pack_values(&inputs), &packed_columns, &hook);
     for inputs in range_check_16_inputs.range_check_16 {
-        range_check_16_state.add_packed_inputs(&inputs, 0);
+        hook.add_range_checks(range_check_16_state, &inputs);
     }
 
     (trace, Claim { log_size }, InteractionClaimGenerator { log_size, lookup_data })
@@ -78,6 +80,7 @@ struct RangeCheck16Inputs {
 fn write_trace_simd(
     inputs: Vec<PackedInputType>,
     packed_columns: &[Vec<PackedM31>; N_WORDS + 1],
+    hook: &RowHook,
 ) -> (ComponentTrace<N_TRACE_COLUMNS>, LookupData, RangeCheck16Inputs) {
     let log_n_packed_rows = inputs.len().ilog2();
     let log_size = log_n_packed_rows + LOG_N_LANES;
@@ -112,8 +115,9 @@ fn write_trace_simd(
                 .map(|limb| limb.as_m31());
             let carry_lo = (limbs[0] + limbs[2] - limbs[4]) * inv_2_16;
             let carry_hi = (limbs[1] + limbs[3] + carry_lo - limbs[5]) * inv_2_16;
-            let columns: [PackedM31; N_TRACE_COLUMNS] =
+            let mut columns: [PackedM31; N_TRACE_COLUMNS] =
                 [limbs[0], limbs[1], limbs[2], limbs[3], limbs[4], limbs[5], carry_lo, carry_hi];
+            hook.apply(packed_row, &mut columns);
             for (dst, value) in zip_eq(row, columns) {
                 *dst = value;
             }

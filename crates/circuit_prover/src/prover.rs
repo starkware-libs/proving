@@ -211,7 +211,11 @@ where
         );
 
         // Validate lookup argument.
-        assert_eq!(logup_sum(&claim, &interaction_claim, &interaction_elements), QM31::zero());
+        assert_eq!(
+            logup_sum(&claim, &interaction_claim, &interaction_elements),
+            QM31::zero(),
+            "the logup sum is not zero"
+        );
 
         interaction_claim.mix_into(channel);
         tree_builder.commit(channel);
