@@ -4,6 +4,7 @@
 // `unsafe {}` block.
 #![allow(unsafe_op_in_unsafe_fn)]
 pub mod lookup_data;
+pub mod par_iter_ext;
 pub mod trace;
 
 /// Ensures a usable rayon global thread pool exists before running parallel code in tests.
