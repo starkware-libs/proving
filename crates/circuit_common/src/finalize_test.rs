@@ -35,13 +35,15 @@ fn u32_add_context(n_adds: usize) -> FinalizedContext<QM31> {
     ctx.finalize(false)
 }
 
-/// A finalized circuit of `n_blocks` chained SHA-256 compressions of guessed blocks.
-fn sha256_context(n_blocks: usize) -> FinalizedContext<QM31> {
+/// A finalized circuit of `n_blocks` chained SHA-256 compressions of guessed state and blocks
+/// (8 + 16 input wires per block).
+pub(crate) fn sha256_context(n_blocks: usize) -> FinalizedContext<QM31> {
     let mut ctx = TraceContext::default();
     let mut state = SHA256_IV.map(QM31::pack_u32).guess(&mut ctx);
     for block_idx in 0..n_blocks {
-        let block: [u32; 16] =
-            std::array::from_fn(|i| ((block_idx * 16 + i) as u32).wrapping_mul(0x9e37_79b9));
+        let block: [u32; 16] = std::array::from_fn(|i| {
+            u32::try_from(block_idx * 16 + i).unwrap().wrapping_mul(0x9e37_79b9)
+        });
         let block: [U32Wrapper<_>; 16] = block.map(QM31::pack_u32).guess(&mut ctx);
         state = sha256_compress(&mut ctx, state, block);
     }

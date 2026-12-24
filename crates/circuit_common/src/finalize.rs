@@ -250,4 +250,4 @@ pub fn padded_size(n_rows: usize) -> usize {
 
 #[cfg(test)]
 #[path = "finalize_test.rs"]
-mod test;
+pub(crate) mod test;

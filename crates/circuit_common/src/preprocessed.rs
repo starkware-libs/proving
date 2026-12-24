@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use circuits::circuit::{
-    Add, BlakeGGate, Circuit, Eq, Gate, M31ToU32, Mul, Permutation, PointwiseMul, Sub, TripleXor,
+    Add, BlakeGGate, Circuit, Eq, Gate, M31ToU32, Mul, Permutation, PointwiseMul, Sha256Rounds,
+    Sha256Schedule, Sub, TripleXor, U32Add,
 };
 use circuits::context::FinalizedContext;
 use circuits::ivalue::IValue;
+use circuits::sha256::sha256_round_constants;
 use circuits_stark_verifier::order_hash_map::OrderedHashMap;
 use itertools::{chain, zip_eq};
 #[cfg(feature = "prover")]
@@ -58,6 +60,14 @@ macro_rules! define_preprocessed_columns {
         impl $struct_name {
             /// The component's column ids, in commitment order.
             const IDS: &'static [&'static str] = &[$(stringify!($field)),+];
+
+            /// Appends one row: `row` holds one value per column, in commitment order. Panics if
+            /// it holds more or fewer.
+            fn push_row(&mut self, row: impl IntoIterator<Item = usize>) {
+                for (column, value) in zip_eq([$(&mut self.$field),+], row) {
+                    column.push(value);
+                }
+            }
 
             /// Pushes every column under its id, in commitment order.
             fn push_to(self, pp_trace: &mut PreProcessedTrace) {
@@ -115,6 +125,74 @@ define_preprocessed_columns!(
         blake_g_gate_multiplicity
     ]
 );
+define_preprocessed_columns!(
+    U32AddColumns,
+    [u32_add_in0_addr, u32_add_in1_addr, u32_add_out_addr, u32_add_multiplicity]
+);
+define_preprocessed_columns!(
+    Sha256ScheduleColumns,
+    [
+        sha256_schedule_window_addr_0,
+        sha256_schedule_window_addr_1,
+        sha256_schedule_window_addr_2,
+        sha256_schedule_window_addr_3,
+        sha256_schedule_window_addr_4,
+        sha256_schedule_window_addr_5,
+        sha256_schedule_window_addr_6,
+        sha256_schedule_window_addr_7,
+        sha256_schedule_window_addr_8,
+        sha256_schedule_window_addr_9,
+        sha256_schedule_window_addr_10,
+        sha256_schedule_window_addr_11,
+        sha256_schedule_window_addr_12,
+        sha256_schedule_window_addr_13,
+        sha256_schedule_window_addr_14,
+        sha256_schedule_window_addr_15,
+        sha256_schedule_out_addr_0,
+        sha256_schedule_out_addr_1,
+        sha256_schedule_out_addr_2,
+        sha256_schedule_out_addr_3,
+        sha256_schedule_out_addr_4,
+        sha256_schedule_out_addr_5,
+        sha256_schedule_out_addr_6,
+        sha256_schedule_out_addr_7,
+        sha256_schedule_multiplicity
+    ]
+);
+define_preprocessed_columns!(
+    Sha256RoundsColumns,
+    [
+        sha256_rounds_state_in_addr_0,
+        sha256_rounds_state_in_addr_1,
+        sha256_rounds_state_in_addr_2,
+        sha256_rounds_state_in_addr_3,
+        sha256_rounds_state_in_addr_4,
+        sha256_rounds_state_in_addr_5,
+        sha256_rounds_state_in_addr_6,
+        sha256_rounds_state_in_addr_7,
+        sha256_rounds_w_addr_0,
+        sha256_rounds_w_addr_1,
+        sha256_rounds_w_addr_2,
+        sha256_rounds_w_addr_3,
+        sha256_rounds_state_out_addr_0,
+        sha256_rounds_state_out_addr_1,
+        sha256_rounds_state_out_addr_2,
+        sha256_rounds_state_out_addr_3,
+        sha256_rounds_state_out_addr_4,
+        sha256_rounds_state_out_addr_5,
+        sha256_rounds_state_out_addr_6,
+        sha256_rounds_state_out_addr_7,
+        sha256_rounds_multiplicity,
+        sha256_rounds_k_lo_0,
+        sha256_rounds_k_lo_1,
+        sha256_rounds_k_lo_2,
+        sha256_rounds_k_lo_3,
+        sha256_rounds_k_hi_0,
+        sha256_rounds_k_hi_1,
+        sha256_rounds_k_hi_2,
+        sha256_rounds_k_hi_3
+    ]
+);
 
 /// Bit widths of the bitwise-XOR lookup tables (three columns each; a table of `n` bits has
 /// `2^(2n)` rows).
@@ -161,10 +239,11 @@ fn xor_table_columns(n_bits: u32) -> [Vec<usize>; N_XOR_TABLE_COLUMNS] {
 }
 
 /// The preprocessed-trace layout of a circuit whose components are padded to `sizes` (powers of
-/// two), without building it: each column's log size, in commitment order. Matches what
-/// [`PreprocessedCircuit::preprocess_circuit`] produces for such a circuit — both take the ids and
-/// their order from the same generated lists, and each component's columns are as long as the
-/// component.
+/// two, except that an absent SHA-256 component has size 0 and no columns), without building it:
+/// each column's log size, in commitment order. Matches what
+/// [`PreprocessedCircuit::preprocess_circuit`] produces for such a circuit — both take the ids
+/// and their order from the same generated lists, and each component's columns are as long as
+/// the component.
 pub fn layout_from_component_sizes(
     sizes: &ComponentSizes,
 ) -> OrderedHashMap<PreProcessedColumnId, u32> {
@@ -179,6 +258,16 @@ pub fn layout_from_component_sizes(
     push(TripleXorColumns::IDS, sizes.triple_xor);
     push(M31ToU32Columns::IDS, sizes.m31_to_u32);
     push(BlakeGGateColumns::IDS, sizes.blake_g_gate);
+    // An absent SHA-256 component (0 rows) has no columns.
+    for (ids, size) in [
+        (U32AddColumns::IDS, sizes.u32_add),
+        (Sha256ScheduleColumns::IDS, sizes.sha256_schedule),
+        (Sha256RoundsColumns::IDS, sizes.sha256_rounds),
+    ] {
+        if size > 0 {
+            push(ids, size);
+        }
+    }
     entries.extend(fixed_column_layout());
     // The same order as `PreProcessedTrace::sort_by_size` (stable, so ties keep insertion order).
     entries.sort_by_key(|(_, log_size)| *log_size);
@@ -194,12 +283,12 @@ enum OpCode {
 }
 
 impl Qm31OpsColumns {
-    /// Appends a row of the one-hot op-code flags, set for `op_code` and clear elsewhere.
-    fn push_op_code_flags(&mut self, op_code: OpCode) {
-        self.qm_31_ops_add_flag.push((op_code == OpCode::Add).into());
-        self.qm_31_ops_sub_flag.push((op_code == OpCode::Sub).into());
-        self.qm_31_ops_mul_flag.push((op_code == OpCode::Mul).into());
-        self.qm_31_ops_pointwise_mul_flag.push((op_code == OpCode::PointwiseMul).into());
+    /// Appends a row: the one-hot op-code flags, set for `op_code` and clear elsewhere, then the
+    /// two input addresses, the output address and the multiplicity.
+    fn push_op_row(&mut self, op_code: OpCode, addresses_and_mult: [usize; 4]) {
+        let flags = [OpCode::Add, OpCode::Sub, OpCode::Mul, OpCode::PointwiseMul]
+            .map(|op| usize::from(op == op_code));
+        self.push_row(chain!(flags, addresses_and_mult));
     }
 }
 
@@ -213,12 +302,8 @@ fn fill_binary_op_columns<G: Gate>(
     for gate in gates.iter() {
         let [in0, in1] = gate.uses()[..] else { panic!("Expected 2 uses for gate") };
         let [out] = gate.yields()[..] else { panic!("Expected 1 yield for gate") };
-        columns.push_op_code_flags(op_code);
-        columns.qm_31_ops_in_0_address.push(in0);
-        columns.qm_31_ops_in_1_address.push(in1);
-        columns.qm_31_ops_out_address.push(out);
         // TODO(Gali): Consider negating the multiplicities.
-        columns.qm_31_ops_mults.push(multiplicities[out]);
+        columns.push_op_row(op_code, [in0, in1, out, multiplicities[out]]);
     }
 }
 
@@ -245,18 +330,10 @@ fn fill_permutation_columns(
         // TODO(alonf): Parallelize.
         for (input, output) in zip_eq(inputs, outputs) {
             // Input row.
-            columns.push_op_code_flags(OpCode::Add);
-            columns.qm_31_ops_in_0_address.push(0);
-            columns.qm_31_ops_in_1_address.push(input);
-            columns.qm_31_ops_out_address.push(permutation_address);
-            columns.qm_31_ops_mults.push(1);
-
+            columns.push_op_row(OpCode::Add, [0, input, permutation_address, 1]);
             // Output row.
-            columns.push_op_code_flags(OpCode::Add);
-            columns.qm_31_ops_in_0_address.push(0);
-            columns.qm_31_ops_in_1_address.push(permutation_address);
-            columns.qm_31_ops_out_address.push(output);
-            columns.qm_31_ops_mults.push(multiplicities[output]);
+            columns
+                .push_op_row(OpCode::Add, [0, permutation_address, output, multiplicities[output]]);
         }
     }
 }
@@ -304,8 +381,7 @@ fn add_qm31_ops_to_preprocessed_trace(
 fn add_eq_to_preprocessed_trace(eq: &[Eq], pp_trace: &mut PreProcessedTrace) {
     let mut columns = EqColumns::default();
     for Eq { in0, in1 } in eq {
-        columns.eq_in0_address.push(*in0);
-        columns.eq_in1_address.push(*in1);
+        columns.push_row([*in0, *in1]);
     }
 
     columns.push_to(pp_trace);
@@ -320,11 +396,7 @@ fn add_triple_xor_to_preprocessed_trace(
 ) {
     let mut columns = TripleXorColumns::default();
     for TripleXor { input_a, input_b, input_c, out } in triple_xor.iter() {
-        columns.triple_xor_input_addr_0.push(*input_a);
-        columns.triple_xor_input_addr_1.push(*input_b);
-        columns.triple_xor_input_addr_2.push(*input_c);
-        columns.triple_xor_output_addr.push(*out);
-        columns.triple_xor_multiplicity.push(multiplicities[*out]);
+        columns.push_row([*input_a, *input_b, *input_c, *out, multiplicities[*out]]);
     }
 
     columns.push_to(pp_trace);
@@ -339,9 +411,7 @@ fn add_m31_to_u32_to_preprocessed_trace(
 ) {
     let mut columns = M31ToU32Columns::default();
     for M31ToU32 { input, out } in m31_to_u32.iter() {
-        columns.m31_to_u32_input_addr.push(*input);
-        columns.m31_to_u32_output_addr.push(*out);
-        columns.m31_to_u32_multiplicity.push(multiplicities[*out]);
+        columns.push_row([*input, *out, multiplicities[*out]]);
     }
 
     columns.push_to(pp_trace);
@@ -369,28 +439,87 @@ fn add_blake_g_gate_to_preprocessed_trace(
         out_d,
     } in blake_g_gate.iter()
     {
-        columns.blake_g_gate_input_addr_a.push(*input_a);
-        columns.blake_g_gate_input_addr_b.push(*input_b);
-        columns.blake_g_gate_input_addr_c.push(*input_c);
-        columns.blake_g_gate_input_addr_d.push(*input_d);
-        columns.blake_g_gate_input_addr_f0.push(*input_f0);
-        columns.blake_g_gate_input_addr_f1.push(*input_f1);
-        columns.blake_g_gate_output_addr_a.push(*out_a);
-        columns.blake_g_gate_output_addr_b.push(*out_b);
-        columns.blake_g_gate_output_addr_c.push(*out_c);
-        columns.blake_g_gate_output_addr_d.push(*out_d);
-
+        let outputs = [*out_a, *out_b, *out_c, *out_d];
         // All four outputs of a Blake G gate share one multiplicity column. In the Blake
         // construction, each G output is consumed exactly once (by another G step or by the
         // triple-XOR).
-        let mult = multiplicities[*out_a];
-        for y in [out_b, out_c, out_d] {
-            assert_eq!(
-                multiplicities[*y], mult,
-                "BlakeGGate output multiplicities must be identical"
-            );
-        }
-        columns.blake_g_gate_multiplicity.push(mult);
+        let mult = shared_multiplicity(&outputs, multiplicities, "BlakeGGate");
+        columns.push_row(chain!(
+            [*input_a, *input_b, *input_c, *input_d, *input_f0, *input_f1],
+            outputs,
+            [mult]
+        ));
+    }
+
+    columns.push_to(pp_trace);
+}
+
+/// The multiplicity shared by all the words a gate yields: their common number of uses. Panics if
+/// the words are used unevenly, as the component has one multiplicity column for all of them
+/// (the SHA-256 builders wire every word of one gate to the same number of gates).
+fn shared_multiplicity(outputs: &[usize], multiplicities: &[usize], gate_name: &str) -> usize {
+    let mult = multiplicities[outputs[0]];
+    for y in &outputs[1..] {
+        assert_eq!(multiplicities[*y], mult, "{gate_name} output multiplicities must be identical");
+    }
+    mult
+}
+
+/// Adds U32Add gates to the preprocessed trace. Preprocessed columns are in the format:
+/// | in0_addr | in1_addr | out_addr | multiplicity |
+fn add_u32_add_to_preprocessed_trace(
+    u32_add: &[U32Add],
+    multiplicities: &[usize],
+    pp_trace: &mut PreProcessedTrace,
+) {
+    let mut columns = U32AddColumns::default();
+    for U32Add { in0, in1, out } in u32_add.iter() {
+        columns.push_row([*in0, *in1, *out, multiplicities[*out]]);
+    }
+
+    columns.push_to(pp_trace);
+}
+
+/// Adds Sha256Schedule gates to the preprocessed trace. Preprocessed columns are in the format:
+/// | window_addr_0..15 | out_addr_0..7 | multiplicity |
+fn add_sha256_schedule_to_preprocessed_trace(
+    sha256_schedule: &[Sha256Schedule],
+    multiplicities: &[usize],
+    pp_trace: &mut PreProcessedTrace,
+) {
+    let mut columns = Sha256ScheduleColumns::default();
+    for Sha256Schedule { window, out } in sha256_schedule.iter() {
+        let mult = shared_multiplicity(out, multiplicities, "Sha256Schedule");
+        columns.push_row(chain!(*window, *out, [mult]));
+    }
+
+    columns.push_to(pp_trace);
+}
+
+/// Adds Sha256Rounds gates to the preprocessed trace. Preprocessed columns are in the format:
+/// | state_in_addr_0..7 | w_addr_0..3 | state_out_addr_0..7 | multiplicity | k_lo_0..3 | k_hi_0..3 |
+///
+/// The `K` columns of a gate's row hold its round constants `K[4·group + r]` (FIPS 180-4 §4.2.2)
+/// for `r` in `0..4`, split into 16-bit limbs `k_lo_r = K & 0xffff` and `k_hi_r = K >> 16`. The
+/// AIR reads them unconstrained, so these values alone fix the constants the proof uses.
+fn add_sha256_rounds_to_preprocessed_trace(
+    sha256_rounds: &[Sha256Rounds],
+    multiplicities: &[usize],
+    pp_trace: &mut PreProcessedTrace,
+) {
+    let mut columns = Sha256RoundsColumns::default();
+    for Sha256Rounds { state_in, w, group, state_out } in sha256_rounds.iter() {
+        let mult = shared_multiplicity(state_out, multiplicities, "Sha256Rounds");
+        // Panics unless `group < 16`.
+        let k = sha256_round_constants(*group);
+        columns.push_row(chain!(
+            *state_in,
+            *w,
+            *state_out,
+            [mult],
+            k.map(|k| usize::try_from(k & 0xffff).unwrap()),
+            k.map(|k| usize::try_from(k >> 16).unwrap())
+        ));
     }
 
     columns.push_to(pp_trace);
@@ -571,10 +700,6 @@ impl PreprocessedCircuit {
             sha256_rounds,
             output,
         } = circuit;
-        assert!(
-            u32_add.is_empty() && sha256_schedule.is_empty() && sha256_rounds.is_empty(),
-            "U32Add and SHA-256 gates have no preprocessed columns yet"
-        );
 
         // Add Eq columns.
         add_eq_to_preprocessed_trace(eq, &mut pp_trace);
@@ -591,6 +716,24 @@ impl PreprocessedCircuit {
         add_m31_to_u32_to_preprocessed_trace(m31_to_u32, &multiplicities, &mut pp_trace);
         // Add BlakeGGate columns.
         add_blake_g_gate_to_preprocessed_trace(blake_g_gate, &multiplicities, &mut pp_trace);
+        // An absent SHA-256 component (no gates) gets no columns, as in
+        // `layout_from_component_sizes`.
+        // Add U32Add columns.
+        if !u32_add.is_empty() {
+            add_u32_add_to_preprocessed_trace(u32_add, &multiplicities, &mut pp_trace);
+        }
+        // Add Sha256Schedule columns.
+        if !sha256_schedule.is_empty() {
+            add_sha256_schedule_to_preprocessed_trace(
+                sha256_schedule,
+                &multiplicities,
+                &mut pp_trace,
+            );
+        }
+        // Add Sha256Rounds columns.
+        if !sha256_rounds.is_empty() {
+            add_sha256_rounds_to_preprocessed_trace(sha256_rounds, &multiplicities, &mut pp_trace);
+        }
 
         PreProcessedTrace::add_fixed_preprocessed_columns(&mut pp_trace);
         pp_trace.sort_by_size();
