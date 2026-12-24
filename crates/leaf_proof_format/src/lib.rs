@@ -62,8 +62,9 @@ pub enum LeafOutputHashType {
 pub struct SerializedLeafProof {
     /// The preprocessed root of the proof of the verifier circuit.
     pub circuit_preprocessed_root: DigestHex,
-    /// `blake2s(log_blowup_factor || component_log_sizes || preprocessed_root)`: the identity of
-    /// the verifier circuit, as mixed into the channel by the prover.
+    /// `blake2s(config_words || preprocessed_root)` (see
+    /// `circuit_verifier::circuit_hash::config_words` for the layout): the identity of the
+    /// verifier circuit, as mixed into the channel by the prover.
     pub circuit_hash: DigestHex,
     /// The serialized proof of the verifier circuit execution.
     #[serde_as(as = "Base64")]

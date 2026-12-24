@@ -13,7 +13,7 @@ pub struct CircuitProof<H: MerkleHasherLifted> {
     pub interaction_claim: CircuitInteractionClaim,
     pub stark_proof: ExtendedStarkProof<H>,
     pub channel_salt: u32,
-    /// `H(log_blowup_factor || component_log_sizes || preprocessed_root)`: the identity of the
-    /// proven circuit, as mixed into the channel by the prover.
+    /// `H(config_words || preprocessed_root)` (see [`crate::circuit_hash::config_words`] for the
+    /// layout): the identity of the proven circuit, as mixed into the channel by the prover.
     pub circuit_hash: H::Hash,
 }

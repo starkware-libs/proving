@@ -6,9 +6,9 @@ use stwo::core::vcs_lifted::Hasher;
 use stwo::prover::backend::BackendForChannel;
 use stwo::prover::backend::simd::SimdBackend;
 
-/// Computes the circuit hash: `H(log_blowup_factor || component_log_sizes || preprocessed_root)`,
-/// where `H` is the hash function the circuit is proven with, so that the circuit's identity is
-/// committed to under the same hash function as the rest of the transcript.
+/// Computes the circuit hash: `H(config_words || preprocessed_root)` (see [`config_words`] for the
+/// layout), where `H` is the hash function the circuit is proven with, so that the circuit's
+/// identity is committed to under the same hash function as the rest of the transcript.
 ///
 /// This is the non-circuit version of [`circuit_verifier::circuit_hash::compute_circuit_hash`],
 /// used by the prover to mix the circuit hash into the channel.

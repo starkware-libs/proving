@@ -3,54 +3,82 @@ use circuits::context::{Context, Var};
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
 use circuits::ivalue::IValue;
 use circuits::ops::Constant;
-use circuits::utils::le_u32s_from_bytes;
 use circuits::wrappers::U32Wrapper;
 use itertools::{Itertools, chain};
 use stwo::core::fields::qm31::QM31;
 
-use crate::circuit_components::{ComponentId, N_COMPONENTS};
+use crate::circuit_components::{ComponentId, N_COMPONENTS, N_MANDATORY_COMPONENTS};
 use crate::component_log_sizes::ComponentLogSizes;
 
 #[cfg(test)]
 #[path = "circuit_hash_test.rs"]
 mod test;
 
-/// Number of bytes in [`config_words`]: one for `log_blowup_factor` plus one per component log
-/// size.
-const CONFIG_N_BYTES: usize = 1 + N_COMPONENTS;
-// `config_bytes` is packed 4 per u32 with no padding, so its length must be a multiple of 4.
-const _: () =
-    assert!(CONFIG_N_BYTES.is_multiple_of(4), "CONFIG_N_BYTES must pack into whole u32 words");
-/// Number of u32 words in [`config_words`]; named for rust-analyzer, which cannot evaluate
-/// `CONFIG_N_BYTES / 4` as an array length.
-const CONFIG_N_WORDS: usize = CONFIG_N_BYTES / 4;
-
-/// Packs `log_blowup_factor` (byte 0) then each component's preprocessed log size (in canonical
-/// [`ComponentId`] order), one byte each, into little-endian u32 words.
-pub fn config_words(
-    log_blowup_factor: u32,
-    component_log_sizes: &ComponentLogSizes,
-) -> [u32; CONFIG_N_WORDS] {
-    let log_blowup_factor =
-        u8::try_from(log_blowup_factor).expect("log_blowup_factor does not fit in a byte");
-    assert!(
-        component_log_sizes.ids().eq(ComponentId::ALL),
-        "every component must be present, in canonical order"
-    );
-    // Sizes in canonical order, one byte each after the blowup byte.
-    let sizes = component_log_sizes.log_sizes().collect_vec();
-    let config_bytes: [u8; CONFIG_N_BYTES] = std::array::from_fn(|i| {
-        if i == 0 {
-            return log_blowup_factor;
-        }
-        let size = sizes[i - 1];
-        u8::try_from(size).unwrap_or_else(|_| panic!("log_size {size} does not fit in a byte"))
-    });
-    le_u32s_from_bytes(config_bytes)
+/// Packs `bytes` 4 per u32 in little-endian order, padding the last word with zero bytes when
+/// `bytes.len()` is not a multiple of 4.
+fn pack_le_u32s_zero_padded(bytes: &[u8]) -> Vec<u32> {
+    bytes
+        .chunks(4)
+        .map(|chunk| {
+            let mut padded = [0u8; 4];
+            padded[..chunk.len()].copy_from_slice(chunk);
+            u32::from_le_bytes(padded)
+        })
+        .collect()
 }
 
-/// Computes the circuit hash: `blake2s(log_blowup_factor || component_log_sizes ||
-/// preprocessed_root)`
+// The presence mask of the optional components in `config_words` is one byte.
+const _: () = assert!(
+    N_COMPONENTS <= N_MANDATORY_COMPONENTS + 8,
+    "the presence mask of the optional components is one byte"
+);
+
+/// The circuit's config as little-endian u32 words, one byte per value:
+/// - `log_blowup_factor`;
+/// - the log size of each mandatory component, in canonical (`ComponentId`) order;
+/// - only if an optional component is present: a mask byte whose bit `i` is set iff the `i`-th
+///   optional component (in canonical order) is present, then the log size of each present optional
+///   component, in canonical order;
+///
+/// zero-padded to whole words. Without an optional component this is `1 + M` bytes for the `M`
+/// mandatory ids and no mask (12 today: `log_blowup_factor` and the 11 mandatory log sizes, so
+/// there is no padding either). The encoding is injective: the byte at offset `1 + M` is the mask,
+/// which is nonzero, iff an optional component is present (otherwise it is a zero padding byte or
+/// past the end), and the mask fixes the number of sizes that follow it, hence the length before
+/// padding.
+///
+/// Panics if a mandatory component is missing or a value does not fit in a byte.
+pub fn config_words(log_blowup_factor: u32, component_log_sizes: &ComponentLogSizes) -> Vec<u32> {
+    let byte = |value: u32, what: &str| {
+        u8::try_from(value).unwrap_or_else(|_| panic!("{what} {value} does not fit in a byte"))
+    };
+    let mut config_bytes = vec![byte(log_blowup_factor, "log_blowup_factor")];
+    let (optional_ids, mandatory_ids): (Vec<_>, Vec<_>) =
+        ComponentId::ALL.into_iter().partition(|id| id.is_optional());
+    for id in mandatory_ids {
+        let log_size = component_log_sizes
+            .get(id)
+            .unwrap_or_else(|| panic!("mandatory component {} is missing", id.name()));
+        config_bytes.push(byte(log_size, "log_size"));
+    }
+    // The index (among the optional ids) and log size of each present optional component.
+    let present_optional = optional_ids
+        .iter()
+        .enumerate()
+        .filter_map(|(i, id)| component_log_sizes.get(*id).map(|log_size| (i, log_size)))
+        .collect_vec();
+    if !present_optional.is_empty() {
+        let mask = present_optional.iter().fold(0u8, |mask, (i, _)| mask | (1 << i));
+        config_bytes.push(mask);
+        for (_, log_size) in present_optional {
+            config_bytes.push(byte(log_size, "log_size"));
+        }
+    }
+    pack_le_u32s_zero_padded(&config_bytes)
+}
+
+/// Computes the circuit hash: `blake2s(config_words(log_blowup_factor, component_log_sizes) ||
+/// preprocessed_root)`, see [`config_words`].
 pub fn compute_circuit_hash<Value: IValue>(
     context: &mut Context<Value>,
     component_log_sizes: &ComponentLogSizes,

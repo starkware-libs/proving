@@ -93,7 +93,8 @@ pub struct LeafVerifier {
     /// The trace size of the Cairo program this verifier verifies
     pub trace_log_size: u32,
     pub preprocessed_root: DigestHex,
-    /// `blake2s(log_blowup_factor || component_log_sizes || preprocessed_root)` — the value that
+    /// `blake2s(config_words || preprocessed_root)` (see
+    /// [`circuit_verifier::circuit_hash::config_words`] for the layout) — the value that
     /// identifies this circuit in a verifier's public output.
     pub circuit_hash: DigestHex,
     /// Whether this leaf verifier includes ZK blinding
@@ -108,7 +109,8 @@ pub struct Multiverifier {
     /// Configs of the two circuits whose proofs the multiverifier verifies.
     pub input_configs: [String; 2],
     pub preprocessed_root: DigestHex,
-    /// `blake2s(log_blowup_factor || component_log_sizes || preprocessed_root)` — the value that
+    /// `blake2s(config_words || preprocessed_root)` (see
+    /// [`circuit_verifier::circuit_hash::config_words`] for the layout) — the value that
     /// identifies this circuit in a verifier's public output.
     pub circuit_hash: DigestHex,
     /// The circuit proven as a tree's root for a Cairo circuit verifier. Present only in
@@ -141,7 +143,8 @@ pub struct UnpackingVerifier {
     /// Config of the one proof it verifies: the tree root's (a multiverifier proof).
     pub input_config: String,
     pub preprocessed_root: DigestHex,
-    /// `blake2s(log_blowup_factor || component_log_sizes || preprocessed_root)` — the value that
+    /// `blake2s(config_words || preprocessed_root)` (see
+    /// [`circuit_verifier::circuit_hash::config_words`] for the layout) — the value that
     /// identifies this circuit in a verifier's public output.
     pub circuit_hash: DigestHex,
 }

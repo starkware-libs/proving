@@ -100,3 +100,16 @@ impl ComponentId {
         }
     }
 }
+
+/// The number of mandatory components (see [`ComponentId::is_optional`]).
+pub const N_MANDATORY_COMPONENTS: usize = {
+    let mut n_mandatory = 0;
+    let mut i = 0;
+    while i < N_COMPONENTS {
+        if !ComponentId::ALL[i].is_optional() {
+            n_mandatory += 1;
+        }
+        i += 1;
+    }
+    n_mandatory
+};
