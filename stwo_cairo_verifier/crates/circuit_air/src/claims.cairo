@@ -68,7 +68,7 @@ fn output_limbs(value: u32) -> [M31; 2] {
     [m31(lo), m31(hi)]
 }
 
-/// Circuit interaction claim, holding every component's claimed sum in `ComponentList` order.
+/// Circuit interaction claim, holding every component's claimed sum in `ComponentId` order.
 /// The circuit is fixed-size, so every component is always present — one field per component.
 #[derive(Drop, Serde)]
 pub struct CircuitInteractionClaim {
@@ -78,7 +78,7 @@ pub struct CircuitInteractionClaim {
 #[generate_trait]
 pub impl CircuitInteractionClaimImpl of CircuitInteractionClaimTrait {
     fn mix_into(self: @CircuitInteractionClaim, ref channel: Channel) {
-        // Mix every component's claimed sum in `ComponentList` order, in a single call.
+        // Mix every component's claimed sum in `ComponentId` order, in a single call.
         channel.mix_felts(self.claimed_sums.to_fixed_array().span());
     }
 }
@@ -138,7 +138,7 @@ pub fn logup_sum(
 /// Returns `[preprocessed_log_sizes, trace_log_sizes, interaction_log_sizes]`, one entry per
 /// committed tree, where all three are constants. `tree[0]` is the hardcoded
 /// `PREPROCESSED_COLUMN_LOG_SIZES`; `tree[1]` and `tree[2]` repeat each component's log size by its
-/// trace/interaction column count, in `ComponentList` order.
+/// trace/interaction column count, in `ComponentId` order.
 pub fn column_log_sizes_per_tree() -> [Span<u32>; N_TREES] {
     let mut trace_log_sizes = array![];
     let mut interaction_log_sizes = array![];

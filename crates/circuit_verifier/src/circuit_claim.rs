@@ -32,7 +32,7 @@ impl CircuitClaim {
 }
 
 /// Returns `[trace_log_sizes, interaction_log_sizes]` for `tree[1]` and `tree[2]`,
-/// in `ComponentList` order. Each component contributes its `log_size` repeated
+/// in `ComponentId` order. Each component contributes its `log_size` repeated
 /// by its number of trace and interaction columns respectively.
 pub fn column_log_sizes_per_tree(log_sizes: &PerComponent<u32>) -> [Vec<u32>; 2] {
     let components = all_circuit_components::<NoValue>();
@@ -59,7 +59,7 @@ pub struct CircuitInteractionClaim {
     pub claimed_sums: PerComponent<ClaimedSum>,
 }
 impl CircuitInteractionClaim {
-    /// Mixes the claimed sums into the channel, in `ComponentList` order,
+    /// Mixes the claimed sums into the channel, in `ComponentId` order,
     /// matching the order in which the verifier consumes them.
     pub fn mix_into(&self, channel: &mut impl Channel) {
         let Self { claimed_sums } = self;

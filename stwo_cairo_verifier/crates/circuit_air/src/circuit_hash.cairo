@@ -1,7 +1,7 @@
 //! Circuit hash: `blake2s(log_blowup_factor || component_log_sizes || preprocessed_root)`.
 //!
 //! Cairo port of `compute_circuit_hash_host` in the `circuit-verifier` crate (stwo-circuits repo).
-//! The component log sizes are taken in `ComponentList` (canonical) order, so this must match the
+//! The component log sizes are taken in `ComponentId` (canonical) order, so this must match the
 //! packing there byte-for-byte for the Fiat-Shamir transcript to agree.
 use stwo_verifier_core::Hash;
 #[cfg(not(feature: "poseidon252_verifier"))]

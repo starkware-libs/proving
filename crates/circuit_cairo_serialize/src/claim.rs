@@ -6,7 +6,7 @@
 //! sequence as the bare concatenation of its elements (no length prefix); the layout here MUST
 //! match the Cairo side exactly. For `CairoCircuitClaim`, components with empty `Claim {}` on the
 //! Cairo side (fixed-size LOG_SIZE constants) contribute no fields. `CairoCircuitInteractionClaim`
-//! carries the claimed sums in `ComponentList` order, so the Cairo side must consume them
+//! carries the claimed sums in `ComponentId` order, so the Cairo side must consume them
 //! in that same order.
 //!
 //! Both `CairoSerialize` and `CairoDeserialize` are derived, giving symmetric serde so
@@ -42,7 +42,7 @@ impl CairoCircuitClaim {
 
 /// Mirror of Cairo `CircuitInteractionClaim`.
 ///
-/// Holds the per-component claimed sums in `ComponentList` order — the same order in
+/// Holds the per-component claimed sums in `ComponentId` order — the same order in
 /// which `CircuitInteractionClaim` stores them. A `[QM31; N_COMPONENTS]` serializes via Cairo
 /// `Serde` as the bare concatenation of its elements (no length prefix).
 #[derive(Clone, Debug, PartialEq, Eq, CairoSerialize, CairoDeserialize)]

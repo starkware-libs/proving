@@ -16,13 +16,8 @@ use stwo::core::fields::qm31::QM31;
 use stwo::core::pcs::PcsConfig;
 use stwo_constraint_framework::preprocessed_columns::PreProcessedColumnId;
 
-use crate::circuit_components::{N_COMPONENTS, PerComponent};
+use crate::circuit_components::{ComponentId, N_COMPONENTS, PerComponent};
 use crate::circuit_hash::compute_circuit_hash;
-use crate::components::eq::CircuitEqComponent;
-use crate::components::{
-    blake_g_gate, m_31_to_u_32, qm_31_ops, range_check_16, triple_xor, verify_bitwise_xor_4,
-    verify_bitwise_xor_7, verify_bitwise_xor_8, verify_bitwise_xor_9, verify_bitwise_xor_12,
-};
 use crate::relations::GATE_RELATION_ID;
 use crate::verify::CircuitConfig;
 
@@ -153,17 +148,17 @@ impl<Value: IValue> Statement<Value> for CircuitStatement<Value> {
 /// Returns the evaluator of every circuit component.
 pub fn all_circuit_components<Value: IValue>() -> PerComponent<Box<dyn CircuitEval<Value>>> {
     PerComponent {
-        eq: Box::new(CircuitEqComponent {}),
-        qm_31_ops: Box::new(qm_31_ops::Component {}),
-        triple_xor: Box::new(triple_xor::Component {}),
-        m_31_to_u_32: Box::new(m_31_to_u_32::Component {}),
-        blake_g_gate: Box::new(blake_g_gate::Component {}),
-        verify_bitwise_xor_8: Box::new(verify_bitwise_xor_8::Component {}),
-        verify_bitwise_xor_12: Box::new(verify_bitwise_xor_12::Component {}),
-        verify_bitwise_xor_4: Box::new(verify_bitwise_xor_4::Component {}),
-        verify_bitwise_xor_7: Box::new(verify_bitwise_xor_7::Component {}),
-        verify_bitwise_xor_9: Box::new(verify_bitwise_xor_9::Component {}),
-        range_check_16: Box::new(range_check_16::Component {}),
+        eq: ComponentId::Eq.evaluator(),
+        qm_31_ops: ComponentId::Qm31Ops.evaluator(),
+        triple_xor: ComponentId::TripleXor.evaluator(),
+        m_31_to_u_32: ComponentId::M31ToU32.evaluator(),
+        blake_g_gate: ComponentId::BlakeGGate.evaluator(),
+        verify_bitwise_xor_8: ComponentId::VerifyBitwiseXor8.evaluator(),
+        verify_bitwise_xor_12: ComponentId::VerifyBitwiseXor12.evaluator(),
+        verify_bitwise_xor_4: ComponentId::VerifyBitwiseXor4.evaluator(),
+        verify_bitwise_xor_7: ComponentId::VerifyBitwiseXor7.evaluator(),
+        verify_bitwise_xor_9: ComponentId::VerifyBitwiseXor9.evaluator(),
+        range_check_16: ComponentId::RangeCheck16.evaluator(),
     }
 }
 

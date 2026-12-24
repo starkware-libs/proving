@@ -8,7 +8,7 @@ use crate::preprocessed_columns::{
 };
 
 /// Derives each component's log size from the preprocessed column log sizes, in the committed
-/// (`ComponentList` declaration) order of `COMPONENT_LOG_SIZES`. Variable-size components read
+/// (`ComponentId` declaration) order of `COMPONENT_LOG_SIZES`. Variable-size components read
 /// the log size of one of their preprocessed columns (all columns of a component share its log
 /// size); fixed-size components return their `LOG_SIZE` constant.
 fn derive_component_log_sizes(preprocessed_column_log_sizes: Span<u32>) -> Array<u32> {
