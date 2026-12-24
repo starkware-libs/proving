@@ -5,6 +5,7 @@ pub(crate) mod prelude;
 pub mod qm_31_ops;
 pub mod range_check_16;
 pub mod triple_xor;
+pub mod u32_add;
 pub mod verify_bitwise_xor_12;
 pub mod verify_bitwise_xor_4;
 pub mod verify_bitwise_xor_7;

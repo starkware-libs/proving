@@ -21,8 +21,9 @@ use stwo::prover::poly::circle::PolyOps;
 use stwo::prover::poly::twiddles::TwiddleTree;
 
 use crate::witness::components::{
-    blake_g_gate, eq, m_31_to_u_32, qm_31_ops, range_check_16, triple_xor, verify_bitwise_xor_4,
-    verify_bitwise_xor_7, verify_bitwise_xor_8, verify_bitwise_xor_9, verify_bitwise_xor_12,
+    blake_g_gate, eq, m_31_to_u_32, qm_31_ops, range_check_16, triple_xor, u32_add,
+    verify_bitwise_xor_4, verify_bitwise_xor_7, verify_bitwise_xor_8, verify_bitwise_xor_9,
+    verify_bitwise_xor_12,
 };
 
 pub struct TraceGenerator {
@@ -49,11 +50,13 @@ where
 {
     let preprocessed_trace_ref = preprocessed_trace.as_ref();
     assert!(
-        component_log_sizes.ids().all(|id| !id.is_optional()),
-        "no SHA-256 witness generation yet"
+        !(component_log_sizes.contains(ComponentId::Sha256Schedule)
+            || component_log_sizes.contains(ComponentId::Sha256Rounds)),
+        "no sha256_schedule or sha256_rounds witness generation yet"
     );
 
-    // Parent scope: eq/qm31_ops traces run as spawns alongside everything else.
+    // Parent scope: eq/qm31_ops traces run as spawns alongside everything else. The slots of the
+    // optional (SHA-256) components stay `None` when they are absent.
     let mut eq_result = MaybeUninit::uninit();
     let mut qm31_ops_result = MaybeUninit::uninit();
     let mut verify_bitwise_xor_8_state = MaybeUninit::uninit();
@@ -77,6 +80,9 @@ where
     let mut m_31_to_u_32_trace_data = MaybeUninit::uninit();
     let mut m_31_to_u_32_claim_icg = MaybeUninit::uninit();
     let mut m_31_to_u_32_polys_result = MaybeUninit::uninit();
+    let mut u_32_add_trace_data = None;
+    let mut u_32_add_claim_icg = None;
+    let mut u_32_add_polys_result = None;
     scope(|s| {
         // Eq and qm31_ops traces run for the full duration of the parent scope.
         s.spawn(|_| {
@@ -133,6 +139,36 @@ where
         let verify_bitwise_xor_9_state = unsafe { verify_bitwise_xor_9_state.assume_init() };
         let range_check_16_state = unsafe { range_check_16_state.assume_init() };
 
+        // Writes the trace of the optional component `$id` with its witness generator `$generator`
+        // when the circuit has the component, into the slots `$trace` and `$claim_icg` (which stay
+        // `None` otherwise).
+        macro_rules! write_optional_trace {
+            ($s:ident, $id:expr, $generator:ident, $trace:ident, $claim_icg:ident) => {
+                if component_log_sizes.contains($id) {
+                    $s.spawn(|_| {
+                        let (trace, claim, icg) = $generator::write_trace(
+                            context_values,
+                            preprocessed_trace_ref,
+                            &range_check_16_state,
+                        );
+                        $trace = Some(trace);
+                        $claim_icg = Some((claim, icg));
+                    });
+                }
+            };
+        }
+        // Interpolates the trace in the slot `$trace` of an optional component into the slot
+        // `$polys`, when the component is present.
+        macro_rules! interpolate_optional_trace {
+            ($s:ident, $trace:ident, $polys:ident) => {
+                if let Some(trace) = $trace.take() {
+                    $s.spawn(|_| {
+                        $polys = Some(SimdBackend::interpolate_columns(trace.to_evals(), twiddles));
+                    });
+                }
+            };
+        }
+
         // triple_xor gate, m31_to_u32, and blake_g_gate mutate
         // xor/range-check states through shared refs, so they must complete before those
         // states are consumed.
@@ -168,11 +204,18 @@ where
                 blake_g_gate_trace_data.write(trace);
                 blake_g_gate_claim_icg.write((claim, icg));
             });
+            write_optional_trace!(
+                s,
+                ComponentId::U32Add,
+                u32_add,
+                u_32_add_trace_data,
+                u_32_add_claim_icg
+            );
         });
 
-        // SAFETY: The subscope above guarantees triple_xor, m_31_to_u_32, and blake_g_gate have
-        // finished mutating xor/range-check states. Interpolations and xor/range-check
-        // write_trace calls can now run in parallel.
+        // SAFETY: The subscope above guarantees triple_xor, m_31_to_u_32, blake_g_gate and the
+        // SHA-256 components have finished mutating xor/range-check states. Interpolations and
+        // xor/range-check write_trace calls can now run in parallel.
         s.spawn(|_| {
             let trace = unsafe { triple_xor_trace_data.assume_init() };
             triple_xor_polys_result
@@ -188,6 +231,7 @@ where
             blake_g_gate_polys_result
                 .write(SimdBackend::interpolate_columns(trace.to_evals(), twiddles));
         });
+        interpolate_optional_trace!(s, u_32_add_trace_data, u_32_add_polys_result);
         s.spawn(|_| {
             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_8_state.write_trace();
             let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
@@ -256,18 +300,21 @@ where
         )
     };
 
-    // The components sized by the circuit have the declared sizes. The table components have the
-    // fixed sizes of their generated provers, which equal `ComponentId::fixed_log_size` (checked by
-    // the circuit components' tests).
+    let (u_32_add_claim, u_32_add_interaction_claim_gen) = u_32_add_claim_icg.unzip();
+
+    // The components sized by the circuit have the declared sizes, and an absent optional component
+    // has no trace. The table components have the fixed sizes of their generated provers, which
+    // equal `ComponentId::fixed_log_size` (checked by the circuit components' tests).
     for (id, log_size) in [
-        (ComponentId::Eq, eq_log_size),
-        (ComponentId::Qm31Ops, qm31_ops_log_size),
-        (ComponentId::TripleXor, triple_xor_claim.log_size),
-        (ComponentId::M31ToU32, m_31_to_u_32_claim.log_size),
-        (ComponentId::BlakeGGate, blake_g_gate_claim.log_size),
+        (ComponentId::Eq, Some(eq_log_size)),
+        (ComponentId::Qm31Ops, Some(qm31_ops_log_size)),
+        (ComponentId::TripleXor, Some(triple_xor_claim.log_size)),
+        (ComponentId::M31ToU32, Some(m_31_to_u_32_claim.log_size)),
+        (ComponentId::BlakeGGate, Some(blake_g_gate_claim.log_size)),
+        (ComponentId::U32Add, u_32_add_claim.map(|claim| claim.log_size)),
     ] {
         assert_eq!(
-            Some(log_size),
+            log_size,
             component_log_sizes.get(id),
             "the trace's log size of component {} differs from the circuit's config",
             id.name()
@@ -290,6 +337,10 @@ where
     for polys in component_trace_polys {
         tree_builder.extend_polys(polys);
     }
+    // The present optional components' columns, in canonical order.
+    for polys in [u_32_add_polys_result].into_iter().flatten() {
+        tree_builder.extend_polys(polys);
+    }
 
     let output_digest = std::array::from_fn(|i| context_values[OUTPUT_START + i].unpack_u32());
 
@@ -307,6 +358,7 @@ where
             verify_bitwise_xor_7: verify_bitwise_xor_7_interaction_claim_gen,
             verify_bitwise_xor_9: verify_bitwise_xor_9_interaction_claim_gen,
             range_check_16: range_check_16_interaction_claim_gen,
+            u_32_add: u_32_add_interaction_claim_gen,
         },
     )
 }
@@ -323,6 +375,8 @@ pub struct CircuitInteractionClaimGenerator {
     pub verify_bitwise_xor_7: verify_bitwise_xor_7::InteractionClaimGenerator,
     pub verify_bitwise_xor_9: verify_bitwise_xor_9::InteractionClaimGenerator,
     pub range_check_16: range_check_16::InteractionClaimGenerator,
+    /// `None` when the component is absent.
+    pub u_32_add: Option<u32_add::InteractionClaimGenerator>,
 }
 
 pub fn write_interaction_trace<MC: MerkleChannel>(
@@ -343,7 +397,7 @@ where
     // Write all interaction traces in parallel, including interpolation. Each spawned task writes
     // its component's interpolated columns and claimed sum into its own slot of `results`, which
     // are in canonical order. Destructuring `circuit_interaction_claim_generator` below forces
-    // every task to run, so every slot is filled.
+    // every task to run, so every slot of a present component is filled.
     let mut results: [Option<_>; N_COMPONENTS] = std::array::from_fn(|_| None);
     let [
         eq_result,
@@ -357,6 +411,7 @@ where
         verify_bitwise_xor_7_result,
         verify_bitwise_xor_9_result,
         range_check_16_result,
+        u_32_add_result,
         ..,
     ] = results.each_mut();
     scope(|s| {
@@ -372,6 +427,7 @@ where
             verify_bitwise_xor_7,
             verify_bitwise_xor_9,
             range_check_16,
+            u_32_add,
         } = circuit_interaction_claim_generator;
 
         s.spawn(|_| {
@@ -445,14 +501,17 @@ where
             *range_check_16_result =
                 Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
+        if let Some(u_32_add) = u_32_add {
+            s.spawn(|_| {
+                let (trace, claim) =
+                    u_32_add.write_interaction_trace(&interaction_elements.common_lookup_elements);
+                *u_32_add_result =
+                    Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
+            });
+        }
     });
 
     // Commit the interaction columns and collect the claimed sums, in canonical order.
-    // No optional component has an interaction trace yet (no SHA-256 witness generation yet), so
-    // the components are exactly the mandatory ones.
-    assert!(
-        component_log_sizes.ids().eq(ComponentId::ALL.into_iter().filter(|id| !id.is_optional()))
-    );
     // An absent component's slot stays `None`.
     let mut claimed_sums = Vec::with_capacity(component_log_sizes.len());
     for (id, result) in zip_eq(ComponentId::ALL, results) {

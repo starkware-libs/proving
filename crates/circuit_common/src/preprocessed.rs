@@ -53,13 +53,13 @@ macro_rules! define_preprocessed_columns {
     ($struct_name:ident, [$($field:ident),+ $(,)?]) => {
         /// Defaults to every column empty, to be filled by the component's gates.
         #[derive(Default)]
-        struct $struct_name {
+        pub struct $struct_name {
             $($field: Vec<usize>),+
         }
 
         impl $struct_name {
             /// The component's column ids, in commitment order.
-            const IDS: &'static [&'static str] = &[$(stringify!($field)),+];
+            pub const IDS: &'static [&'static str] = &[$(stringify!($field)),+];
 
             /// Appends one row: `row` holds one value per column, in commitment order. Panics if
             /// it holds more or fewer.

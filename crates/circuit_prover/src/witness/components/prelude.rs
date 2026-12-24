@@ -74,3 +74,50 @@ pub fn pack_preprocessed_column(column: &[usize]) -> Vec<PackedM31> {
     let values: Vec<M31> = column.par_iter().map(|&v| M31::from(v)).collect();
     pack_values(&values)
 }
+
+/// Decodes a wire word `(lo, hi, 0, 0)` as `lo | hi << 16`. The limbs are not checked to be below
+/// 2^16: the components range-check or bit-decompose them, so a non-canonical wire makes the
+/// witness unprovable rather than the decoding fail.
+pub fn decode_word(value: QM31) -> u32 {
+    let [lo, hi, ..] = value.to_m31_array();
+    lo.0 | (hi.0 << 16)
+}
+
+/// Writes the interaction column of two lookup entries per packed row: `1/denom0 + 1/denom1` (both
+/// with multiplicity 1, for uses and range checks; `mults` is `None`) or
+/// `-mults·(1/denom0 + 1/denom1)` (a pair of yields).
+pub fn write_pair<const N: usize>(
+    logup_gen: &mut LogupTraceGenerator,
+    common_lookup_elements: &relations::CommonLookupElements,
+    values0: &[[PackedM31; N]],
+    values1: &[[PackedM31; N]],
+    mults: Option<&[PackedM31]>,
+) {
+    let mut col_gen = logup_gen.new_col();
+    (col_gen.par_iter_mut(), values0, values1).into_par_iter().enumerate().for_each(
+        |(packed_row, (writer, values0, values1))| {
+            let denom0: PackedQM31 = common_lookup_elements.combine(values0);
+            let denom1: PackedQM31 = common_lookup_elements.combine(values1);
+            let numerator = match mults {
+                None => denom0 + denom1,
+                Some(mults) => -(denom0 + denom1) * mults[packed_row],
+            };
+            writer.write_frac(numerator, denom0 * denom1);
+        },
+    );
+    col_gen.finalize_col();
+}
+
+/// Writes the interaction columns of a group of `M` lookup entries per packed row, two entries per
+/// column in order (see [`write_pair`]). `M` must be even, so that no entry is left out.
+pub fn write_pairs<const N: usize, const M: usize>(
+    logup_gen: &mut LogupTraceGenerator,
+    common_lookup_elements: &relations::CommonLookupElements,
+    group: &[Vec<[PackedM31; N]>; M],
+    mults: Option<&[PackedM31]>,
+) {
+    const { assert!(M % 2 == 0, "lookup entries are summed in pairs") };
+    for [values0, values1] in group.as_chunks::<2>().0 {
+        write_pair(logup_gen, common_lookup_elements, values0, values1, mults);
+    }
+}

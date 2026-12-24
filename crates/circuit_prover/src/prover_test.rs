@@ -13,13 +13,15 @@ use circuits::eval;
 use circuits::hash::HashValue;
 use circuits::ivalue::{IValue, qm31_from_u32s};
 use circuits::ops::{Guess, guess, permute};
-use circuits::sha256::u32_add;
+use circuits::sha256::{sha256_schedule, u32_add};
 use circuits::test_utils::guess_m31_from_u32;
 use circuits::utils::le_u32s_from_bytes;
 use circuits::wrappers::{M31Wrapper, U32Wrapper};
 use expect_test::expect;
 use itertools::Itertools;
 use num_traits::{One, Zero};
+use rand::rngs::SmallRng;
+use rand::{Rng, SeedableRng};
 use stwo::core::channel::{Channel, MerkleChannel};
 use stwo::core::fields::qm31::QM31;
 use stwo::core::fri::FriParams;
@@ -203,6 +205,33 @@ pub fn build_blake_g_gate_context() -> Context<QM31> {
     context
 }
 
+/// A context of `n_gates` `u32_add` gates on random words. Each gate adds two words drawn from four
+/// random inputs and the earlier sums, so some sums are used more than once and some never.
+pub fn build_u32_add_context(n_gates: usize) -> Context<QM31> {
+    let mut rng = SmallRng::seed_from_u64(0);
+    let mut context = Context::<QM31>::new();
+
+    let mut words: Vec<(U32Wrapper<Var>, u32)> = (0..4)
+        .map(|_| {
+            let value = rng.random::<u32>();
+            (QM31::pack_u32(value).guess(&mut context), value)
+        })
+        .collect();
+    let mut sums = Vec::with_capacity(n_gates);
+    for _ in 0..n_gates {
+        let (a, a_value) = words[rng.random_range(0..words.len())];
+        let (b, b_value) = words[rng.random_range(0..words.len())];
+        let sum = u32_add(&mut context, a, b);
+        let sum_value = a_value.wrapping_add(b_value);
+        assert_eq!(context.get(*sum.raw()).unpack_u32(), sum_value);
+        words.push((sum, sum_value));
+        sums.push(sum);
+    }
+    set_digest_outputs(&mut context, &sums);
+
+    context
+}
+
 /// Verifies a [`CircuitProof`] using the stwo verifier. Asserts that the proof is valid
 /// and that the logup sum is zero.
 fn stwo_verify<MC: MerkleChannel>(
@@ -316,6 +345,23 @@ fn test_prove_and_stark_verify_blake_g_gate_context() {
     prove_and_stark_verify::<Blake2sMerkleChannel>(build_blake_g_gate_context().finalize(false));
 }
 
+/// 1 and 40 gates pad to a `u32_add` component of 16 and 64 rows.
+#[test]
+fn test_prove_and_stark_verify_u32_add_context() {
+    for (n_gates, expected_log_size) in [(1, 4), (40, 6)] {
+        let mut context = build_u32_add_context(n_gates).finalize(false);
+        context.validate_circuit();
+
+        let prover =
+            CircuitProver::<Blake2sMerkleChannel>::new(&mut context, FriParams::test_params());
+        let component_log_sizes = &prover.circuit_config().component_log_sizes;
+        assert_eq!(component_log_sizes.get(ComponentId::U32Add), Some(expected_log_size));
+
+        let circuit_proof = prover.prove_circuit(context.values()).unwrap();
+        stwo_verify::<Blake2sMerkleChannel>(circuit_proof, prover.preprocessed_circuit());
+    }
+}
+
 /// Verifies a [`CircuitProof`] using the circuit verifier. Requires the expected
 /// `preprocessed_root` of the preprocessed trace.
 fn circuit_verify(
@@ -421,6 +467,23 @@ fn test_prove_and_circuit_verify_blake_g_gate_context() {
 }
 
 #[test]
+fn test_prove_and_circuit_verify_u32_add_context() {
+    let mut u32_add_context = build_u32_add_context(40).finalize(false);
+    u32_add_context.validate_circuit();
+
+    let prover =
+        CircuitProver::<Blake2sMerkleChannel>::new(&mut u32_add_context, FriParams::test_params());
+    let circuit_proof = prover.prove_circuit(u32_add_context.values()).unwrap();
+    let preprocessed_root = preprocessed_root_from_proof(&circuit_proof);
+    expect![
+        "[3852528169, 3522646397, 4029261127, 849294899, 2579394953, 3691482953, 1452979516, \
+         21284729]"
+    ]
+    .assert_eq(&format!("{preprocessed_root:?}"));
+    circuit_verify(circuit_proof, prover.preprocessed_circuit(), preprocessed_root);
+}
+
+#[test]
 fn test_pad_context() {
     let mut context = build_fibonacci_context().finalize(false);
     pad_context(&mut context);
@@ -461,16 +524,16 @@ fn test_circuit_without_sha256_has_the_eleven_mandatory_components() {
 /// Proving a circuit with a SHA-256 gate fails loudly until its witness generation exists: the
 /// component is in the circuit's declared component set, and `write_trace` refuses it.
 #[test]
-#[should_panic(expected = "no SHA-256 witness generation yet")]
+#[should_panic(expected = "no sha256_schedule or sha256_rounds witness generation yet")]
 fn test_prove_sha256_gate_panics() {
     let mut context = Context::<QM31>::new();
-    let a = U32Wrapper::const_u32(&mut context, 0x89abcdef);
-    let b = U32Wrapper::const_u32(&mut context, 0x76543210);
-    let sum = u32_add(&mut context, a, b);
-    set_digest_outputs(&mut context, &[sum]);
+    let window =
+        std::array::from_fn(|i| U32Wrapper::const_u32(&mut context, 0x89abcdef ^ i as u32));
+    let out = sha256_schedule(&mut context, window);
+    set_digest_outputs(&mut context, &out);
     let mut context = context.finalize(false);
     let prover = CircuitProver::<Blake2sMerkleChannel>::new(&mut context, FriParams::test_params());
-    assert!(prover.circuit_config().component_log_sizes.contains(ComponentId::U32Add));
+    assert!(prover.circuit_config().component_log_sizes.contains(ComponentId::Sha256Schedule));
 
     let _ = prover.prove_circuit(context.values());
 }
