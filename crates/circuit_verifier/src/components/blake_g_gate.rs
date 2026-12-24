@@ -16,6 +16,7 @@ pub const RELATION_USES_PER_ROW: [RelationUse; 7] = [
 ];
 
 #[allow(unused_variables)]
+#[allow(clippy::large_unopt_stack_frames)]
 pub fn accumulate_constraints<Value: IValue>(
     input: &[Var],
     context: &mut Context<Value>,

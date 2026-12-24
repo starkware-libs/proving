@@ -39,8 +39,11 @@ pub fn generate_circuit_constraints_code(
     code.append(generate_relation_uses(air_fn));
     code.append(quote! { $("\n\n") });
 
+    // Wide components (e.g. the 656-column `sha_256_schedule`, ~624 KB) have stack frames over
+    // clippy's 512 KB threshold in unoptimized builds; they fit a test thread's 2 MiB stack.
     code.append(quote! {
         #[allow(unused_variables)]
+        #[allow(clippy::large_unopt_stack_frames)]
         pub fn accumulate_constraints<Value: IValue>(
             input: &[Var],
             context: &mut Context<Value>,

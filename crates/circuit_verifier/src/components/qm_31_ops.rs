@@ -8,6 +8,7 @@ pub const N_INTERACTION_COLUMNS: usize = 8;
 pub const RELATION_USES_PER_ROW: [RelationUse; 1] = [RelationUse { relation_id: "Gate", uses: 2 }];
 
 #[allow(unused_variables)]
+#[allow(clippy::large_unopt_stack_frames)]
 pub fn accumulate_constraints<Value: IValue>(
     input: &[Var],
     context: &mut Context<Value>,
