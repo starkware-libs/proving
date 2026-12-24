@@ -8,6 +8,7 @@ pub mod finalize_constants;
 pub mod hash;
 pub mod ivalue;
 pub mod ops;
+pub mod sha256;
 pub mod simd;
 pub mod stats;
 #[cfg(any(test, feature = "test-utils"))]

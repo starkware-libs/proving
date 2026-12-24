@@ -53,6 +53,22 @@ pub fn words_from_bytes(
         .collect()
 }
 
+/// Decodes each big-endian 4-byte chunk of `bytes` into a u32 word. If `bytes.len()` is not a
+/// multiple of 4, the last word is padded with zero bytes on the right (in its low bytes).
+///
+/// SHA-256 reads its input as big-endian words (FIPS 180-4 §3.1), while the rest of this crate
+/// (Blake2s, `U32Wrapper` packing) is little-endian; see [`le_u32s_from_bytes`].
+pub fn pack_be_u32s(bytes: &[u8]) -> Vec<u32> {
+    bytes
+        .chunks(4)
+        .map(|chunk| {
+            let mut word = [0u8; 4];
+            word[..chunk.len()].copy_from_slice(chunk);
+            u32::from_be_bytes(word)
+        })
+        .collect()
+}
+
 /// Implements a multiplexer.
 /// Given a vector `values` and an index (represented in its bit decomposition `index_bits`)
 /// returns a new variable equal to `values[index]`.

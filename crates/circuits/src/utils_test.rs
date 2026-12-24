@@ -3,7 +3,7 @@ use stwo::core::fields::qm31::QM31;
 use crate::context::TraceContext;
 use crate::ivalue::IValue;
 use crate::ops::{Constant, Guess};
-use crate::utils::words_from_bytes;
+use crate::utils::{pack_be_u32s, words_from_bytes};
 use crate::wrappers::U8Wrapper;
 
 #[test]
@@ -31,4 +31,12 @@ fn test_words_from_bytes_pads_the_last_word_with_zeros() {
 fn test_words_from_bytes_of_no_bytes() {
     let mut context = TraceContext::default();
     assert_eq!(words_from_bytes(&mut context, &[]), vec![]);
+}
+
+#[test]
+fn test_pack_be_u32s() {
+    assert_eq!(pack_be_u32s(&[]), Vec::<u32>::new());
+    assert_eq!(pack_be_u32s(&[1, 2, 3, 4, 5, 6, 7, 8]), vec![0x01020304, 0x05060708]);
+    // A partial last word is padded with zero low bytes.
+    assert_eq!(pack_be_u32s(&[1, 2, 3, 4, 5]), vec![0x01020304, 0x05000000]);
 }

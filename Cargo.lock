@@ -1711,7 +1711,9 @@ dependencies = [
  "indexmap 2.14.0",
  "itertools 0.12.1",
  "num-traits",
+ "rand 0.9.5",
  "rstest",
+ "sha2 0.10.9",
  "stwo",
  "stwo-cairo-common",
 ]
