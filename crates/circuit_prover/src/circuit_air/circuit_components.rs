@@ -4,6 +4,7 @@ use circuit_verifier::circuit_claim::{
 use circuit_verifier::circuit_components::ComponentId;
 use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use circuit_verifier::relations::CommonLookupElements;
+use itertools::zip_eq;
 use stwo::core::air::Component;
 use stwo::prover::ComponentProver;
 use stwo::prover::backend::simd::SimdBackend;
@@ -14,6 +15,10 @@ use crate::circuit_air::components::{
     blake_g_gate, eq, m_31_to_u_32, qm_31_ops, range_check_16, triple_xor, verify_bitwise_xor_4,
     verify_bitwise_xor_7, verify_bitwise_xor_8, verify_bitwise_xor_9, verify_bitwise_xor_12,
 };
+
+#[cfg(test)]
+#[path = "circuit_components_test.rs"]
+mod test;
 
 /// Builds the prover of component `id`, allocating its committed columns from `tsp`. `log_size`
 /// is ignored by the components of fixed size (see [`ComponentId::fixed_log_size`]).
@@ -115,20 +120,11 @@ impl CircuitComponents {
             &mut TraceLocationAllocator::new_with_preprocessed_columns(preprocessed_column_ids);
 
         let lookup_elements = &interaction_elements.common_lookup_elements;
-        let claimed_sums = interaction_claim.claimed_sums.into_array();
-
         // The `TraceLocationAllocator` assigns each component its committed columns in
         // construction order, so the components are constructed in `ComponentId` order.
-        let components = component_log_sizes
-            .iter()
-            .map(|(id, log_size)| {
-                component_prover(
-                    id,
-                    tree_span_provider,
-                    log_size,
-                    claimed_sums[id.idx()],
-                    lookup_elements,
-                )
+        let components = zip_eq(component_log_sizes.iter(), &interaction_claim.claimed_sums)
+            .map(|((id, log_size), claimed_sum)| {
+                component_prover(id, tree_span_provider, log_size, *claimed_sum, lookup_elements)
             })
             .collect();
 

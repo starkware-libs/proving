@@ -13,7 +13,6 @@ use circuits_stark_verifier::statement::Statement;
 use itertools::{Itertools, chain, zip_eq};
 use stwo_constraint_framework::preprocessed_columns::PreProcessedColumnId;
 
-use crate::circuit_components::{ComponentId, N_COMPONENTS, PerComponent};
 use crate::circuit_hash::compute_circuit_hash;
 use crate::component_log_sizes::ComponentLogSizes;
 use crate::relations::GATE_RELATION_ID;
@@ -151,28 +150,4 @@ impl<Value: IValue> Statement<Value> for CircuitStatement<Value> {
     fn get_preprocessed_root(&self, _context: &mut Context<Value>) -> HashValue<Var> {
         self.preprocessed_root.clone()
     }
-}
-
-/// Returns the evaluator of every circuit component.
-pub fn all_circuit_components<Value: IValue>() -> PerComponent<Box<dyn CircuitEval<Value>>> {
-    PerComponent {
-        eq: ComponentId::Eq.evaluator(),
-        qm_31_ops: ComponentId::Qm31Ops.evaluator(),
-        triple_xor: ComponentId::TripleXor.evaluator(),
-        m_31_to_u_32: ComponentId::M31ToU32.evaluator(),
-        blake_g_gate: ComponentId::BlakeGGate.evaluator(),
-        verify_bitwise_xor_8: ComponentId::VerifyBitwiseXor8.evaluator(),
-        verify_bitwise_xor_12: ComponentId::VerifyBitwiseXor12.evaluator(),
-        verify_bitwise_xor_4: ComponentId::VerifyBitwiseXor4.evaluator(),
-        verify_bitwise_xor_7: ComponentId::VerifyBitwiseXor7.evaluator(),
-        verify_bitwise_xor_9: ComponentId::VerifyBitwiseXor9.evaluator(),
-        range_check_16: ComponentId::RangeCheck16.evaluator(),
-    }
-}
-
-/// Returns the components in the order that they appear in the trace.
-pub fn to_component_array<Value: IValue>(
-    components: &PerComponent<Box<dyn CircuitEval<Value>>>,
-) -> [&dyn CircuitEval<Value>; N_COMPONENTS] {
-    components.as_ref().into_array().map(Box::as_ref)
 }

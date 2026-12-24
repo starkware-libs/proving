@@ -218,7 +218,10 @@ fn reduce(
                 });
             }
             // The public data is the output digest, which `extracted` already holds.
-            let (proof, _public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
+            let (proof, _public_data) = prepare_circuit_proof_for_circuit_verifier(
+                circuit_proof,
+                canonical.prover.circuit_config(),
+            );
             (NodeProof::Circuit(Box::new(proof)), extracted)
         }
     };

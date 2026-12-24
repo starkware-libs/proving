@@ -33,7 +33,8 @@ fn verify_circuit_proof(
         circuit_proof.pcs_config.fri_params,
         &preprocessed_circuit.component_sizes,
     );
-    let (proof, public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
+    let (proof, public_data) =
+        prepare_circuit_proof_for_circuit_verifier(circuit_proof, &circuit_config);
     verify_circuit(circuit_config, preprocessed_root, proof, public_data).unwrap()
 }
 
@@ -115,7 +116,8 @@ fn test_verify_privacy_with_recursion() {
     // proving-utils' `privacy_recursive_prove` emits, before its version prefix and zstd
     // compression are applied. Assert it matches the committed fixture.
     let circuit_config = prover.circuit_config().clone();
-    let (proof, public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
+    let (proof, public_data) =
+        prepare_circuit_proof_for_circuit_verifier(circuit_proof, &circuit_config);
     let mut proof_bytes = Vec::new();
     proof.serialize(&mut proof_bytes);
 

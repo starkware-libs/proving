@@ -6,7 +6,8 @@ use circuit_common::preprocessed::PreProcessedTrace;
 use circuit_verifier::circuit_claim::{
     CircuitClaim, CircuitInteractionClaim, CircuitInteractionElements,
 };
-use circuit_verifier::circuit_components::PerComponent;
+use circuit_verifier::circuit_components::{ComponentId, N_COMPONENTS};
+use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use circuits::context::OUTPUT_START;
 use circuits::ivalue::IValue;
 use rayon::scope;
@@ -27,13 +28,21 @@ pub struct TraceGenerator {
     pub qm31_ops_trace_generator: Qm31OpsTraceGenerator,
 }
 
+/// Writes the trace of every component of the circuit's declared component set
+/// `component_log_sizes` and commits it to `tree_builder`, in canonical order. Returns the claim
+/// and the interaction claim generator.
+///
+/// Panics if the trace's size of a component sized by the circuit (`Eq`, `Qm31Ops`, `TripleXor`,
+/// `M31ToU32`, `BlakeGGate`) differs from its declared log size. The table components are written
+/// at their fixed sizes; their declared sizes are not compared here.
 pub(crate) fn write_trace<MC: MerkleChannel>(
     context_values: &[QM31],
     preprocessed_trace: Arc<PreProcessedTrace>,
     tree_builder: &mut TreeBuilder<'_, '_, SimdBackend, MC>,
     trace_generator: &TraceGenerator,
     twiddles: &TwiddleTree<SimdBackend>,
-) -> (CircuitClaim, PerComponent<u32>, CircuitInteractionClaimGenerator)
+    component_log_sizes: &ComponentLogSizes,
+) -> (CircuitClaim, CircuitInteractionClaimGenerator)
 where
     SimdBackend: BackendForChannel<MC>,
 {
@@ -242,19 +251,23 @@ where
         )
     };
 
-    let log_sizes = PerComponent {
-        eq: eq_log_size,
-        qm_31_ops: qm31_ops_log_size,
-        triple_xor: triple_xor_claim.log_size,
-        m_31_to_u_32: m_31_to_u_32_claim.log_size,
-        blake_g_gate: blake_g_gate_claim.log_size,
-        verify_bitwise_xor_8: crate::circuit_air::components::verify_bitwise_xor_8::LOG_SIZE,
-        verify_bitwise_xor_12: crate::circuit_air::components::verify_bitwise_xor_12::LOG_SIZE,
-        verify_bitwise_xor_4: crate::circuit_air::components::verify_bitwise_xor_4::LOG_SIZE,
-        verify_bitwise_xor_7: crate::circuit_air::components::verify_bitwise_xor_7::LOG_SIZE,
-        verify_bitwise_xor_9: crate::circuit_air::components::verify_bitwise_xor_9::LOG_SIZE,
-        range_check_16: crate::circuit_air::components::range_check_16::LOG_SIZE,
-    };
+    // The components sized by the circuit have the declared sizes. The table components have the
+    // fixed sizes of their generated provers, which equal `ComponentId::fixed_log_size` (checked by
+    // the circuit components' tests).
+    for (id, log_size) in [
+        (ComponentId::Eq, eq_log_size),
+        (ComponentId::Qm31Ops, qm31_ops_log_size),
+        (ComponentId::TripleXor, triple_xor_claim.log_size),
+        (ComponentId::M31ToU32, m_31_to_u_32_claim.log_size),
+        (ComponentId::BlakeGGate, blake_g_gate_claim.log_size),
+    ] {
+        assert_eq!(
+            Some(log_size),
+            component_log_sizes.get(id),
+            "the trace's log size of component {} differs from the circuit's config",
+            id.name()
+        );
+    }
 
     let component_trace_polys = [
         eq_polys,
@@ -277,7 +290,6 @@ where
 
     (
         CircuitClaim { output_digest },
-        log_sizes,
         CircuitInteractionClaimGenerator {
             eq_lookup_data,
             qm31_ops_lookup_data,
@@ -309,7 +321,7 @@ pub struct CircuitInteractionClaimGenerator {
 }
 
 pub fn write_interaction_trace<MC: MerkleChannel>(
-    component_log_sizes: &PerComponent<u32>,
+    component_log_sizes: &ComponentLogSizes,
     circuit_interaction_claim_generator: CircuitInteractionClaimGenerator,
     tree_builder: &mut TreeBuilder<'_, '_, SimdBackend, MC>,
     interaction_elements: &CircuitInteractionElements,
@@ -319,15 +331,28 @@ where
     SimdBackend: BackendForChannel<MC>,
 {
     // Extract log sizes before parallel section.
-    let eq_log_size = component_log_sizes.eq;
-    let qm31_ops_log_size = component_log_sizes.qm_31_ops;
+    let eq_log_size = component_log_sizes.get(ComponentId::Eq).expect("eq is mandatory");
+    let qm31_ops_log_size =
+        component_log_sizes.get(ComponentId::Qm31Ops).expect("qm_31_ops is mandatory");
 
-    // Write all interaction traces in parallel, including interpolation. The slots below start
-    // default-initialized; each spawned task writes into its own disjoint field. Destructuring
-    // `circuit_interaction_claim_generator` below forces every task to run, so no field is left
-    // at its default.
-    let mut all_polys = PerComponent::default();
-    let mut claimed_sums = PerComponent::default();
+    // Write all interaction traces in parallel, including interpolation. Each spawned task writes
+    // its component's interpolated columns and claimed sum into its own slot of `results`, which
+    // are in canonical order. Destructuring `circuit_interaction_claim_generator` below forces
+    // every task to run, so every slot is filled.
+    let mut results: [Option<_>; N_COMPONENTS] = std::array::from_fn(|_| None);
+    let [
+        eq_result,
+        qm_31_ops_result,
+        triple_xor_result,
+        m_31_to_u_32_result,
+        blake_g_gate_result,
+        verify_bitwise_xor_8_result,
+        verify_bitwise_xor_12_result,
+        verify_bitwise_xor_4_result,
+        verify_bitwise_xor_7_result,
+        verify_bitwise_xor_9_result,
+        range_check_16_result,
+    ] = results.each_mut();
     scope(|s| {
         let CircuitInteractionClaimGenerator {
             eq_lookup_data,
@@ -349,8 +374,7 @@ where
                 eq_lookup_data,
                 &interaction_elements.common_lookup_elements,
             );
-            all_polys.eq = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.eq = claimed_sum;
+            *eq_result = Some((SimdBackend::interpolate_columns(trace, twiddles), claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claimed_sum) = qm_31_ops::write_interaction_trace(
@@ -358,68 +382,72 @@ where
                 qm31_ops_lookup_data,
                 &interaction_elements.common_lookup_elements,
             );
-            all_polys.qm_31_ops = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.qm_31_ops = claimed_sum;
+            *qm_31_ops_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) =
                 triple_xor.write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.triple_xor = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.triple_xor = claim.claimed_sum;
+            *triple_xor_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) =
                 m_31_to_u_32.write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.m_31_to_u_32 = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.m_31_to_u_32 = claim.claimed_sum;
+            *m_31_to_u_32_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) =
                 blake_g_gate.write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.blake_g_gate = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.blake_g_gate = claim.claimed_sum;
+            *blake_g_gate_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) = verify_bitwise_xor_8
                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.verify_bitwise_xor_8 = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.verify_bitwise_xor_8 = claim.claimed_sum;
+            *verify_bitwise_xor_8_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) = verify_bitwise_xor_12
                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.verify_bitwise_xor_12 = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.verify_bitwise_xor_12 = claim.claimed_sum;
+            *verify_bitwise_xor_12_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) = verify_bitwise_xor_4
                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.verify_bitwise_xor_4 = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.verify_bitwise_xor_4 = claim.claimed_sum;
+            *verify_bitwise_xor_4_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) = verify_bitwise_xor_7
                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.verify_bitwise_xor_7 = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.verify_bitwise_xor_7 = claim.claimed_sum;
+            *verify_bitwise_xor_7_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) = verify_bitwise_xor_9
                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.verify_bitwise_xor_9 = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.verify_bitwise_xor_9 = claim.claimed_sum;
+            *verify_bitwise_xor_9_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
         s.spawn(|_| {
             let (trace, claim) = range_check_16
                 .write_interaction_trace(&interaction_elements.common_lookup_elements);
-            all_polys.range_check_16 = SimdBackend::interpolate_columns(trace, twiddles);
-            claimed_sums.range_check_16 = claim.claimed_sum;
+            *range_check_16_result =
+                Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
         });
     });
 
-    // Commit the interaction columns.
-    for polys in all_polys.into_array() {
+    // Commit the interaction columns and collect the claimed sums, in canonical order.
+    assert!(component_log_sizes.ids().eq(ComponentId::ALL));
+    let mut claimed_sums = Vec::with_capacity(results.len());
+    for result in results {
+        let (polys, claimed_sum) = result.expect("every interaction trace is written");
         tree_builder.extend_polys(polys);
+        claimed_sums.push(claimed_sum);
     }
 
     CircuitInteractionClaim { claimed_sums }

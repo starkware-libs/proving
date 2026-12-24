@@ -87,7 +87,10 @@ where
     let circuit_proof_for_cairo = CairoCircuitProof::<H> {
         claim: CairoCircuitClaim::new(&circuit_proof.claim),
         interaction_pow_nonce: circuit_proof.interaction_pow_nonce,
-        interaction_claim: CairoCircuitInteractionClaim::from(&circuit_proof.interaction_claim),
+        interaction_claim: CairoCircuitInteractionClaim::new(
+            &circuit_proof.interaction_claim,
+            component_log_sizes,
+        ),
         stark_proof,
         channel_salt: circuit_proof.channel_salt,
     };

@@ -229,7 +229,8 @@ pub(crate) fn prove_unpacking_verifier(
     }
 
     // Serialize the proof in the `leaf_prover` output format.
-    let (proof, _public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
+    let (proof, _public_data) =
+        prepare_circuit_proof_for_circuit_verifier(circuit_proof, prover.circuit_config());
     let mut proof_bytes = Vec::new();
     proof.serialize(&mut proof_bytes);
     info!("Applicative unpacking verifier proven.");

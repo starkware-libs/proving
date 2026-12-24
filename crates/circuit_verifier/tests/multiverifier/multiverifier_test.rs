@@ -184,7 +184,7 @@ fn prove_privacy_with_recursion_and_prepare() -> (Proof<QM31>, CircuitPublicData
 
     let circuit_proof = prover.prove_circuit(context.values()).unwrap();
 
-    prepare_circuit_proof_for_circuit_verifier(circuit_proof)
+    prepare_circuit_proof_for_circuit_verifier(circuit_proof, prover.circuit_config())
 }
 
 /// Make sure that the cairo verifier proof is up-to-date.
@@ -244,8 +244,10 @@ fn test_prove_multiverifier_of_two_cairo_subcircuits() {
             PCS_CONFIG.fri_params,
         );
         let multi_circuit_proof = prover.prove_circuit(multiverifier_context.values()).unwrap();
-        let (multi_proof, _multi_public_data) =
-            prepare_circuit_proof_for_circuit_verifier(multi_circuit_proof);
+        let (multi_proof, _multi_public_data) = prepare_circuit_proof_for_circuit_verifier(
+            multi_circuit_proof,
+            prover.circuit_config(),
+        );
         let mut serialized = vec![];
         multi_proof.serialize(&mut serialized);
         let mut file = File::create(MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH).unwrap();

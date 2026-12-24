@@ -25,9 +25,8 @@ const _: () =
 /// `CONFIG_N_BYTES / 4` as an array length.
 const CONFIG_N_WORDS: usize = CONFIG_N_BYTES / 4;
 
-/// Packs `log_blowup_factor` (byte 0) then each component's preprocessed log size (in
-/// [`COMPONENT_NAMES`](crate::circuit_components::COMPONENT_NAMES) order), one byte each, into
-/// little-endian u32 words.
+/// Packs `log_blowup_factor` (byte 0) then each component's preprocessed log size (in canonical
+/// [`ComponentId`] order), one byte each, into little-endian u32 words.
 pub fn config_words(
     log_blowup_factor: u32,
     component_log_sizes: &ComponentLogSizes,
@@ -38,7 +37,7 @@ pub fn config_words(
         component_log_sizes.ids().eq(ComponentId::ALL),
         "every component must be present, in canonical order"
     );
-    // Sizes in declaration (i.e. `COMPONENT_NAMES`) order, one byte each after the blowup byte.
+    // Sizes in canonical order, one byte each after the blowup byte.
     let sizes = component_log_sizes.log_sizes().collect_vec();
     let config_bytes: [u8; CONFIG_N_BYTES] = std::array::from_fn(|i| {
         if i == 0 {

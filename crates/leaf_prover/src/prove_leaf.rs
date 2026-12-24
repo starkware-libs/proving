@@ -293,7 +293,8 @@ fn prove_leaf(
 
     // Convert the proof to our output format.
 
-    let (proof_qm31s, _public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
+    let (proof_qm31s, _public_data) =
+        prepare_circuit_proof_for_circuit_verifier(circuit_proof, circuit_prover.circuit_config());
 
     let mut proof_bytes: Vec<u8> = vec![];
     proof_qm31s.serialize(&mut proof_bytes);

@@ -4,8 +4,7 @@ pub const N_COMPONENTS: usize = 11;
 
 /// Holds one `T` per circuit component, in the committed component order — the order in which the
 /// prover commits trace/interaction columns and the verifier evaluates constraints. This is the
-/// `ComponentId` declaration order of the `circuit-verifier` crate (matching the field order of
-/// its `PerComponent`).
+/// `ComponentId` declaration order of the `circuit-verifier` crate.
 #[derive(Copy, Drop, Serde)]
 pub struct PerComponent<T> {
     pub eq: T,

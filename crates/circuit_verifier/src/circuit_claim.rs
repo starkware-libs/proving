@@ -10,7 +10,6 @@ use stwo::core::fields::m31::M31;
 use stwo::core::fields::qm31::QM31;
 use stwo_constraint_framework::Relation;
 
-use crate::circuit_components::PerComponent;
 use crate::component_log_sizes::ComponentLogSizes;
 use crate::relations::{CommonLookupElements, GATE_RELATION_ID};
 
@@ -56,14 +55,18 @@ impl CircuitInteractionElements {
 
 #[derive(Debug, PartialEq)]
 pub struct CircuitInteractionClaim {
-    pub claimed_sums: PerComponent<ClaimedSum>,
+    /// The claimed sum of each present component, parallel to the ids of the circuit's
+    /// [`ComponentLogSizes`] (canonical order).
+    pub claimed_sums: Vec<ClaimedSum>,
 }
 impl CircuitInteractionClaim {
-    /// Mixes the claimed sums into the channel, in `ComponentId` order,
-    /// matching the order in which the verifier consumes them.
+    /// Mixes the claimed sums into the channel in their stored order. That order is `ComponentId`
+    /// order, matching the order in which the verifier consumes them, only because of the
+    /// `claimed_sums` invariant (parallel to the ids of the circuit's [`ComponentLogSizes`]);
+    /// `mix_into` does not check it.
     pub fn mix_into(&self, channel: &mut impl Channel) {
         let Self { claimed_sums } = self;
-        channel.mix_felts(&claimed_sums.into_array());
+        channel.mix_felts(claimed_sums);
     }
 }
 
@@ -73,7 +76,7 @@ pub fn logup_sum(
     interaction_elements: &CircuitInteractionElements,
 ) -> QM31 {
     let CircuitInteractionClaim { claimed_sums } = interaction_claim;
-    let component_sum: QM31 = claimed_sums.into_array().into_iter().sum();
+    let component_sum: QM31 = claimed_sums.iter().sum();
 
     // Compute the public logup sum from output gates.
     let mut output_sum = QM31::zero();

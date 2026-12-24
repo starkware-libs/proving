@@ -13,7 +13,8 @@
 //! these types can round-trip in tests.
 
 use circuit_verifier::circuit_claim::{CircuitClaim, CircuitInteractionClaim};
-use circuit_verifier::circuit_components::N_COMPONENTS;
+use circuit_verifier::circuit_components::{ComponentId, N_COMPONENTS};
+use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo_cairo_serialize::{CairoDeserialize, CairoSerialize};
@@ -50,10 +51,26 @@ pub struct CairoCircuitInteractionClaim {
     pub claimed_sums: [QM31; N_COMPONENTS],
 }
 
-impl From<&CircuitInteractionClaim> for CairoCircuitInteractionClaim {
-    fn from(c: &CircuitInteractionClaim) -> Self {
-        let CircuitInteractionClaim { claimed_sums } = c;
+impl CairoCircuitInteractionClaim {
+    /// The claimed sums of `interaction_claim`, one per id of `component_log_sizes`. The Cairo
+    /// verifier knows only the components that are always present, so no optional one may be.
+    pub fn new(
+        interaction_claim: &CircuitInteractionClaim,
+        component_log_sizes: &ComponentLogSizes,
+    ) -> Self {
+        let CircuitInteractionClaim { claimed_sums } = interaction_claim;
+        assert!(
+            component_log_sizes.ids().all(|id| !id.is_optional()),
+            "the Cairo verifier does not support optional components"
+        );
+        // With no optional component, the ids are exactly the mandatory ones: `ComponentId::ALL`.
+        assert!(component_log_sizes.ids().eq(ComponentId::ALL));
 
-        Self { claimed_sums: claimed_sums.into_array() }
+        Self {
+            claimed_sums: claimed_sums
+                .as_slice()
+                .try_into()
+                .expect("there is one claimed sum per component"),
+        }
     }
 }

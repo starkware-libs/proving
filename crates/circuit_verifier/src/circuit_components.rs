@@ -21,58 +21,17 @@ macro_rules! define_component_list {
         }
 
         pub const N_COMPONENTS: usize = [$(stringify!($variant)),*].len();
-        /// Canonical component names, in `ComponentId` order. These are the keys used for
-        /// the per-component log-size map and match the keys of `all_circuit_components`.
-        pub const COMPONENT_NAMES: [&str; N_COMPONENTS] = [$(stringify!($field)),*];
 
         impl ComponentId {
             /// Every component id, in canonical order.
             pub const ALL: [ComponentId; N_COMPONENTS] = [$(Self::$variant),*];
 
-            /// The index of this component, in the static circuit components array.
-            pub const fn idx(self) -> usize {
-                self as usize
-            }
-
-            /// The canonical name of this component, used as the key in the per-component
-            /// log-size map.
+            /// The canonical name of this component (its evaluator's name), used in error and log
+            /// messages.
             pub const fn name(self) -> &'static str {
                 match self {
                     $(Self::$variant => stringify!($field)),*
                 }
-            }
-        }
-
-        /// A value of type `T` for every circuit component, in canonic order, keyed by component name.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-        pub struct PerComponent<T> {
-            $(pub $field: T),*
-        }
-
-        impl<T> PerComponent<T> {
-            /// Consumes `self`, returning the per-component values in `ComponentId` order.
-            pub fn into_array(self) -> [T; N_COMPONENTS] {
-                [$(self.$field),*]
-            }
-
-            /// Consumes `self`, yielding (name, value) pairs in `ComponentId` order.
-            pub fn into_named_iter(self) -> impl Iterator<Item = (&'static str, T)> {
-                itertools::zip_eq(COMPONENT_NAMES, self.into_array())
-            }
-
-            /// Applies `f` to every component's value, in `ComponentId` order.
-            pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> PerComponent<U> {
-                PerComponent { $($field: f(self.$field)),* }
-            }
-
-            /// Borrows every component's value.
-            pub fn as_ref(&self) -> PerComponent<&T> {
-                PerComponent { $($field: &self.$field),* }
-            }
-
-            /// Pairs the values of `self` and `other` component-wise.
-            pub fn zip<U>(self, other: PerComponent<U>) -> PerComponent<(T, U)> {
-                PerComponent { $($field: (self.$field, other.$field)),* }
             }
         }
     };

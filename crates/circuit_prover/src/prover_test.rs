@@ -329,7 +329,8 @@ fn circuit_verify(
         circuit_config.preprocessed_column_log_sizes(),
         preprocessed_circuit.preprocessed_trace.log_sizes()
     );
-    let (proof, public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
+    let (proof, public_data) =
+        prepare_circuit_proof_for_circuit_verifier(circuit_proof, &circuit_config);
     verify_circuit(circuit_config, preprocessed_root.into(), proof, public_data).unwrap();
 }
 

@@ -4,14 +4,12 @@ use circuit_common::Qm31OpsTraceGenerator;
 use circuit_common::preprocessed::PreprocessedCircuit;
 use circuit_verifier::circuit_claim::{CircuitInteractionElements, logup_sum};
 use circuit_verifier::circuit_proof::CircuitProof;
-use circuit_verifier::statement::{
-    INTERACTION_POW_BITS, all_circuit_components, to_component_array,
-};
+use circuit_verifier::statement::INTERACTION_POW_BITS;
 use circuit_verifier::verify::{CircuitConfig, CircuitPublicData};
 use circuits::context::FinalizedContext;
 use circuits::hash::DIGEST_N_WORDS;
 use circuits::ivalue::IValue;
-use circuits_stark_verifier::proof::{Proof, ProofConfig};
+use circuits_stark_verifier::proof::Proof;
 use circuits_stark_verifier::proof_from_stark_proof::proof_from_stark_proof;
 use num_traits::Zero;
 use stwo::core::channel::{Channel, MerkleChannel};
@@ -28,7 +26,6 @@ use stwo::prover::caches::ProverCaches;
 use stwo::prover::poly::circle::PolyOps;
 use stwo::prover::poly::twiddles::TwiddleTree;
 use stwo::prover::{CommitmentSchemeProver, CommitmentTreeProver, ProvingError, prove_ex};
-use stwo_constraint_framework::PREPROCESSED_TRACE_IDX;
 
 use crate::circuit_air::circuit_components::CircuitComponents;
 use crate::circuit_hash::compute_circuit_hash;
@@ -185,21 +182,13 @@ where
 
         // Base trace.
         let mut tree_builder = commitment_scheme.tree_builder();
-        let (claim, component_log_sizes, interaction_generator) = write_trace(
+        let (claim, interaction_generator) = write_trace(
             values,
             preprocessed_trace.clone(),
             &mut tree_builder,
             &trace_generator,
             &twiddles,
-        );
-
-        // The trace's component sizes are the declared ones.
-        assert!(
-            self.circuit_config
-                .component_log_sizes
-                .log_sizes()
-                .eq(component_log_sizes.into_array()),
-            "the trace's component log sizes differ from the circuit's config"
+            &self.circuit_config.component_log_sizes,
         );
         let circuit_hash = self.circuit_hash();
         MC::mix_hash(channel, circuit_hash);
@@ -214,7 +203,7 @@ where
         // Interaction trace.
         let mut tree_builder = commitment_scheme.tree_builder();
         let interaction_claim = write_interaction_trace(
-            &component_log_sizes,
+            &self.circuit_config.component_log_sizes,
             interaction_generator,
             &mut tree_builder,
             &interaction_elements,
@@ -250,8 +239,11 @@ where
     }
 }
 
+/// Converts `circuit_proof`, a proof of a circuit with the config `circuit_config`, to the circuit
+/// verifier's format.
 pub fn prepare_circuit_proof_for_circuit_verifier(
     circuit_proof: CircuitProof<Blake2sMerkleHasher>,
+    circuit_config: &CircuitConfig,
 ) -> (Proof<QM31>, CircuitPublicData<QM31>) {
     let CircuitProof {
         pcs_config,
@@ -262,20 +254,22 @@ pub fn prepare_circuit_proof_for_circuit_verifier(
         channel_salt,
         circuit_hash: _,
     } = circuit_proof;
+    assert_eq!(
+        pcs_config,
+        circuit_config.pcs_config(),
+        "the proof is not of a circuit with this config"
+    );
 
     let public_data = CircuitPublicData { output_digest: claim.output_digest.into() };
 
-    let proof_config = ProofConfig::new(
-        &to_component_array(&all_circuit_components::<QM31>()),
-        stark_proof.proof.sampled_values[PREPROCESSED_TRACE_IDX].len(),
-        &pcs_config,
-        INTERACTION_POW_BITS,
-    );
+    // One claimed sum per component of the circuit.
+    let proof_config = circuit_config.proof_config();
+    assert_eq!(interaction_claim.claimed_sums.len(), proof_config.n_components());
 
     let proof = proof_from_stark_proof(
         &stark_proof,
         &proof_config,
-        interaction_claim.claimed_sums.into_array().to_vec(),
+        interaction_claim.claimed_sums,
         interaction_pow_nonce,
         channel_salt,
     );
