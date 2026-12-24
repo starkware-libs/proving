@@ -47,6 +47,9 @@ fn test_fixed_log_size_matches_evaluator() {
             m31_to_u32: size(ComponentId::M31ToU32),
             triple_xor: size(ComponentId::TripleXor),
             blake_g_gate: size(ComponentId::BlakeGGate),
+            u32_add: 0,
+            sha256_schedule: 0,
+            sha256_rounds: 0,
         }
     };
     let (small, large) =

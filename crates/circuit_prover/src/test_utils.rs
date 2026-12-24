@@ -30,6 +30,7 @@ pub const TARGET_PADDING_SIZES: ComponentSizes = ComponentSizes {
     m31_to_u32: 1 << 18,
     triple_xor: 1 << 17,
     blake_g_gate: 1 << 21,
+    ..ComponentSizes::ZERO
 };
 /// The number of preprocessed columns in a trace of a circuit.
 pub const CIRCUIT_N_PREPROCESSED_COLUMNS: usize = 45;

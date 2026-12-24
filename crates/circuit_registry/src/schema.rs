@@ -24,13 +24,20 @@ pub struct LogSizes {
 
 impl LogSizes {
     pub fn of(padded: &ComponentSizes) -> Self {
-        LogSizes {
+        let log_sizes = LogSizes {
             eq: log_size(padded.eq),
             qm31_ops: log_size(padded.qm31_ops),
             m31_to_u32: log_size(padded.m31_to_u32),
             triple_xor: log_size(padded.triple_xor),
             blake_g_gate: log_size(padded.blake_g_gate),
-        }
+        };
+        // The SHA-256 components have no `ComponentId` yet; they are registered later in the stack.
+        assert_eq!(
+            [padded.u32_add, padded.sha256_schedule, padded.sha256_rounds],
+            [0; 3],
+            "the SHA-256 components are not registered yet"
+        );
+        log_sizes
     }
 
     pub fn to_component_sizes(&self) -> ComponentSizes {
@@ -40,6 +47,9 @@ impl LogSizes {
             m31_to_u32: 1 << self.m31_to_u32,
             triple_xor: 1 << self.triple_xor,
             blake_g_gate: 1 << self.blake_g_gate,
+            u32_add: 0,
+            sha256_schedule: 0,
+            sha256_rounds: 0,
         }
     }
 }

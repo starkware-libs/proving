@@ -27,6 +27,7 @@ fn test_add_zk_blinding_row_counts() {
             m31_to_u32: N_PADDING * M31_TO_U32_BLINDING_FACTOR,
             triple_xor: N_PADDING * TRIPLE_XOR_BLINDING_FACTOR,
             blake_g_gate: N_PADDING * BLAKE_G_GATE_BLINDING_FACTOR,
+            ..ComponentSizes::ZERO
         }
     );
     context.validate_circuit();

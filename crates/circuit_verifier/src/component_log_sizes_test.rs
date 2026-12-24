@@ -8,7 +8,7 @@ use crate::verify::CircuitConfig;
 
 fn padded_sizes(log_sizes: [u32; 5]) -> ComponentSizes {
     let [eq, qm31_ops, m31_to_u32, triple_xor, blake_g_gate] = log_sizes.map(|log| 1 << log);
-    ComponentSizes { eq, qm31_ops, m31_to_u32, triple_xor, blake_g_gate }
+    ComponentSizes { eq, qm31_ops, m31_to_u32, triple_xor, blake_g_gate, ..ComponentSizes::ZERO }
 }
 
 /// Padded sizes below, between and above the fixed sizes of the table components (8 to 20).

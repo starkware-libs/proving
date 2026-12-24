@@ -37,6 +37,12 @@ impl ComponentLogSizes {
     /// two): the sized components take their log sizes from `padded_sizes`, the components of
     /// fixed size from [`ComponentId::fixed_log_size`].
     pub fn from_padded_sizes(padded_sizes: &ComponentSizes) -> Self {
+        // The SHA-256 components have no `ComponentId` yet; they are registered later in the stack.
+        assert_eq!(
+            [padded_sizes.u32_add, padded_sizes.sha256_schedule, padded_sizes.sha256_rounds],
+            [0; 3],
+            "the SHA-256 components are not registered yet"
+        );
         let mut padded_sizes = padded_sizes.clone();
         Self::new(
             ComponentId::ALL

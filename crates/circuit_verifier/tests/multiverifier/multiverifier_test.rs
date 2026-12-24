@@ -88,6 +88,7 @@ fn test_regression_cairo_and_multiverifier_component_log_sizes() {
         m31_to_u32: 1 << 18,
         triple_xor: 1 << 17,
         blake_g_gate: 1 << 21,
+        ..ComponentSizes::ZERO
     };
     assert_eq!(cairo_component_sizes, expected_sizes);
 
@@ -100,6 +101,7 @@ fn test_regression_cairo_and_multiverifier_component_log_sizes() {
         m31_to_u32: 1 << 18,
         triple_xor: 1 << 17,
         blake_g_gate: 1 << 20,
+        ..ComponentSizes::ZERO
     };
     assert_eq!(multiverifier_component_sizes, expected_sizes);
 }
