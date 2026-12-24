@@ -13,9 +13,15 @@ pub struct Stats {
     pub pointwise_mul: usize,
     pub guess: usize,
     pub blake_updates: usize,
+    /// The number of SHA-256 compressions. Each compression also increments
+    /// [Self::sha256_schedule], [Self::sha256_rounds] and [Self::u32_add].
+    pub sha256_compressions: usize,
     /// The number of inputs to permutation gates.
     pub permutation_inputs: usize,
     pub outputs: usize,
     pub triple_xor: usize,
     pub m31_to_u32: usize,
+    pub u32_add: usize,
+    pub sha256_schedule: usize,
+    pub sha256_rounds: usize,
 }

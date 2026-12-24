@@ -1,10 +1,13 @@
 use std::collections::HashMap;
 
-use itertools::chain;
+use itertools::{chain, zip_eq};
 use stwo::core::fields::qm31::QM31;
 
 use crate::blake::blake2s_g;
 use crate::ivalue::IValue;
+use crate::sha256::{
+    SHA256_ROUNDS_PER_GROUP, SHA256_SCHEDULE_N_WORDS, sha256_rounds_u32, sha256_schedule_u32,
+};
 
 #[cfg(test)]
 #[path = "circuit_test.rs"]
@@ -13,6 +16,52 @@ pub mod test;
 fn check_eq(a: QM31, b: QM31) -> Result<(), String> {
     if a != b {
         return Err(format!("{a} != {b}"));
+    }
+    Ok(())
+}
+
+/// Returns the `u32` held by the u32 wire `var`, or an error if its value is not of the form
+/// `(u16, u16, 0, 0)`. `gate` and `wire` name the wire in the error message.
+fn unpack_u32_wire(values: &[QM31], var: usize, gate: &str, wire: &str) -> Result<u32, String> {
+    let value = values[var];
+    let [lo, hi, c, d] = value.to_m31_array().map(|m| m.0);
+    if lo > 0xffff || hi > 0xffff || c != 0 || d != 0 {
+        return Err(format!("{gate}: {wire} is not of the form (u16, u16, 0, 0), got {value}"));
+    }
+    Ok(lo | (hi << 16))
+}
+
+/// Returns the `u32`s held by the u32 wires `vars`, or an error if one of their values is not of
+/// the form `(u16, u16, 0, 0)`. `gate` names the gate and `wire[i]` wire `i` in the error message.
+fn unpack_u32_wires<const N: usize>(
+    values: &[QM31],
+    vars: &[usize; N],
+    gate: &str,
+    wire: &str,
+) -> Result<[u32; N], String> {
+    let mut words = [0; N];
+    for (i, (word, &var)) in zip_eq(&mut words, vars).enumerate() {
+        *word = unpack_u32_wire(values, var, gate, &format!("{wire}[{i}]"))?;
+    }
+    Ok(words)
+}
+
+/// Checks that the u32 wires `vars` hold `expected`, rejecting any wire whose value is not of the
+/// form `(u16, u16, 0, 0)`. `gate` and `wire` name the wires in the error message.
+fn check_u32_wires(
+    values: &[QM31],
+    vars: &[usize],
+    expected: &[u32],
+    gate: &str,
+    wire: &str,
+) -> Result<(), String> {
+    for (i, (&var, &expected)) in zip_eq(vars, expected).enumerate() {
+        let actual = unpack_u32_wire(values, var, gate, &format!("{wire}[{i}]"))?;
+        if actual != expected {
+            return Err(format!(
+                "{gate}: {wire}[{i}] is {actual:#010x}, expected {expected:#010x}"
+            ));
+        }
     }
     Ok(())
 }
@@ -385,6 +434,111 @@ impl std::fmt::Debug for BlakeGGate {
     }
 }
 
+/// Represents an addition modulo 2^32 gate: `[out] = [in0] + [in1] mod 2^32`.
+/// Inputs and outputs must be encoded as `(u16, u16, 0, 0)` in QM31.
+#[derive(PartialEq, Eq)]
+pub struct U32Add {
+    pub in0: usize,
+    pub in1: usize,
+    pub out: usize,
+}
+impl Gate for U32Add {
+    fn check(&self, values: &[QM31]) -> Result<(), String> {
+        let a = unpack_u32_wire(values, self.in0, "U32Add", "in0")?;
+        let b = unpack_u32_wire(values, self.in1, "U32Add", "in1")?;
+        check_u32_wires(values, &[self.out], &[a.wrapping_add(b)], "U32Add", "out")
+    }
+
+    fn uses(&self) -> Vec<usize> {
+        vec![self.in0, self.in1]
+    }
+
+    fn yields(&self) -> Vec<usize> {
+        vec![self.out]
+    }
+}
+
+impl std::fmt::Debug for U32Add {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "[{}] = U32Add([{}], [{}])", self.out, self.in0, self.in1)
+    }
+}
+
+/// Represents a SHA-256 message schedule gate: computes `W[t .. t+8]` from the window
+/// `W[t-16 .. t]`. See [crate::sha256::sha256_schedule_u32].
+/// Inputs and outputs must be encoded as `(u16, u16, 0, 0)` in QM31.
+#[derive(PartialEq, Eq)]
+pub struct Sha256Schedule {
+    pub window: [usize; 16],
+    pub out: [usize; SHA256_SCHEDULE_N_WORDS],
+}
+impl Gate for Sha256Schedule {
+    fn check(&self, values: &[QM31]) -> Result<(), String> {
+        let window = unpack_u32_wires(values, &self.window, "Sha256Schedule", "window")?;
+        check_u32_wires(values, &self.out, &sha256_schedule_u32(window), "Sha256Schedule", "out")
+    }
+
+    fn uses(&self) -> Vec<usize> {
+        self.window.to_vec()
+    }
+
+    fn yields(&self) -> Vec<usize> {
+        self.out.to_vec()
+    }
+}
+
+impl std::fmt::Debug for Sha256Schedule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?} = Sha256Schedule({:?})", self.out, self.window)
+    }
+}
+
+/// Represents a SHA-256 rounds gate: rounds `4·group .. 4·group + 4` of a compression, on the
+/// working variables `state_in` with schedule words `w`. `group` ∈ `0..16` selects the round
+/// constants. See [crate::sha256::sha256_rounds_u32].
+/// Inputs and outputs must be encoded as `(u16, u16, 0, 0)` in QM31.
+#[derive(PartialEq, Eq)]
+pub struct Sha256Rounds {
+    pub state_in: [usize; 8],
+    pub w: [usize; SHA256_ROUNDS_PER_GROUP],
+    pub group: usize,
+    pub state_out: [usize; 8],
+}
+impl Gate for Sha256Rounds {
+    fn check(&self, values: &[QM31]) -> Result<(), String> {
+        if self.group >= 16 {
+            return Err(format!("Sha256Rounds: group must be < 16, got {}", self.group));
+        }
+        let state = unpack_u32_wires(values, &self.state_in, "Sha256Rounds", "state_in")?;
+        let w = unpack_u32_wires(values, &self.w, "Sha256Rounds", "w")?;
+        check_u32_wires(
+            values,
+            &self.state_out,
+            &sha256_rounds_u32(state, w, self.group),
+            "Sha256Rounds",
+            "state_out",
+        )
+    }
+
+    fn uses(&self) -> Vec<usize> {
+        chain!(self.state_in, self.w).collect()
+    }
+
+    fn yields(&self) -> Vec<usize> {
+        self.state_out.to_vec()
+    }
+}
+
+impl std::fmt::Debug for Sha256Rounds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{:?} = Sha256Rounds[group {}]({:?}, {:?})",
+            self.state_out, self.group, self.state_in, self.w
+        )
+    }
+}
+
 /// Represents a circuit.
 #[derive(Default, PartialEq, Eq)]
 pub struct Circuit {
@@ -397,6 +551,9 @@ pub struct Circuit {
     pub triple_xor: Vec<TripleXor>,
     pub m31_to_u32: Vec<M31ToU32>,
     pub blake_g_gate: Vec<BlakeGGate>,
+    pub u32_add: Vec<U32Add>,
+    pub sha256_schedule: Vec<Sha256Schedule>,
+    pub sha256_rounds: Vec<Sha256Rounds>,
     pub permutation: Vec<Permutation>,
     pub output: Vec<Output>,
 }
@@ -414,6 +571,9 @@ impl Circuit {
             triple_xor,
             m31_to_u32,
             blake_g_gate,
+            u32_add,
+            sha256_schedule,
+            sha256_rounds,
             permutation,
             output,
         } = self;
@@ -426,6 +586,9 @@ impl Circuit {
             blake_g_gate.iter().map(|g| g as &dyn Gate),
             triple_xor.iter().map(|g| g as &dyn Gate),
             m31_to_u32.iter().map(|g| g as &dyn Gate),
+            u32_add.iter().map(|g| g as &dyn Gate),
+            sha256_schedule.iter().map(|g| g as &dyn Gate),
+            sha256_rounds.iter().map(|g| g as &dyn Gate),
             permutation.iter().map(|g| g as &dyn Gate),
             output.iter().map(|g| g as &dyn Gate),
         )

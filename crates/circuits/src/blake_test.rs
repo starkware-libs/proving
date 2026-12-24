@@ -66,11 +66,15 @@ fn test_blake(#[case] wrong_output: bool) {
             pointwise_mul: 20,
             guess: 13,
             blake_updates: 2,
+            sha256_compressions: 0,
             permutation_inputs: 0,
             // The context constructor marks `u` as an output.
             outputs: 1,
             triple_xor: 16,
-            m31_to_u32: 20
+            m31_to_u32: 20,
+            u32_add: 0,
+            sha256_schedule: 0,
+            sha256_rounds: 0,
         }
     );
 

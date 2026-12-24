@@ -566,8 +566,15 @@ impl PreprocessedCircuit {
             triple_xor,
             m31_to_u32,
             blake_g_gate,
+            u32_add,
+            sha256_schedule,
+            sha256_rounds,
             output,
         } = circuit;
+        assert!(
+            u32_add.is_empty() && sha256_schedule.is_empty() && sha256_rounds.is_empty(),
+            "U32Add and SHA-256 gates have no preprocessed columns yet"
+        );
 
         // Add Eq columns.
         add_eq_to_preprocessed_trace(eq, &mut pp_trace);
