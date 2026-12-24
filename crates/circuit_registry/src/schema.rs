@@ -13,6 +13,10 @@ use stwo::core::fri::FriParams;
 use stwo_cairo_common::prover_params::ProverParameters;
 
 /// The padded log sizes of the components that circuits are padded to a shared target on.
+///
+/// An optional SHA-256 component is `None` when absent (0 rows, see [`ComponentSizes`]). The JSON
+/// omits an absent component's field and reads a missing one as absent, so a registry of circuits
+/// without SHA-256 gates is the same as before the SHA-256 components existed.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct LogSizes {
     pub eq: u32,
@@ -20,26 +24,29 @@ pub struct LogSizes {
     pub m31_to_u32: u32,
     pub triple_xor: u32,
     pub blake_g_gate: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub u32_add: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256_schedule: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256_rounds: Option<u32>,
 }
 
 impl LogSizes {
     pub fn of(padded: &ComponentSizes) -> Self {
-        let log_sizes = LogSizes {
+        LogSizes {
             eq: log_size(padded.eq),
             qm31_ops: log_size(padded.qm31_ops),
             m31_to_u32: log_size(padded.m31_to_u32),
             triple_xor: log_size(padded.triple_xor),
             blake_g_gate: log_size(padded.blake_g_gate),
-        };
-        // The SHA-256 components have no `ComponentId` yet; they are registered later in the stack.
-        assert_eq!(
-            [padded.u32_add, padded.sha256_schedule, padded.sha256_rounds],
-            [0; 3],
-            "the SHA-256 components are not registered yet"
-        );
-        log_sizes
+            u32_add: optional_log_size(padded.u32_add),
+            sha256_schedule: optional_log_size(padded.sha256_schedule),
+            sha256_rounds: optional_log_size(padded.sha256_rounds),
+        }
     }
 
+    /// The padded sizes: 0 rows for an absent SHA-256 component.
     pub fn to_component_sizes(&self) -> ComponentSizes {
         ComponentSizes {
             eq: 1 << self.eq,
@@ -47,9 +54,9 @@ impl LogSizes {
             m31_to_u32: 1 << self.m31_to_u32,
             triple_xor: 1 << self.triple_xor,
             blake_g_gate: 1 << self.blake_g_gate,
-            u32_add: 0,
-            sha256_schedule: 0,
-            sha256_rounds: 0,
+            u32_add: optional_size(self.u32_add),
+            sha256_schedule: optional_size(self.sha256_schedule),
+            sha256_rounds: optional_size(self.sha256_rounds),
         }
     }
 }
@@ -60,6 +67,16 @@ fn log_size(size: usize) -> u32 {
         "Trying to convert size {size} to log size, but it is not a power of two"
     );
     size.ilog2()
+}
+
+/// The log size of an optional component of `size` padded rows, `None` if it is absent (0 rows).
+fn optional_log_size(size: usize) -> Option<u32> {
+    (size != 0).then(|| log_size(size))
+}
+
+/// The inverse of [`optional_log_size`].
+fn optional_size(log_size: Option<u32>) -> usize {
+    log_size.map_or(0, |log_size| 1 << log_size)
 }
 
 /// A proof configuration: the (circuit-prover) FRI config and padded component log sizes a circuit
@@ -187,6 +204,8 @@ pub struct CircuitRegistry {
 
 #[cfg(test)]
 mod tests {
+    use circuit_verifier::circuit_components::ComponentId;
+
     use super::*;
 
     /// A registry config converts to a [`CircuitConfig`] and back unchanged.
@@ -207,11 +226,107 @@ mod tests {
                 m31_to_u32: 18,
                 triple_xor: 17,
                 blake_g_gate: 21,
+                u32_add: None,
+                sha256_schedule: None,
+                sha256_rounds: None,
             },
         };
         let circuit_config = config.circuit_config();
         assert_eq!(circuit_config.fri_params, config.fri_params);
         assert_eq!(circuit_config.component_log_sizes.to_padded_sizes(), config.target_sizes());
         assert_eq!(CircuitProofConfig::from(&circuit_config), config);
+
+        // With SHA-256 components present, they are part of the component set.
+        let config = CircuitProofConfig {
+            component_log_sizes: LogSizes {
+                u32_add: Some(4),
+                sha256_rounds: Some(8),
+                ..config.component_log_sizes
+            },
+            ..config
+        };
+        let circuit_config = config.circuit_config();
+        let component_log_sizes = &circuit_config.component_log_sizes;
+        assert_eq!(component_log_sizes.get(ComponentId::U32Add), Some(4));
+        assert!(!component_log_sizes.contains(ComponentId::Sha256Schedule));
+        assert_eq!(component_log_sizes.get(ComponentId::Sha256Rounds), Some(8));
+        assert_eq!(component_log_sizes.to_padded_sizes(), config.target_sizes());
+        assert_eq!(CircuitProofConfig::from(&circuit_config), config);
+    }
+
+    /// The padded sizes of a circuit without SHA-256 gates.
+    fn padded_without_sha256() -> ComponentSizes {
+        ComponentSizes {
+            eq: 16,
+            qm31_ops: 1 << 10,
+            m31_to_u32: 16,
+            triple_xor: 32,
+            blake_g_gate: 16,
+            ..ComponentSizes::ZERO
+        }
+    }
+
+    /// The log sizes of [`padded_without_sha256`].
+    fn log_sizes_without_sha256() -> LogSizes {
+        LogSizes {
+            eq: 4,
+            qm31_ops: 10,
+            m31_to_u32: 4,
+            triple_xor: 5,
+            blake_g_gate: 4,
+            u32_add: None,
+            sha256_schedule: None,
+            sha256_rounds: None,
+        }
+    }
+
+    /// The `LogSizes` JSON of a registry written before the SHA-256 components existed.
+    const PRE_SHA256_JSON: &str =
+        r#"{"eq":4,"qm31_ops":10,"m31_to_u32":4,"triple_xor":5,"blake_g_gate":4}"#;
+
+    #[test]
+    fn test_absent_sha256_components_round_trip() {
+        let padded = padded_without_sha256();
+        let log_sizes = LogSizes::of(&padded);
+        assert_eq!(log_sizes, log_sizes_without_sha256());
+        assert_eq!(log_sizes.to_component_sizes(), padded);
+    }
+
+    /// Absent components are omitted from the JSON, so a registry without SHA-256 gates serializes
+    /// exactly as before, and a pre-existing JSON parses with them absent.
+    #[test]
+    fn test_absent_fields_are_omitted_from_json() {
+        assert_eq!(serde_json::to_string(&log_sizes_without_sha256()).unwrap(), PRE_SHA256_JSON);
+        let parsed: LogSizes = serde_json::from_str(PRE_SHA256_JSON).unwrap();
+        assert_eq!(parsed, log_sizes_without_sha256());
+        assert_eq!(parsed.to_component_sizes(), padded_without_sha256());
+    }
+
+    /// Present SHA-256 components round-trip through `of`, `to_component_sizes` and the JSON.
+    #[test]
+    fn test_present_sha256_components_round_trip() {
+        let padded = ComponentSizes {
+            u32_add: 16,
+            sha256_schedule: 1 << 6,
+            sha256_rounds: 1 << 8,
+            ..padded_without_sha256()
+        };
+        let log_sizes = LogSizes::of(&padded);
+        assert_eq!(
+            log_sizes,
+            LogSizes {
+                u32_add: Some(4),
+                sha256_schedule: Some(6),
+                sha256_rounds: Some(8),
+                ..log_sizes_without_sha256()
+            }
+        );
+        assert_eq!(log_sizes.to_component_sizes(), padded);
+        let json = serde_json::to_string(&log_sizes).unwrap();
+        assert_eq!(
+            json,
+            r#"{"eq":4,"qm31_ops":10,"m31_to_u32":4,"triple_xor":5,"blake_g_gate":4,"u32_add":4,"sha256_schedule":6,"sha256_rounds":8}"#
+        );
+        assert_eq!(serde_json::from_str::<LogSizes>(&json).unwrap(), log_sizes);
     }
 }

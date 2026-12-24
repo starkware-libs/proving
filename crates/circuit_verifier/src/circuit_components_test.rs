@@ -1,6 +1,7 @@
 use circuit_common::finalize::ComponentSizes;
 use circuit_common::preprocessed::layout_from_component_sizes;
 use circuits::ivalue::NoValue;
+use itertools::Itertools;
 
 use super::*;
 
@@ -9,9 +10,21 @@ fn test_all_is_in_canonical_order() {
     assert!(ComponentId::ALL.is_sorted());
 }
 
+/// Exactly the three SHA-256 components are optional, appended after the eleven components every
+/// circuit has; none of them has a fixed size.
 #[test]
-fn test_no_component_is_optional() {
-    assert!(ComponentId::ALL.iter().all(|id| !id.is_optional()));
+fn test_only_sha256_components_are_optional() {
+    assert_eq!(N_COMPONENTS, 14);
+    assert_eq!(
+        ComponentId::ALL.map(ComponentId::name)[11..],
+        ["u_32_add", "sha_256_schedule", "sha_256_rounds"]
+    );
+    let optional = ComponentId::ALL.into_iter().filter(|id| id.is_optional()).collect_vec();
+    assert_eq!(
+        optional,
+        [ComponentId::U32Add, ComponentId::Sha256Schedule, ComponentId::Sha256Rounds]
+    );
+    assert!(optional.iter().all(|id| id.fixed_log_size().is_none()));
 }
 
 /// Each component's evaluator is the one named after it.
@@ -35,6 +48,9 @@ fn test_fixed_log_size_matches_evaluator() {
             ComponentId::M31ToU32 => 6,
             ComponentId::TripleXor => 7,
             ComponentId::BlakeGGate => 8,
+            ComponentId::U32Add => 9,
+            ComponentId::Sha256Schedule => 10,
+            ComponentId::Sha256Rounds => 11,
             _ => return None,
         };
         Some(base + shift)
@@ -47,9 +63,9 @@ fn test_fixed_log_size_matches_evaluator() {
             m31_to_u32: size(ComponentId::M31ToU32),
             triple_xor: size(ComponentId::TripleXor),
             blake_g_gate: size(ComponentId::BlakeGGate),
-            u32_add: 0,
-            sha256_schedule: 0,
-            sha256_rounds: 0,
+            u32_add: size(ComponentId::U32Add),
+            sha256_schedule: size(ComponentId::Sha256Schedule),
+            sha256_rounds: size(ComponentId::Sha256Rounds),
         }
     };
     let (small, large) =

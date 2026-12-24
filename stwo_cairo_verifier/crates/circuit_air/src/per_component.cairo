@@ -1,5 +1,7 @@
 use crate::components::*;
 
+/// The number of circuit components the Cairo verifier knows: the mandatory ones,
+/// `CAIRO_N_COMPONENTS` of the `circuit-cairo-serialize` crate.
 pub const N_COMPONENTS: usize = 11;
 
 /// Holds one `T` per circuit component, in the committed component order — the order in which the

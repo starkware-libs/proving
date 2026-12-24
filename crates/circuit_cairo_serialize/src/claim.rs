@@ -13,7 +13,7 @@
 //! these types can round-trip in tests.
 
 use circuit_verifier::circuit_claim::{CircuitClaim, CircuitInteractionClaim};
-use circuit_verifier::circuit_components::{ComponentId, N_COMPONENTS};
+use circuit_verifier::circuit_components::{ComponentId, N_MANDATORY_COMPONENTS};
 use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
@@ -41,14 +41,19 @@ impl CairoCircuitClaim {
     }
 }
 
+/// The number of components the Cairo circuit verifier knows: the mandatory ones, the first
+/// `CAIRO_N_COMPONENTS` in `ComponentId` order. The Cairo verifier supports no optional component
+/// (SHA-256), so a proof it accepts has none present.
+pub const CAIRO_N_COMPONENTS: usize = N_MANDATORY_COMPONENTS;
+
 /// Mirror of Cairo `CircuitInteractionClaim`.
 ///
-/// Holds the per-component claimed sums in `ComponentId` order — the same order in
-/// which `CircuitInteractionClaim` stores them. A `[QM31; N_COMPONENTS]` serializes via Cairo
-/// `Serde` as the bare concatenation of its elements (no length prefix).
+/// Holds the claimed sums of the Cairo verifier's components in `ComponentId` order — the same
+/// order in which `CircuitInteractionClaim` stores them. A `[QM31; CAIRO_N_COMPONENTS]` serializes
+/// via Cairo `Serde` as the bare concatenation of its elements (no length prefix).
 #[derive(Clone, Debug, PartialEq, Eq, CairoSerialize, CairoDeserialize)]
 pub struct CairoCircuitInteractionClaim {
-    pub claimed_sums: [QM31; N_COMPONENTS],
+    pub claimed_sums: [QM31; CAIRO_N_COMPONENTS],
 }
 
 impl CairoCircuitInteractionClaim {
@@ -59,12 +64,12 @@ impl CairoCircuitInteractionClaim {
         component_log_sizes: &ComponentLogSizes,
     ) -> Self {
         let CircuitInteractionClaim { claimed_sums } = interaction_claim;
+        // Every mandatory id is present, so the ids are the first `CAIRO_N_COMPONENTS` of
+        // `ComponentId::ALL` iff no optional component is present.
         assert!(
-            component_log_sizes.ids().all(|id| !id.is_optional()),
+            component_log_sizes.ids().eq(ComponentId::ALL[..CAIRO_N_COMPONENTS].iter().copied()),
             "the Cairo verifier does not support optional components"
         );
-        // With no optional component, the ids are exactly the mandatory ones: `ComponentId::ALL`.
-        assert!(component_log_sizes.ids().eq(ComponentId::ALL));
 
         Self {
             claimed_sums: claimed_sums

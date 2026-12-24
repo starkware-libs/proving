@@ -3,8 +3,9 @@ use circuits_stark_verifier::constraint_eval::CircuitEval;
 
 use crate::components::eq::CircuitEqComponent;
 use crate::components::{
-    blake_g_gate, m_31_to_u_32, qm_31_ops, range_check_16, triple_xor, verify_bitwise_xor_4,
-    verify_bitwise_xor_7, verify_bitwise_xor_8, verify_bitwise_xor_9, verify_bitwise_xor_12,
+    blake_g_gate, m_31_to_u_32, qm_31_ops, range_check_16, sha_256_rounds, sha_256_schedule,
+    triple_xor, u_32_add, verify_bitwise_xor_4, verify_bitwise_xor_7, verify_bitwise_xor_8,
+    verify_bitwise_xor_9, verify_bitwise_xor_12,
 };
 
 #[cfg(test)]
@@ -49,10 +50,14 @@ define_component_list! {
     VerifyBitwiseXor7 => verify_bitwise_xor_7,
     VerifyBitwiseXor9 => verify_bitwise_xor_9,
     RangeCheck16 => range_check_16,
+    U32Add => u_32_add,
+    Sha256Schedule => sha_256_schedule,
+    Sha256Rounds => sha_256_rounds,
 }
 
 impl ComponentId {
-    /// Whether the component may be absent from a circuit. Every current component is mandatory.
+    /// Whether the component may be absent from a circuit: the SHA-256 components, which a circuit
+    /// without SHA-256 gates does not have. Every other component is mandatory.
     pub const fn is_optional(self) -> bool {
         match self {
             Self::Eq
@@ -66,6 +71,7 @@ impl ComponentId {
             | Self::VerifyBitwiseXor7
             | Self::VerifyBitwiseXor9
             | Self::RangeCheck16 => false,
+            Self::U32Add | Self::Sha256Schedule | Self::Sha256Rounds => true,
         }
     }
 
@@ -73,7 +79,14 @@ impl ComponentId {
     /// or `None` for a component sized by the circuit's gates.
     pub const fn fixed_log_size(self) -> Option<u32> {
         match self {
-            Self::Eq | Self::Qm31Ops | Self::TripleXor | Self::M31ToU32 | Self::BlakeGGate => None,
+            Self::Eq
+            | Self::Qm31Ops
+            | Self::TripleXor
+            | Self::M31ToU32
+            | Self::BlakeGGate
+            | Self::U32Add
+            | Self::Sha256Schedule
+            | Self::Sha256Rounds => None,
             Self::VerifyBitwiseXor8 => Some(16),
             Self::VerifyBitwiseXor12 => Some(verify_bitwise_xor_12::LOG_SIZE),
             Self::VerifyBitwiseXor4 => Some(8),
@@ -97,6 +110,9 @@ impl ComponentId {
             Self::VerifyBitwiseXor7 => Box::new(verify_bitwise_xor_7::Component {}),
             Self::VerifyBitwiseXor9 => Box::new(verify_bitwise_xor_9::Component {}),
             Self::RangeCheck16 => Box::new(range_check_16::Component {}),
+            Self::U32Add => Box::new(u_32_add::Component {}),
+            Self::Sha256Schedule => Box::new(sha_256_schedule::Component {}),
+            Self::Sha256Rounds => Box::new(sha_256_rounds::Component {}),
         }
     }
 }

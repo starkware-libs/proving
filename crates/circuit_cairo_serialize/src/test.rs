@@ -5,6 +5,9 @@
 //! and asserts the result equals the original.
 
 use circuit_prover::prover::CircuitProver;
+use circuit_verifier::circuit_claim::CircuitInteractionClaim;
+use circuit_verifier::circuit_components::ComponentId;
+use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use circuits::context::Context;
 use circuits::hash::HashValue;
 use circuits::ivalue::qm31_from_u32s;
@@ -23,7 +26,7 @@ use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleChannel;
 use stwo::prover::backend::simd::SimdBackend;
 use stwo_cairo_serialize::{CairoDeserialize, CairoSerialize};
 
-use crate::claim::{CairoCircuitClaim, CairoCircuitInteractionClaim};
+use crate::claim::{CAIRO_N_COMPONENTS, CairoCircuitClaim, CairoCircuitInteractionClaim};
 use crate::proof::{CairoCircuitProof, CairoStarkProof, prepare_circuit_proof_for_cairo_verifier};
 
 impl<H: MerkleHasherLifted> CairoCircuitProof<H>
@@ -156,4 +159,27 @@ fn test_serialize_deserialize_claim_and_interaction_claim() {
     let interaction_back = CairoCircuitInteractionClaim::deserialize(&mut iter);
     assert!(iter.next().is_none());
     assert_eq!(interaction, interaction_back);
+}
+
+/// The Cairo verifier's components are exactly the mandatory ones, in canonical order.
+#[test]
+fn test_cairo_components_are_the_mandatory_ones() {
+    let mandatory = ComponentId::ALL.into_iter().filter(|id| !id.is_optional()).collect::<Vec<_>>();
+    assert_eq!(mandatory, ComponentId::ALL[..CAIRO_N_COMPONENTS]);
+}
+
+/// The Cairo verifier supports no optional component: a claim with one present is rejected.
+#[test]
+#[should_panic(expected = "the Cairo verifier does not support optional components")]
+fn test_cairo_interaction_claim_rejects_optional_component() {
+    let component_log_sizes = ComponentLogSizes::new(
+        ComponentId::ALL
+            .into_iter()
+            .filter(|id| !id.is_optional() || *id == ComponentId::U32Add)
+            .map(|id| (id, 16))
+            .collect(),
+    );
+    let interaction_claim =
+        CircuitInteractionClaim { claimed_sums: vec![QM31::zero(); component_log_sizes.len()] };
+    CairoCircuitInteractionClaim::new(&interaction_claim, &component_log_sizes);
 }

@@ -35,31 +35,31 @@ impl ComponentLogSizes {
 
     /// The component set of a circuit whose components are padded to `padded_sizes` (powers of
     /// two): the sized components take their log sizes from `padded_sizes`, the components of
-    /// fixed size from [`ComponentId::fixed_log_size`].
+    /// fixed size from [`ComponentId::fixed_log_size`]. An optional component is present iff its
+    /// padded size is non-zero.
     pub fn from_padded_sizes(padded_sizes: &ComponentSizes) -> Self {
-        // The SHA-256 components have no `ComponentId` yet; they are registered later in the stack.
-        assert_eq!(
-            [padded_sizes.u32_add, padded_sizes.sha256_schedule, padded_sizes.sha256_rounds],
-            [0; 3],
-            "the SHA-256 components are not registered yet"
-        );
         let mut padded_sizes = padded_sizes.clone();
         Self::new(
             ComponentId::ALL
                 .into_iter()
-                .map(|id| {
-                    let log_size = id.fixed_log_size().unwrap_or_else(|| {
-                        let size = *padded_size_mut(&mut padded_sizes, id);
-                        assert!(size.is_power_of_two(), "padded size {size} is not a power of two");
-                        size.ilog2()
-                    });
-                    (id, log_size)
+                .filter_map(|id| {
+                    if let Some(log_size) = id.fixed_log_size() {
+                        return Some((id, log_size));
+                    }
+                    let size = *padded_size_mut(&mut padded_sizes, id);
+                    // An optional component with no rows is absent.
+                    if size == 0 && id.is_optional() {
+                        return None;
+                    }
+                    assert!(size.is_power_of_two(), "padded size {size} is not a power of two");
+                    Some((id, size.ilog2()))
                 })
                 .collect(),
         )
     }
 
-    /// The padded sizes of the sized components, the inverse of [`Self::from_padded_sizes`].
+    /// The padded sizes of the sized components, the inverse of [`Self::from_padded_sizes`]: 0
+    /// rows for an absent optional component.
     pub fn to_padded_sizes(&self) -> ComponentSizes {
         let mut padded_sizes = ComponentSizes::default();
         for (id, log_size) in self.iter().filter(|(id, _)| id.fixed_log_size().is_none()) {
@@ -118,6 +118,9 @@ fn padded_size_mut(padded_sizes: &mut ComponentSizes, id: ComponentId) -> &mut u
         ComponentId::TripleXor => &mut padded_sizes.triple_xor,
         ComponentId::M31ToU32 => &mut padded_sizes.m31_to_u32,
         ComponentId::BlakeGGate => &mut padded_sizes.blake_g_gate,
+        ComponentId::U32Add => &mut padded_sizes.u32_add,
+        ComponentId::Sha256Schedule => &mut padded_sizes.sha256_schedule,
+        ComponentId::Sha256Rounds => &mut padded_sizes.sha256_rounds,
         ComponentId::VerifyBitwiseXor8
         | ComponentId::VerifyBitwiseXor12
         | ComponentId::VerifyBitwiseXor4

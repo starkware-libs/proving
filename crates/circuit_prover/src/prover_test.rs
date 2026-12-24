@@ -3,6 +3,7 @@ use circuit_common::preprocessed::PreprocessedCircuit;
 use circuit_verifier::circuit_claim::{
     CircuitInteractionElements, column_log_sizes_per_tree, logup_sum,
 };
+use circuit_verifier::circuit_components::ComponentId;
 use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use circuit_verifier::statement::INTERACTION_POW_BITS;
 use circuit_verifier::verify::{CircuitConfig, verify_circuit};
@@ -12,10 +13,12 @@ use circuits::eval;
 use circuits::hash::HashValue;
 use circuits::ivalue::{IValue, qm31_from_u32s};
 use circuits::ops::{Guess, guess, permute};
+use circuits::sha256::u32_add;
 use circuits::test_utils::guess_m31_from_u32;
 use circuits::utils::le_u32s_from_bytes;
 use circuits::wrappers::{M31Wrapper, U32Wrapper};
 use expect_test::expect;
+use itertools::Itertools;
 use num_traits::{One, Zero};
 use stwo::core::channel::{Channel, MerkleChannel};
 use stwo::core::fields::qm31::QM31;
@@ -427,4 +430,47 @@ fn test_pad_context() {
     let qm31_ops = circuit.n_qm31_ops_rows();
     assert!(qm31_ops.is_power_of_two());
     context.validate_circuit();
+}
+
+/// A circuit without SHA-256 gates declares the eleven mandatory components only: its proof
+/// has a claimed sum and trace and interaction columns for those eleven, and none for the absent
+/// SHA-256 components.
+#[test]
+fn test_circuit_without_sha256_has_the_eleven_mandatory_components() {
+    let mut context = build_fibonacci_context().finalize(false);
+    let prover = CircuitProver::<Blake2sMerkleChannel>::new(&mut context, FriParams::test_params());
+    let component_log_sizes = &prover.circuit_config().component_log_sizes;
+    let mandatory = ComponentId::ALL.into_iter().filter(|id| !id.is_optional()).collect_vec();
+    assert_eq!(mandatory.len(), 11);
+    assert!(component_log_sizes.ids().eq(mandatory.iter().copied()));
+
+    let circuit_proof = prover.prove_circuit(context.values()).unwrap();
+    assert_eq!(circuit_proof.interaction_claim.claimed_sums.len(), 11);
+    let evaluators = mandatory.iter().map(|id| id.evaluator::<QM31>()).collect_vec();
+    let sampled_values = &circuit_proof.stark_proof.proof.sampled_values;
+    assert_eq!(
+        sampled_values[1].len(),
+        evaluators.iter().map(|e| e.trace_columns()).sum::<usize>()
+    );
+    assert_eq!(
+        sampled_values[2].len(),
+        evaluators.iter().map(|e| e.interaction_columns()).sum::<usize>()
+    );
+}
+
+/// Proving a circuit with a SHA-256 gate fails loudly until its witness generation exists: the
+/// component is in the circuit's declared component set, and `write_trace` refuses it.
+#[test]
+#[should_panic(expected = "no SHA-256 witness generation yet")]
+fn test_prove_sha256_gate_panics() {
+    let mut context = Context::<QM31>::new();
+    let a = U32Wrapper::const_u32(&mut context, 0x89abcdef);
+    let b = U32Wrapper::const_u32(&mut context, 0x76543210);
+    let sum = u32_add(&mut context, a, b);
+    set_digest_outputs(&mut context, &[sum]);
+    let mut context = context.finalize(false);
+    let prover = CircuitProver::<Blake2sMerkleChannel>::new(&mut context, FriParams::test_params());
+    assert!(prover.circuit_config().component_log_sizes.contains(ComponentId::U32Add));
+
+    let _ = prover.prove_circuit(context.values());
 }

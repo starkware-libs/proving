@@ -18,15 +18,17 @@ const LOG_SIZES: [[u32; 5]; 3] = [[4, 5, 6, 7, 4], [18, 21, 18, 17, 21], [23, 24
 fn test_from_padded_sizes() {
     let component_log_sizes =
         ComponentLogSizes::from_padded_sizes(&padded_sizes([18, 21, 17, 19, 20]));
-    assert!(component_log_sizes.ids().eq(ComponentId::ALL));
-    assert_eq!(component_log_sizes.len(), ComponentId::ALL.len());
+    // Without SHA-256 sizes, exactly the mandatory components are present.
+    let mandatory = ComponentId::ALL.into_iter().filter(|id| !id.is_optional());
+    assert!(component_log_sizes.ids().eq(mandatory.clone()));
+    assert_eq!(component_log_sizes.len(), mandatory.count());
     assert_eq!(component_log_sizes.get(ComponentId::Eq), Some(18));
     assert_eq!(component_log_sizes.get(ComponentId::Qm31Ops), Some(21));
     assert_eq!(component_log_sizes.get(ComponentId::M31ToU32), Some(17));
     assert_eq!(component_log_sizes.get(ComponentId::TripleXor), Some(19));
     assert_eq!(component_log_sizes.get(ComponentId::BlakeGGate), Some(20));
     for id in ComponentId::ALL {
-        assert!(component_log_sizes.contains(id));
+        assert_eq!(component_log_sizes.contains(id), !id.is_optional());
         if let Some(fixed_log_size) = id.fixed_log_size() {
             assert_eq!(component_log_sizes.get(id), Some(fixed_log_size));
         }
@@ -40,11 +42,52 @@ fn test_from_padded_sizes() {
     );
 }
 
+/// An optional component is present iff its padded size is non-zero, with the log size of that
+/// size.
+#[test]
+fn test_from_padded_sizes_optional_components() {
+    for (u32_add, sha256_schedule, sha256_rounds) in
+        [(0, 0, 0), (16, 0, 0), (0, 64, 256), (16, 64, 256)]
+    {
+        let sizes = ComponentSizes {
+            u32_add,
+            sha256_schedule,
+            sha256_rounds,
+            ..padded_sizes([18, 21, 17, 19, 20])
+        };
+        let component_log_sizes = ComponentLogSizes::from_padded_sizes(&sizes);
+        for (id, size) in [
+            (ComponentId::U32Add, u32_add),
+            (ComponentId::Sha256Schedule, sha256_schedule),
+            (ComponentId::Sha256Rounds, sha256_rounds),
+        ] {
+            let expected = (size != 0).then(|| size.ilog2());
+            assert_eq!(component_log_sizes.get(id), expected, "{}", id.name());
+        }
+        assert!(
+            component_log_sizes
+                .ids()
+                .eq(ComponentId::ALL.into_iter().filter(|id| component_log_sizes.contains(*id)))
+        );
+        assert_eq!(component_log_sizes.to_padded_sizes(), sizes);
+    }
+}
+
 #[test]
 fn test_padded_sizes_round_trip() {
     for log_sizes in LOG_SIZES {
         let sizes = padded_sizes(log_sizes);
         assert_eq!(ComponentLogSizes::from_padded_sizes(&sizes).to_padded_sizes(), sizes);
+        let with_sha256 = ComponentSizes {
+            u32_add: 1 << log_sizes[0],
+            sha256_schedule: 1 << log_sizes[1],
+            sha256_rounds: 1 << log_sizes[2],
+            ..sizes
+        };
+        assert_eq!(
+            ComponentLogSizes::from_padded_sizes(&with_sha256).to_padded_sizes(),
+            with_sha256
+        );
     }
 }
 

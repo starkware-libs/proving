@@ -10,6 +10,7 @@ use circuit_verifier::circuit_components::{ComponentId, N_COMPONENTS};
 use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use circuits::context::OUTPUT_START;
 use circuits::ivalue::IValue;
+use itertools::zip_eq;
 use rayon::scope;
 use stwo::core::channel::MerkleChannel;
 use stwo::core::fields::qm31::QM31;
@@ -47,6 +48,10 @@ where
     SimdBackend: BackendForChannel<MC>,
 {
     let preprocessed_trace_ref = preprocessed_trace.as_ref();
+    assert!(
+        component_log_sizes.ids().all(|id| !id.is_optional()),
+        "no SHA-256 witness generation yet"
+    );
 
     // Parent scope: eq/qm31_ops traces run as spawns alongside everything else.
     let mut eq_result = MaybeUninit::uninit();
@@ -352,6 +357,7 @@ where
         verify_bitwise_xor_7_result,
         verify_bitwise_xor_9_result,
         range_check_16_result,
+        ..,
     ] = results.each_mut();
     scope(|s| {
         let CircuitInteractionClaimGenerator {
@@ -442,9 +448,18 @@ where
     });
 
     // Commit the interaction columns and collect the claimed sums, in canonical order.
-    assert!(component_log_sizes.ids().eq(ComponentId::ALL));
-    let mut claimed_sums = Vec::with_capacity(results.len());
-    for result in results {
+    // No optional component has an interaction trace yet (no SHA-256 witness generation yet), so
+    // the components are exactly the mandatory ones.
+    assert!(
+        component_log_sizes.ids().eq(ComponentId::ALL.into_iter().filter(|id| !id.is_optional()))
+    );
+    // An absent component's slot stays `None`.
+    let mut claimed_sums = Vec::with_capacity(component_log_sizes.len());
+    for (id, result) in zip_eq(ComponentId::ALL, results) {
+        if !component_log_sizes.contains(id) {
+            assert!(result.is_none(), "absent component {} has an interaction trace", id.name());
+            continue;
+        }
         let (polys, claimed_sum) = result.expect("every interaction trace is written");
         tree_builder.extend_polys(polys);
         claimed_sums.push(claimed_sum);

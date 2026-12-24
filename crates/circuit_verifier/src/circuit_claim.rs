@@ -13,6 +13,10 @@ use stwo_constraint_framework::Relation;
 use crate::component_log_sizes::ComponentLogSizes;
 use crate::relations::{CommonLookupElements, GATE_RELATION_ID};
 
+#[cfg(test)]
+#[path = "circuit_claim_test.rs"]
+mod test;
+
 pub type ComponentLogSize = u32;
 pub type ClaimedSum = QM31;
 
