@@ -1,21 +1,33 @@
+use std::any::Any;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use circuit_cairo_verifier::test_utils::privacy_pcs_config;
 use circuit_common::finalize::{ComponentSizes, pad_to_targets};
 use circuit_common::preprocessed::PreprocessedCircuit;
+use circuit_verifier::circuit_components::ComponentId;
+use circuit_verifier::circuit_proof::CircuitProof;
+use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use circuit_verifier::multiverifier::{
     SharedConfig, build_multiverifier_context_from_shared_config, shared_config,
 };
 pub use circuit_verifier::test_utils::native_blake_u32s;
-use circuit_verifier::verify::CircuitConfig;
-use circuits::context::FinalizedContext;
-use circuits::ivalue::NoValue;
-use circuits::utils::le_u32s_from_bytes;
+use circuit_verifier::verify::{CircuitConfig, CircuitPublicData, verify_circuit};
+use circuits::context::{Context, FinalizedContext};
+use circuits::ivalue::{IValue, NoValue};
+use circuits::ops::Guess;
+use circuits::sha256::sha256_u32s;
+use circuits::utils::{le_u32s_from_bytes, pack_be_u32s};
 use circuits_stark_verifier::order_hash_map::OrderedHashMap;
+use circuits_stark_verifier::proof::Proof;
+use stwo::core::fields::qm31::QM31;
+use stwo::core::fri::FriParams;
 use stwo::core::pcs::PcsConfig;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
-use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
+use stwo::core::vcs_lifted::blake2_merkle::{Blake2sMerkleChannel, Blake2sMerkleHasher};
 use stwo_constraint_framework::preprocessed_columns::PreProcessedColumnId;
 
 use crate::circuit_hash::compute_circuit_hash;
+use crate::prover::{CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 
 // Shared test fixtures: config constants, target padding sizes, and helpers used by the
 // multiverifier test modules (`verify_test` and `backward_compatibility_test`).
@@ -162,6 +174,102 @@ pub fn get_preprocessed_multiverifier_from_circuit(
     let preprocessed_multiverifier_circuit =
         PreprocessedCircuit::preprocess_circuit(&mut multiverifier_context);
     (preprocessed_multiverifier_circuit, multiverifier_context)
+}
+
+/// `sha256_u32s` of `message`, whose big-endian words are guessed (a partial last word padded with
+/// zero low bytes, which `sha256_u32s` ignores), with the digest as the circuit output.
+pub fn build_sha256_context(message: &[u8]) -> Context<QM31> {
+    let mut context = Context::<QM31>::new();
+    let words: Vec<_> = pack_be_u32s(message)
+        .into_iter()
+        .map(|word| QM31::pack_u32(word).guess(&mut context))
+        .collect();
+    let digest = sha256_u32s(&mut context, &words, message.len());
+    context.set_outputs(&digest);
+    context
+}
+
+/// The preprocessed-trace Merkle root (`commitments[0]`) of a `CircuitProof`, as `[u32; 8]`.
+pub fn preprocessed_root_from_proof(circuit_proof: &CircuitProof<Blake2sMerkleHasher>) -> [u32; 8] {
+    let hash: Blake2sHash = circuit_proof.stark_proof.proof.commitments[0];
+    le_u32s_from_bytes(hash.0)
+}
+
+/// Proves `context` under `FriParams::test_params()` and returns its prover's config, the proof's
+/// preprocessed root, and the proof and public data in the circuit verifier's format.
+pub fn prove_for_circuit_verifier(
+    mut context: FinalizedContext<QM31>,
+) -> (CircuitConfig, [u32; 8], Proof<QM31>, CircuitPublicData<QM31>) {
+    let prover = CircuitProver::<Blake2sMerkleChannel>::new(&mut context, FriParams::test_params());
+    let circuit_proof = prover.prove_circuit(context.values()).unwrap();
+    let preprocessed_root = preprocessed_root_from_proof(&circuit_proof);
+    let circuit_config = prover.circuit_config().clone();
+    let (proof, public_data) =
+        prepare_circuit_proof_for_circuit_verifier(circuit_proof, &circuit_config);
+    (circuit_config, preprocessed_root, proof, public_data)
+}
+
+/// `circuit_config` with component `id` declared with `log_size` instead (absent if `None`),
+/// everything else unchanged.
+pub fn with_component(
+    circuit_config: &CircuitConfig,
+    id: ComponentId,
+    log_size: Option<u32>,
+) -> CircuitConfig {
+    let component_log_sizes = ComponentLogSizes::new(
+        ComponentId::ALL
+            .into_iter()
+            .filter_map(|other| {
+                let other_log_size = if other == id {
+                    log_size
+                } else {
+                    circuit_config.component_log_sizes.get(other)
+                };
+                other_log_size.map(|log_size| (other, log_size))
+            })
+            .collect(),
+    );
+    CircuitConfig { fri_params: circuit_config.fri_params, component_log_sizes }
+}
+
+/// The message of a panic payload.
+pub fn panic_message(payload: Box<dyn Any + Send>) -> String {
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| payload.downcast_ref::<&str>().map(|message| message.to_string()))
+        .unwrap_or_default()
+}
+
+/// Asserts that `proof`, a proof under `circuit_config`, is rejected under `wrong_config`, which
+/// declares another number of components, by `Proof::validate_structure`'s check of the number of
+/// claimed sums: the check alone accepts the proof under `circuit_config` and rejects it under
+/// `wrong_config`, and the circuit verifier rejects it on that same check.
+pub fn assert_rejected_by_shape_check(
+    circuit_config: &CircuitConfig,
+    wrong_config: CircuitConfig,
+    preprocessed_root: [u32; 8],
+    proof: Proof<QM31>,
+    public_data: CircuitPublicData<QM31>,
+) {
+    proof.validate_structure(&circuit_config.proof_config());
+    let n_claimed_sums = format!(
+        "left: {}\n right: {}",
+        proof.claimed_sums.len(),
+        wrong_config.proof_config().n_components()
+    );
+    let shape_check =
+        catch_unwind(AssertUnwindSafe(|| proof.validate_structure(&wrong_config.proof_config())));
+    let message = panic_message(shape_check.unwrap_err());
+    assert!(message.contains(&n_claimed_sums), "unexpected panic: {message}");
+
+    let verification = catch_unwind(AssertUnwindSafe(|| {
+        verify_circuit(wrong_config, preprocessed_root.into(), proof, public_data)
+    }));
+    match verification {
+        Ok(_) => panic!("the verifier did not panic on a proof of another shape"),
+        Err(payload) => assert_eq!(panic_message(payload), message),
+    }
 }
 
 #[cfg(test)]

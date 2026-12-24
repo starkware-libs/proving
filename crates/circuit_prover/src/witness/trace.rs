@@ -21,8 +21,8 @@ use stwo::prover::poly::circle::PolyOps;
 use stwo::prover::poly::twiddles::TwiddleTree;
 
 use crate::witness::components::{
-    blake_g_gate, eq, m_31_to_u_32, qm_31_ops, range_check_16, sha256_schedule, triple_xor,
-    u32_add, verify_bitwise_xor_4, verify_bitwise_xor_7, verify_bitwise_xor_8,
+    blake_g_gate, eq, m_31_to_u_32, qm_31_ops, range_check_16, sha256_rounds, sha256_schedule,
+    triple_xor, u32_add, verify_bitwise_xor_4, verify_bitwise_xor_7, verify_bitwise_xor_8,
     verify_bitwise_xor_9, verify_bitwise_xor_12,
 };
 
@@ -49,10 +49,6 @@ where
     SimdBackend: BackendForChannel<MC>,
 {
     let preprocessed_trace_ref = preprocessed_trace.as_ref();
-    assert!(
-        !component_log_sizes.contains(ComponentId::Sha256Rounds),
-        "no sha256_rounds witness generation yet"
-    );
 
     // Parent scope: eq/qm31_ops traces run as spawns alongside everything else. The slots of the
     // optional (SHA-256) components stay `None` when they are absent.
@@ -85,6 +81,9 @@ where
     let mut sha_256_schedule_trace_data = None;
     let mut sha_256_schedule_claim_icg = None;
     let mut sha_256_schedule_polys_result = None;
+    let mut sha_256_rounds_trace_data = None;
+    let mut sha_256_rounds_claim_icg = None;
+    let mut sha_256_rounds_polys_result = None;
     scope(|s| {
         // Eq and qm31_ops traces run for the full duration of the parent scope.
         s.spawn(|_| {
@@ -220,6 +219,13 @@ where
                 sha_256_schedule_trace_data,
                 sha_256_schedule_claim_icg
             );
+            write_optional_trace!(
+                s,
+                ComponentId::Sha256Rounds,
+                sha256_rounds,
+                sha_256_rounds_trace_data,
+                sha_256_rounds_claim_icg
+            );
         });
 
         // SAFETY: The subscope above guarantees triple_xor, m_31_to_u_32, blake_g_gate and the
@@ -242,6 +248,7 @@ where
         });
         interpolate_optional_trace!(s, u_32_add_trace_data, u_32_add_polys_result);
         interpolate_optional_trace!(s, sha_256_schedule_trace_data, sha_256_schedule_polys_result);
+        interpolate_optional_trace!(s, sha_256_rounds_trace_data, sha_256_rounds_polys_result);
         s.spawn(|_| {
             let (trace, _claim, interaction_claim_gen) = verify_bitwise_xor_8_state.write_trace();
             let polys = SimdBackend::interpolate_columns(trace.to_evals(), twiddles);
@@ -313,6 +320,8 @@ where
     let (u_32_add_claim, u_32_add_interaction_claim_gen) = u_32_add_claim_icg.unzip();
     let (sha_256_schedule_claim, sha_256_schedule_interaction_claim_gen) =
         sha_256_schedule_claim_icg.unzip();
+    let (sha_256_rounds_claim, sha_256_rounds_interaction_claim_gen) =
+        sha_256_rounds_claim_icg.unzip();
 
     // The components sized by the circuit have the declared sizes, and an absent optional component
     // has no trace. The table components have the fixed sizes of their generated provers, which
@@ -325,6 +334,7 @@ where
         (ComponentId::BlakeGGate, Some(blake_g_gate_claim.log_size)),
         (ComponentId::U32Add, u_32_add_claim.map(|claim| claim.log_size)),
         (ComponentId::Sha256Schedule, sha_256_schedule_claim.map(|claim| claim.log_size)),
+        (ComponentId::Sha256Rounds, sha_256_rounds_claim.map(|claim| claim.log_size)),
     ] {
         assert_eq!(
             log_size,
@@ -351,7 +361,10 @@ where
         tree_builder.extend_polys(polys);
     }
     // The present optional components' columns, in canonical order.
-    for polys in [u_32_add_polys_result, sha_256_schedule_polys_result].into_iter().flatten() {
+    for polys in [u_32_add_polys_result, sha_256_schedule_polys_result, sha_256_rounds_polys_result]
+        .into_iter()
+        .flatten()
+    {
         tree_builder.extend_polys(polys);
     }
 
@@ -373,6 +386,7 @@ where
             range_check_16: range_check_16_interaction_claim_gen,
             u_32_add: u_32_add_interaction_claim_gen,
             sha_256_schedule: sha_256_schedule_interaction_claim_gen,
+            sha_256_rounds: sha_256_rounds_interaction_claim_gen,
         },
     )
 }
@@ -393,6 +407,8 @@ pub struct CircuitInteractionClaimGenerator {
     pub u_32_add: Option<u32_add::InteractionClaimGenerator>,
     /// `None` when the component is absent.
     pub sha_256_schedule: Option<sha256_schedule::InteractionClaimGenerator>,
+    /// `None` when the component is absent.
+    pub sha_256_rounds: Option<sha256_rounds::InteractionClaimGenerator>,
 }
 
 pub fn write_interaction_trace<MC: MerkleChannel>(
@@ -429,7 +445,7 @@ where
         range_check_16_result,
         u_32_add_result,
         sha_256_schedule_result,
-        ..,
+        sha_256_rounds_result,
     ] = results.each_mut();
     scope(|s| {
         let CircuitInteractionClaimGenerator {
@@ -446,6 +462,7 @@ where
             range_check_16,
             u_32_add,
             sha_256_schedule,
+            sha_256_rounds,
         } = circuit_interaction_claim_generator;
 
         s.spawn(|_| {
@@ -532,6 +549,14 @@ where
                 let (trace, claim) = sha_256_schedule
                     .write_interaction_trace(&interaction_elements.common_lookup_elements);
                 *sha_256_schedule_result =
+                    Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
+            });
+        }
+        if let Some(sha_256_rounds) = sha_256_rounds {
+            s.spawn(|_| {
+                let (trace, claim) = sha_256_rounds
+                    .write_interaction_trace(&interaction_elements.common_lookup_elements);
+                *sha_256_rounds_result =
                     Some((SimdBackend::interpolate_columns(trace, twiddles), claim.claimed_sum));
             });
         }
