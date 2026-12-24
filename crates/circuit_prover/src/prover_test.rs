@@ -7,6 +7,7 @@ use circuit_verifier::circuit_components::ComponentId;
 use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use circuit_verifier::statement::INTERACTION_POW_BITS;
 use circuit_verifier::verify::{CircuitConfig, verify_circuit};
+use circuit_verifier::zk_blinding::add_zk_blinding;
 use circuits::blake::{blake_g_gate, blake2s, m31_to_u32, triple_xor};
 use circuits::context::{Context, FinalizedContext, Var};
 use circuits::eval;
@@ -37,7 +38,9 @@ use stwo::prover::backend::simd::SimdBackend;
 use crate::circuit_air::circuit_components::CircuitComponents;
 use crate::circuit_hash::compute_circuit_hash;
 use crate::prover::{CircuitProof, CircuitProver, prepare_circuit_proof_for_circuit_verifier};
-use crate::test_utils::{build_sha256_context, preprocessed_root_from_proof};
+use crate::test_utils::{
+    build_sha256_context, preprocessed_root_from_proof, prove_for_circuit_verifier,
+};
 // Not a power of 2 so that we can test component padding.
 const N: usize = 1030;
 
@@ -632,4 +635,16 @@ fn test_circuit_without_sha256_has_the_eleven_mandatory_components() {
         sampled_values[2].len(),
         evaluators.iter().map(|e| e.interaction_columns()).sum::<usize>()
     );
+}
+
+/// Proves a blinded circuit with SHA-256 gates and verifies the proof with the circuit verifier.
+#[test]
+fn test_prove_and_circuit_verify_blinded_sha256_context() {
+    let mut context = build_sha256_context(b"abc").finalize(false);
+    add_zk_blinding(&mut context, [7; 32], 1);
+    context.validate_circuit();
+
+    let (circuit_config, preprocessed_root, proof, public_data) =
+        prove_for_circuit_verifier(context);
+    verify_circuit(circuit_config, preprocessed_root.into(), proof, public_data).unwrap();
 }
