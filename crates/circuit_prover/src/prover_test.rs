@@ -13,9 +13,9 @@ use circuits::eval;
 use circuits::hash::HashValue;
 use circuits::ivalue::{IValue, qm31_from_u32s};
 use circuits::ops::{Guess, guess, permute};
-use circuits::sha256::{sha256_schedule, u32_add};
+use circuits::sha256::{sha256_pad, sha256_rounds, sha256_schedule, sha256_schedule_u32, u32_add};
 use circuits::test_utils::guess_m31_from_u32;
-use circuits::utils::le_u32s_from_bytes;
+use circuits::utils::{le_u32s_from_bytes, pack_be_u32s};
 use circuits::wrappers::{M31Wrapper, U32Wrapper};
 use expect_test::expect;
 use itertools::Itertools;
@@ -232,6 +232,37 @@ pub fn build_u32_add_context(n_gates: usize) -> Context<QM31> {
     context
 }
 
+/// The 6 schedule gates of the padded "abc" block (`W[8c .. 8c+16] → W[8c+16 .. 8c+24]` for
+/// `c < 6`, chained through the wires as in a compression) followed by `N_RANDOM_WINDOWS` gates on
+/// random windows, whose outputs are unused. The last "abc" gate's outputs are the digest outputs,
+/// so the words of every gate have the same number of uses.
+pub fn build_sha256_schedule_context() -> Context<QM31> {
+    const N_RANDOM_WINDOWS: usize = 20;
+    let mut context = Context::<QM31>::new();
+
+    let block: [u32; 16] = pack_be_u32s(&sha256_pad(b"abc")).try_into().unwrap();
+    let mut expected_w = block.to_vec();
+    let mut w = block.map(|word| QM31::pack_u32(word).guess(&mut context)).to_vec();
+    for c in 0..6 {
+        let window: [_; 16] = w[8 * c..8 * c + 16].try_into().unwrap();
+        w.extend(sha256_schedule(&mut context, window));
+        expected_w.extend(sha256_schedule_u32(expected_w[8 * c..8 * c + 16].try_into().unwrap()));
+    }
+    let w_values = w.iter().map(|word| context.get(*word.raw()).unpack_u32()).collect::<Vec<_>>();
+    assert_eq!(w_values, expected_w);
+    // FIPS 180-4 example ("abc"): `W[16] = W[0]`, as the other three terms are zero.
+    assert_eq!(w_values[16], 0x61626380);
+    set_digest_outputs(&mut context, &w[56..64]);
+
+    let mut rng = SmallRng::seed_from_u64(0);
+    for _ in 0..N_RANDOM_WINDOWS {
+        let window = std::array::from_fn(|_| QM31::pack_u32(rng.random()).guess(&mut context));
+        sha256_schedule(&mut context, window);
+    }
+
+    context
+}
+
 /// Verifies a [`CircuitProof`] using the stwo verifier. Asserts that the proof is valid
 /// and that the logup sum is zero.
 fn stwo_verify<MC: MerkleChannel>(
@@ -360,6 +391,13 @@ fn test_prove_and_stark_verify_u32_add_context() {
         let circuit_proof = prover.prove_circuit(context.values()).unwrap();
         stwo_verify::<Blake2sMerkleChannel>(circuit_proof, prover.preprocessed_circuit());
     }
+}
+
+#[test]
+fn test_prove_and_stark_verify_sha256_schedule_context() {
+    let context = build_sha256_schedule_context().finalize(false);
+    assert_eq!(context.circuit().sha256_schedule.len(), 26);
+    prove_and_stark_verify::<Blake2sMerkleChannel>(context);
 }
 
 /// Verifies a [`CircuitProof`] using the circuit verifier. Requires the expected
@@ -521,19 +559,19 @@ fn test_circuit_without_sha256_has_the_eleven_mandatory_components() {
     );
 }
 
-/// Proving a circuit with a SHA-256 gate fails loudly until its witness generation exists: the
-/// component is in the circuit's declared component set, and `write_trace` refuses it.
+/// Proving a circuit with a `sha256_rounds` gate fails loudly until its witness generation
+/// exists: the component is in the circuit's declared component set, and `write_trace` refuses it.
 #[test]
-#[should_panic(expected = "no sha256_schedule or sha256_rounds witness generation yet")]
+#[should_panic(expected = "no sha256_rounds witness generation yet")]
 fn test_prove_sha256_gate_panics() {
     let mut context = Context::<QM31>::new();
-    let window =
-        std::array::from_fn(|i| U32Wrapper::const_u32(&mut context, 0x89abcdef ^ i as u32));
-    let out = sha256_schedule(&mut context, window);
+    let state = std::array::from_fn(|i| U32Wrapper::const_u32(&mut context, 0x89abcdef ^ i as u32));
+    let w = std::array::from_fn(|i| U32Wrapper::const_u32(&mut context, 0x76543210 ^ i as u32));
+    let out = sha256_rounds(&mut context, state, w, 0);
     set_digest_outputs(&mut context, &out);
     let mut context = context.finalize(false);
     let prover = CircuitProver::<Blake2sMerkleChannel>::new(&mut context, FriParams::test_params());
-    assert!(prover.circuit_config().component_log_sizes.contains(ComponentId::Sha256Schedule));
+    assert!(prover.circuit_config().component_log_sizes.contains(ComponentId::Sha256Rounds));
 
     let _ = prover.prove_circuit(context.values());
 }

@@ -78,6 +78,7 @@ pub fn pack_preprocessed_column(column: &[usize]) -> Vec<PackedM31> {
 /// Decodes a wire word `(lo, hi, 0, 0)` as `lo | hi << 16`. The limbs are not checked to be below
 /// 2^16: the components range-check or bit-decompose them, so a non-canonical wire makes the
 /// witness unprovable rather than the decoding fail.
+#[inline]
 pub fn decode_word(value: QM31) -> u32 {
     let [lo, hi, ..] = value.to_m31_array();
     lo.0 | (hi.0 << 16)
@@ -120,4 +121,37 @@ pub fn write_pairs<const N: usize, const M: usize>(
     for [values0, values1] in group.as_chunks::<2>().0 {
         write_pair(logup_gen, common_lookup_elements, values0, values1, mults);
     }
+}
+
+/// Packs one row per lane into the row of packed columns of those lanes.
+#[inline(always)]
+pub fn transpose_lanes<const N: usize>(lane_rows: &[[u32; N]; N_LANES]) -> [PackedM31; N] {
+    from_fn(|column| PackedM31::from_array(from_fn(|lane| M31::from(lane_rows[lane][column]))))
+}
+
+/// Writes the `n_bits` low bits of `value` at `row[*n..]`, least significant first, advancing `n`.
+#[inline]
+pub fn push_bits(row: &mut [u32], n: &mut usize, value: u32, n_bits: usize) {
+    for i in 0..n_bits {
+        row[*n] = (value >> i) & 1;
+        *n += 1;
+    }
+}
+
+/// Appends the columns of `Σ terms mod 2^32` at `row[*n..]`, advancing `n`: the 16 low sum bits,
+/// the `carry_bits` bits of the low carry, the 16 high sum bits, the `carry_bits` bits of the high
+/// carry. Returns the sum.
+#[inline]
+pub fn push_sum(row: &mut [u32], n: &mut usize, terms: &[u32], carry_bits: usize) -> u32 {
+    let sum_lo: u32 = terms.iter().map(|t| t & 0xffff).sum();
+    let carry_lo = sum_lo >> 16;
+    let sum_hi: u32 = terms.iter().map(|t| t >> 16).sum::<u32>() + carry_lo;
+    let carry_hi = sum_hi >> 16;
+    debug_assert!(carry_lo < 1 << carry_bits && carry_hi < 1 << carry_bits);
+
+    push_bits(row, n, sum_lo, 16);
+    push_bits(row, n, carry_lo, carry_bits);
+    push_bits(row, n, sum_hi, 16);
+    push_bits(row, n, carry_hi, carry_bits);
+    (sum_lo & 0xffff) | (sum_hi << 16)
 }
