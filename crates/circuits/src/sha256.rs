@@ -1,12 +1,18 @@
 //! SHA-256 (FIPS 180-4).
 //!
-//! This module currently holds the native `u32` reference implementation that the SHA-256
-//! gates, their witness generators and their tests are checked against. Words are big-endian
+//! This module holds the native `u32` reference implementation that the SHA-256 gates, their
+//! witness generators and their tests are checked against, and the circuit builders that emit
+//! the `u32_add`, `sha256_schedule` and `sha256_rounds` gates. Words are big-endian
 //! (FIPS 180-4 §3.1), unlike the rest of this crate; see [`crate::utils::pack_be_u32s`].
 
 use stwo::core::utils::SliceExt;
 
+use crate::circuit::{Sha256Rounds, Sha256Schedule, U32Add};
+use crate::context::{Context, Var};
+use crate::hash::HashValue;
+use crate::ivalue::IValue;
 use crate::utils::pack_be_u32s;
+use crate::wrappers::{M31Wrapper, U32_N_BITS, U32_N_BYTES, U32Wrapper};
 
 #[cfg(test)]
 #[path = "sha256_test.rs"]
@@ -172,4 +178,195 @@ pub fn sha256_bytes(msg: &[u8]) -> [u32; 8] {
         .checked_as_chunks::<16>()
         .iter()
         .fold(SHA256_IV, |state, &block| sha256_compress_u32(state, block))
+}
+
+/// Number of `sha256_schedule` gates per compression: they produce `W[16..64]`.
+pub const SHA256_SCHEDULE_GATES_PER_BLOCK: usize = (64 - 16) / SHA256_SCHEDULE_N_WORDS;
+
+/// Number of `sha256_rounds` gates per compression: they run rounds `0..64`.
+pub const SHA256_ROUNDS_GATES_PER_BLOCK: usize = 64 / SHA256_ROUNDS_PER_GROUP;
+
+/// Hashes the first `n_bytes` bytes of a message with SHA-256 in the circuit and returns the
+/// digest.
+///
+/// The message is given as big-endian u32 words, each encoded as QM31 `(low_u16, high_u16, 0,
+/// 0)`: word `i` holds bytes `4i .. 4i + 4`, byte `4i` in its most significant bits. The FIPS
+/// 180-4 §5.1.1 padding (the `0x80` byte, the zero words and the 64-bit bit length) is built from
+/// constant wires, and the blocks are chained with [`sha256_compress`] from [`SHA256_IV`]
+/// (constants).
+///
+/// The returned [`HashValue`] holds the eight big-endian SHA-256 digest words in SHA order (word
+/// `i` is bytes `4i .. 4i + 4` of the digest, as [`sha256_bytes`] returns them), in the same
+/// `(low_u16, high_u16, 0, 0)` encoding as the Blake2s digests of this crate. Note that the
+/// Blake2s words are little-endian, so the two digests serialize to bytes differently.
+///
+/// If `n_bytes` is not a multiple of 4, the last word is decomposed into bits (which also
+/// range-checks its limbs) and the padded word is rebuilt from its `n_bytes % 4` message bytes,
+/// the `0x80` byte and zero bytes, so the unused low bytes of that word may hold any value: they
+/// do not affect the digest.
+///
+/// Panics unless `words.len() == n_bytes.div_ceil(4)`.
+pub fn sha256_u32s<Value: IValue>(
+    ctx: &mut Context<Value>,
+    words: &[U32Wrapper<Var>],
+    n_bytes: usize,
+) -> HashValue<Var> {
+    assert_eq!(
+        words.len(),
+        n_bytes.div_ceil(4),
+        "Cannot hash {n_bytes} bytes from {} message words",
+        words.len()
+    );
+    // The message, the `0x80` byte and the 8-byte length, rounded up to whole blocks.
+    let n_blocks = (n_bytes + 1 + 8).div_ceil(SHA256_BLOCK_N_BYTES);
+    let n_words = n_blocks * 16;
+
+    let mut message = words.to_vec();
+    let n_tail_bytes = n_bytes % 4;
+    if n_tail_bytes == 0 {
+        message.push(U32Wrapper::const_u32(ctx, 0x8000_0000));
+    } else {
+        let last = message.pop().unwrap();
+        message.push(pad_tail_word(ctx, last, n_tail_bytes));
+    }
+    let zero = U32Wrapper::const_u32(ctx, 0);
+    message.resize(n_words - 2, zero);
+    let bit_len = (n_bytes as u64) * 8;
+    message.push(U32Wrapper::const_u32(ctx, (bit_len >> 32) as u32));
+    message.push(U32Wrapper::const_u32(ctx, bit_len as u32));
+
+    let mut state = SHA256_IV.map(|word| U32Wrapper::const_u32(ctx, word));
+    for block in message.checked_as_chunks::<16>() {
+        state = sha256_compress(ctx, state, *block);
+    }
+    HashValue(state)
+}
+
+/// Returns the padded last message word: its `n_tail_bytes` most significant bytes (the message
+/// bytes), then the `0x80` padding byte, then zero bytes. The remaining low bytes of `word` are
+/// ignored, whatever their value.
+///
+/// The word is decomposed into bits, least significant first, and only the message bits are
+/// read back, so the result depends on the message bytes alone.
+///
+/// Panics unless `1 <= n_tail_bytes <= 3`.
+fn pad_tail_word<Value: IValue>(
+    ctx: &mut Context<Value>,
+    word: U32Wrapper<Var>,
+    n_tail_bytes: usize,
+) -> U32Wrapper<Var> {
+    assert!((1..U32_N_BYTES).contains(&n_tail_bytes), "Invalid tail length {n_tail_bytes}");
+    let bits = word.bits(ctx);
+    // Bits `first_message_bit..32` are the message bytes; bit `first_message_bit - 1` is the
+    // most significant bit of the `0x80` byte, and the bits below it are zero.
+    let first_message_bit = U32_N_BITS - 8 * n_tail_bytes;
+    let zero = M31Wrapper::const_from_u32(ctx, 0);
+    let one = M31Wrapper::const_from_u32(ctx, 1);
+    let mut padded_bits = vec![zero; first_message_bit - 1];
+    padded_bits.push(one);
+    padded_bits.extend_from_slice(&bits[first_message_bit..]);
+    U32Wrapper::from_bits(ctx, &padded_bits)
+}
+
+/// Adds the gates of one SHA-256 compression (FIPS 180-4 §6.2.2) to the circuit: processes the
+/// 16-word big-endian message `block` on the intermediate hash value `state` and returns the next
+/// intermediate hash value, including the feed-forward. All words are encoded as QM31
+/// `(low_u16, high_u16, 0, 0)`. See [`sha256_compress_u32`].
+///
+/// Emits, in this order, [`SHA256_SCHEDULE_GATES_PER_BLOCK`] `sha256_schedule` gates (`W[16..64]`,
+/// 8 words each), [`SHA256_ROUNDS_GATES_PER_BLOCK`] `sha256_rounds` gates (4 rounds each, `group`
+/// `0..16`) and 8 `u32_add` gates (the feed-forward).
+///
+/// Every word yielded by one schedule or rounds gate is used by the same number of gates: a
+/// schedule gate's words each feed one rounds gate and the same later windows (the windows are
+/// aligned to the 8-word outputs), and a rounds gate's words all feed the next rounds gate or the
+/// feed-forward. The preprocessed multiplicity columns rely on this.
+pub fn sha256_compress<Value: IValue>(
+    ctx: &mut Context<Value>,
+    state: [U32Wrapper<Var>; 8],
+    block: [U32Wrapper<Var>; 16],
+) -> [U32Wrapper<Var>; 8] {
+    // The message schedule `W[0..64]`.
+    let mut w = block.to_vec();
+    for c in 0..SHA256_SCHEDULE_GATES_PER_BLOCK {
+        let start = SHA256_SCHEDULE_N_WORDS * c;
+        let window: [U32Wrapper<Var>; 16] = w[start..start + 16].try_into().unwrap();
+        w.extend(sha256_schedule(ctx, window));
+    }
+
+    let mut working = state;
+    for (group, &w) in w.checked_as_chunks::<SHA256_ROUNDS_PER_GROUP>().iter().enumerate() {
+        working = sha256_rounds(ctx, working, w, group);
+    }
+
+    let out = std::array::from_fn(|i| u32_add(ctx, state[i], working[i]));
+    ctx.stats.sha256_compressions += 1;
+    out
+}
+
+/// Adds a `Sha256Schedule` gate to the circuit: computes the schedule words `W[t .. t+8]` from the
+/// window `W[t-16 .. t]`. See [`sha256_schedule_u32`].
+/// Inputs and outputs are all encoded as `(low_u16, high_u16, 0, 0)` in QM31.
+pub fn sha256_schedule<Value: IValue>(
+    ctx: &mut Context<Value>,
+    window: [U32Wrapper<Var>; 16],
+) -> [U32Wrapper<Var>; SHA256_SCHEDULE_N_WORDS] {
+    let window_values = window.map(|word| ctx.get(*word.raw()).unpack_u32());
+    let out =
+        sha256_schedule_u32(window_values).map(|word| ctx.new_var(*Value::pack_u32(word).raw()));
+
+    ctx.stats.sha256_schedule += 1;
+    ctx.circuit.sha256_schedule.push(Sha256Schedule {
+        window: window.map(|word| word.raw().idx),
+        out: out.map(|var| var.idx),
+    });
+
+    out.map(U32Wrapper::new_unsafe)
+}
+
+/// Adds a `Sha256Rounds` gate to the circuit: runs rounds `4·group .. 4·group + 4` of a
+/// compression on the working variables `state` with the schedule words `w = W[4·group ..
+/// 4·group + 4]`. The round constants are not wires: `group` selects them. See
+/// [`sha256_rounds_u32`].
+/// Inputs and outputs are all encoded as `(low_u16, high_u16, 0, 0)` in QM31.
+///
+/// Panics unless `group < 16`.
+pub fn sha256_rounds<Value: IValue>(
+    ctx: &mut Context<Value>,
+    state: [U32Wrapper<Var>; 8],
+    w: [U32Wrapper<Var>; SHA256_ROUNDS_PER_GROUP],
+    group: usize,
+) -> [U32Wrapper<Var>; 8] {
+    assert!(group < SHA256_ROUNDS_GATES_PER_BLOCK, "Invalid SHA-256 rounds group {group}");
+    let state_values = state.map(|word| ctx.get(*word.raw()).unpack_u32());
+    let w_values = w.map(|word| ctx.get(*word.raw()).unpack_u32());
+    let state_out = sha256_rounds_u32(state_values, w_values, group)
+        .map(|word| ctx.new_var(*Value::pack_u32(word).raw()));
+
+    ctx.stats.sha256_rounds += 1;
+    ctx.circuit.sha256_rounds.push(Sha256Rounds {
+        state_in: state.map(|word| word.raw().idx),
+        w: w.map(|word| word.raw().idx),
+        group,
+        state_out: state_out.map(|var| var.idx),
+    });
+
+    state_out.map(U32Wrapper::new_unsafe)
+}
+
+/// Adds a `U32Add` gate to the circuit: `a + b mod 2^32`.
+/// Inputs and outputs are all encoded as `(low_u16, high_u16, 0, 0)` in QM31.
+pub fn u32_add<Value: IValue>(
+    ctx: &mut Context<Value>,
+    a: U32Wrapper<Var>,
+    b: U32Wrapper<Var>,
+) -> U32Wrapper<Var> {
+    let a_value = ctx.get(*a.raw()).unpack_u32();
+    let b_value = ctx.get(*b.raw()).unpack_u32();
+    let out = ctx.new_var(*Value::pack_u32(a_value.wrapping_add(b_value)).raw());
+
+    ctx.stats.u32_add += 1;
+    ctx.circuit.u32_add.push(U32Add { in0: a.raw().idx, in1: b.raw().idx, out: out.idx });
+
+    U32Wrapper::new_unsafe(out)
 }
