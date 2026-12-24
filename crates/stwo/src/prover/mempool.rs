@@ -8,6 +8,10 @@ use dashmap::DashMap;
 use crate::core::fields::m31::BaseField;
 use crate::prover::backend::{Col, Column, ColumnOps};
 
+#[cfg(test)]
+#[path = "mempool_test.rs"]
+mod test;
+
 /// A pool of pre-allocated [`Col<B, BaseField>`] buffers, organized by log_size.
 ///
 /// Used to avoid repeated allocation of evaluation buffers during polynomial commitment.
@@ -54,6 +58,18 @@ impl<B: ColumnOps<BaseField>> BaseColumnPool<B> {
     pub fn give_back(&self, log_size: u32, buf: Col<B, BaseField>) {
         debug_assert_eq!(buf.len(), 1 << log_size);
         self.pools.entry(log_size).or_default().push(buf);
+    }
+
+    /// Drops every buffer the pool holds. Buffers taken from it and not given back are not
+    /// affected.
+    pub fn clear(&self) {
+        self.pools.clear();
+    }
+
+    /// The number of buffers of `log_size` the pool holds.
+    #[cfg(test)]
+    fn num_buffers(&self, log_size: u32) -> usize {
+        self.pools.get(&log_size).map_or(0, |pool| pool.len())
     }
 }
 
