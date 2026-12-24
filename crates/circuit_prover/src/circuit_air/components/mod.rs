@@ -4,6 +4,7 @@ pub mod m_31_to_u_32;
 pub(crate) mod prelude;
 pub mod qm_31_ops;
 pub mod range_check_16;
+pub mod sha_256_rounds;
 pub mod sha_256_schedule;
 pub mod subroutines;
 pub mod triple_xor;

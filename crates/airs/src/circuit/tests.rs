@@ -577,3 +577,276 @@ fn test_sha256_schedule_shape() {
     assert_eq!(registry.compile()[&func.name()].external_states.len(), 25);
     assert_eq!(constraint_degrees(&entry.air_body).into_iter().max(), Some(3));
 }
+
+mod sha256_rounds {
+    use std::collections::BTreeSet;
+
+    use air_common::UseOrYield;
+    use air_infra::core::air_fn::AirFn;
+    use air_infra::core::air_fn_registry::AirFnRegistry;
+    use air_infra::core::expressions::felt_expr::FeltExpr;
+    use air_infra::core::expressions::uint32_expr::UInt32Expr;
+    use air_infra::core::variables::AirVarImplInfo;
+    use air_infra::{const_expr, const_u32_expr};
+    use expect_test::expect;
+
+    use crate::circuit::sha256::consts::SHA256_K;
+    use crate::circuit::sha256::rounds::{K_ROUNDS, N_STATE_WORDS, Sha256Rounds};
+    use crate::circuit::tests::{
+        abc_block, constraint_degrees, lookup_cols, lookup_terms, native_schedule,
+        range_checked_columns, split_mix,
+    };
+
+    const SHA256_IV: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+
+    /// One SHA-256 round (FIPS 180-4 §6.2.2 step 3), the native reference of the row.
+    fn round(s: [u32; 8], k: u32, w: u32) -> [u32; 8] {
+        let [a, b, c, d, e, f, g, h] = s;
+        let sigma_1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let ch = (e & f) ^ (!e & g);
+        let t1 = h.wrapping_add(sigma_1).wrapping_add(ch).wrapping_add(k).wrapping_add(w);
+        let sigma_0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let maj = (a & b) ^ (a & c) ^ (b & c);
+        let t2 = sigma_0.wrapping_add(maj);
+        [t1.wrapping_add(t2), a, b, c, d.wrapping_add(t1), e, f, g]
+    }
+
+    /// Rounds `K_ROUNDS·group ..` from `state` with the schedule words `w`.
+    fn rounds(mut state: [u32; 8], w: [u32; K_ROUNDS], group: usize) -> [u32; 8] {
+        for (r, w_r) in w.into_iter().enumerate() {
+            state = round(state, SHA256_K[K_ROUNDS * group + r], w_r);
+        }
+        state
+    }
+
+    /// Runs `Sha256Rounds` on one row, with the round constants of `group` (the K ext tables read
+    /// `K[K_ROUNDS·group ..]` from the row number in run mode), and returns a one-line summary of
+    /// the row: the group, the output words and the 48 carry bits in column order. Panics if a
+    /// constraint does not hold.
+    fn run_rounds(
+        state_in: [u32; 8],
+        w: [u32; K_ROUNDS],
+        group: usize,
+        state_out: [u32; 8],
+    ) -> String {
+        let func = Sha256Rounds {};
+        let (registry, _) = AirFnRegistry::new(&func);
+        let input: Vec<u32> = state_in.iter().chain(&w).chain(&state_out).copied().collect();
+        let input = std::array::from_fn(|i| const_u32_expr!(input[i]));
+        let (state, _) = registry.run_air_with_row_number(&func, (), input, group);
+
+        let row = state.to_string();
+        assert_eq!(row.lines().count(), 536);
+        let carries: String =
+            row.lines().filter(|line| line.contains("carry_")).map(|line| &line[1..2]).collect();
+        assert_eq!(carries.len(), 48);
+        let out: Vec<String> = state_out.iter().map(|w| format!("{w:08x}")).collect();
+        format!("g{group:02} {} {carries}\n", out.join(" "))
+    }
+
+    /// All 16 rows of the "abc" compression (FIPS 180-4 example), one per `group`.
+    #[test]
+    fn test_sha256_rounds_abc() {
+        let w = native_schedule(abc_block());
+
+        let mut state = SHA256_IV;
+        let mut rows = String::new();
+        for group in 0..16 {
+            let w_group: [u32; K_ROUNDS] = w[K_ROUNDS * group..][..K_ROUNDS].try_into().unwrap();
+            let next = rounds(state, w_group, group);
+            rows += &run_rounds(state, w_group, group, next);
+            state = next;
+        }
+
+        // The native reference gives the FIPS digest.
+        let digest: [u32; 8] = std::array::from_fn(|i| SHA256_IV[i].wrapping_add(state[i]));
+        assert_eq!(
+            digest,
+            [
+                0xba7816bf, 0x8f01cfea, 0x414140de, 0x5dae2223, 0xb00361a3, 0x96177a9c, 0xb410ff61,
+                0xf20015ad
+            ]
+        );
+        expect![[r#"
+            g00 d550f666 c8c347a7 5a6ad9ad 5d6aebcd 24e00850 f92939eb 78ce7989 fa2a4622 110100110010110100110010110010001010110010010010
+            g01 85a07b5f e5030380 2b4209f5 04409a6a 0c657a79 9b27a401 714260ad 43ada245 010010010110010010110110100010010100010010010100
+            g02 f71fc5a9 4798a3f4 8c87346b 8e04ecb9 816fd6e9 436b23e8 1cc92596 32ca2d8c 010010100110010010110010010010010010100100010100
+            g03 b0fa238e c0645fde d932eb16 87912990 07590dcd 0b92f20c 745a48de 1e578218 010010110010010100010100100010010010110110110110
+            g04 e1f20c33 fe777bbf c2fbd9d1 21da9a9b b0638179 cc899961 846ee454 8034229c 010010010110010010010010010010110010100010110110
+            g05 c5d53d8d a7a3623f c2606d6d 9dc68b63 aa47c347 49f5114a e1257970 8ada8930 010010010110001010001110110110110110010001110001
+            g06 77d37528 b62ec4bc cde8037d 1c2c2838 edffbff8 c74c6516 14383d8e 2823ef91 010110110001110001110001010110010001010010110110
+            g07 73b33bf5 ea992a22 a0060b30 363482c9 ba591112 0109ab3a ade79437 6112a3b7 010110110101010110001110010110010010110010110110
+            g08 65a0cfe4 a9a7738c fe604df5 98e12507 f4b002d6 085f3833 59249dd3 9cd9f5f6 010100110010100010010010110110110110010110010001
+            g09 79ea687a 6dc57a8a 34df1604 41a65cb1 1efbc0a0 f0781bc8 a507a53d 0772a26b 010010110110100010010010110010110110100110100110
+            g10 9d4baf93 17aa0dfe df46652f d6670766 fda24c2e decd4715 838b2711 26352d63 110110001110010110110110110010001001010010010110
+            g11 4172328d a14c14b0 72ab4b91 26628815 fecf0bc6 d57b94a9 b7755da1 a80f11f0 010110010001010001110001100110010001010010010110
+            g12 886e7a22 7a0508a1 f11bfaa8 05757ceb 49231c1e 52f1ccf7 6e5c390c bd714038 010010010110010110010110100110110110010110010110
+            g13 38cc9913 3ec45cdb f5702fdb 101fd28f 54cb266b e50e1b4f 9f4787c3 529e7d00 010010010001110110110010010100110010010110010110
+            g14 b6ae8fff ffb70472 c062d46f fcd1887b b21bad3d 6d83bfc6 7e44008e 9b5e906c 110010110010010110010110100010010110100010010110
+            g15 506e3058 d39a2165 04d24d6c b85e2ce9 5ef50f24 fb121210 948d25b6 961f4894 001110101110110110110001110110110110110110110110
+        "#]].assert_eq(&rows);
+    }
+
+    /// 20 random states and schedule words, with a fixed seed, cycling over the groups.
+    #[test]
+    fn test_sha256_rounds_random() {
+        let mut next_u32 = split_mix(0x5348_4132_3536_d400);
+        let mut rows = String::new();
+        for i in 0..20 {
+            let state: [u32; 8] = std::array::from_fn(|_| next_u32());
+            let w: [u32; K_ROUNDS] = std::array::from_fn(|_| next_u32());
+            let group = (i * 7) % 16;
+            rows += &run_rounds(state, w, group, rounds(state, w, group));
+        }
+        expect![[r#"
+            g00 b700cf0b 779908b0 8e16df2f ef5a5d20 8181ff06 66e219e1 64ff79d0 22b34fae 010110010110010110010001110010001110110001110001
+            g07 07576f7a 87dde9b0 c3a20f4b 87284e58 6db3cf31 ddb97521 3d06f992 26308a6c 010010110010010001110001010010010010010010110110
+            g14 aaf9f2c5 d6c407b0 2e773ec0 2fddca5f 720568c0 40219f78 88546497 e1e8fbb7 010010110110010110110001010110001010010010100010
+            g05 0cc71595 6bf5d36c 877fd63a e82ec733 4615c741 17177305 0327d51b b6337a45 100100100010100110100110010110010001010110001001
+            g12 9f0d8811 9ca803d1 af7e4035 cadcc83f 1d186413 98b98ce3 d60aa5d2 59843ebf 110010001010010010110110010010110110110110110110
+            g03 e7c24375 1730ab82 7177082b 68aec578 584f40f4 32c71c64 8db196e1 2e7c1e84 110010110110110110110001100110100110010110110010
+            g10 007d731a 29ce640f 301bb200 fa6b1ff8 ef662bff 55ae3a7d 88982fdf a3bdf872 110100101010010010110110110110110101110110110001
+            g01 d2015830 1821c361 c37025b1 88a1e552 713577f5 397f71a1 f4fa6d0d 048b5a9b 110010110010010100110100010010010110100010010110
+            g08 d5c7fb37 c717eda5 dad96082 009b69df 0d1733cf 36ef52d2 0dc4a30b 6ff37953 010010110110010010110010010110010110010010100010
+            g15 a078c60c 5c48baa7 e3761152 0ef5ffce 018c6e20 25c0fc72 334007dd 49b7b292 001100101010110110001110110010001110010001010110
+            g06 7773fd91 e575cc6a 5eb2c815 176a95e9 7947aaa7 26ba7a0a 9f6f45d7 47aaaea7 010110110001110110110110010010010010010010110010
+            g13 f407463d 41b9d78e 167ae021 2e473949 5589b736 97d30a4e 966783f3 8ee1bfe9 100110100110110010110110110010110110110010001010
+            g04 1e658907 36165b26 993f7396 8da1b7ce f5a7957a be86273d a8fd7987 aaea5d15 010010110110110110110001010010010110010010110110
+            g11 a67c9838 bd63aaf1 2cdac986 e46dce33 826790a7 8f551cb7 40b436a8 501d159a 110010110010110110110001010110110110010010110110
+            g02 237442ca 1d035c2f 50f65d61 b4dbebe7 6ae63060 16b12abf 1b8193d4 d21f74e2 110110001001110010001110110110001110110110110110
+            g09 e610ffb0 8914602d 8d1a954c 53c884a9 a8c5ede2 ceb1079b 16a086d4 63e0d25d 010010110110010110010110110110001001010010110010
+            g00 96699cd9 9e9e8000 8f76f790 bf5ee74a 642be331 9264953c b40ab5e7 3a5f67c8 010001010001010001010101010110110110110001001001
+            g07 8eec2963 3c6053ae 8f1cd792 af2d5936 7436f250 0776f1e0 e7f28254 6310b002 100110010001010110010001100001010001010010110110
+            g14 231dd085 5bfe5166 6ee5cf60 83b0c42c b3f9465d 2a93d75d 017ade3b ee2c2b6d 010010010110010001110001010110110001010001110101
+            g05 ac5bde10 c3af331c 1a2c2433 fe56268a e51d40bb 2917874a eaea0197 862bddd0 110010001110110010110001110110110010110100110010
+        "#]].assert_eq(&rows);
+    }
+
+    #[test]
+    #[should_panic(expected = "Added incorrect constraint")]
+    fn test_sha256_rounds_rejects_wrong_output() {
+        let w = [1, 2, 3, 4];
+        let mut out = rounds(SHA256_IV, w, 0);
+        out[3] ^= 1 << 20;
+        run_rounds(SHA256_IV, w, 0, out);
+    }
+
+    /// The row of group 0 checked against the round constants of group 1.
+    #[test]
+    #[should_panic(expected = "Added incorrect constraint")]
+    fn test_sha256_rounds_rejects_wrong_round_constants() {
+        let w = [1, 2, 3, 4];
+        run_rounds(SHA256_IV, w, 1, rounds(SHA256_IV, w, 0));
+    }
+
+    /// Pins the shape of the component: 536 trace columns (40 wire limbs, 192 decomposition
+    /// bits, 4 · (64 new bits + 12 carry bits)), 29 preprocessed columns (20 addresses, the
+    /// multiplicity, 8 round-constant limbs), 12 `Gate` uses, 8 `Gate` yields and 12
+    /// `RangeCheck_16` uses (32 entries, paired into 16 QM31 = 64 interaction columns), and 540
+    /// constraints of degree ≤ 3: 496 booleanity, 12 + 16 recompositions, 16 sum equations. The
+    /// constraint count is exact (tolerance 0); the generated
+    /// evaluator emits one `add_constraint` per constraint here.
+    #[test]
+    fn test_sha256_rounds_shape() {
+        let func = Sha256Rounds {};
+        let (registry, entry) = AirFnRegistry::new(&func);
+
+        let stats = registry.collect_stats();
+        let stat = &stats[&func.name()];
+        assert_eq!(stat.num_state_cols, 536);
+        assert_eq!(
+            stat.use_lookup_cols,
+            lookup_cols(&[("RangeCheck_16", 12), ("Gate", N_STATE_WORDS + K_ROUNDS)])
+        );
+        assert_eq!(stat.yield_lookup_cols, lookup_cols(&[("Gate", N_STATE_WORDS)]));
+        let n_entries: usize =
+            stat.use_lookup_cols.values().chain(stat.yield_lookup_cols.values()).sum();
+        assert_eq!(4 * n_entries.div_ceil(2), 64);
+
+        let external_states = entry.air_body.get_external_states();
+        assert_eq!(external_states.len(), 29);
+        for r in 0..K_ROUNDS {
+            for part in ["lo", "hi"] {
+                let id = format!("sha256_rounds_k_{part}_{r}");
+                assert!(external_states.contains(&id), "{id}");
+            }
+        }
+
+        let degrees = constraint_degrees(&entry.air_body);
+        assert_eq!(degrees.len(), 540);
+        assert_eq!(degrees.iter().max(), Some(&3));
+    }
+
+    /// Pins the operands of the lookups of `Sha256Rounds`, in lookup order:
+    /// - the 12 `RangeCheck_16` uses are on the two limb columns of `d` (`state_in[3]`), `h`
+    ///   (`state_in[7]`) and `w[0..4]`, in that order. These are the input words that are not
+    ///   decomposed into bits, and the `< 2^16` bound on their limbs keeps the carry equations
+    ///   exact over the integers;
+    /// - the 12 `Gate` uses bind `state_in[i]` (low limb, high limb) to
+    ///   `sha256_rounds_state_in_addr_i`, then `w[r]` to `sha256_rounds_w_addr_r`, with
+    ///   multiplicity 1;
+    /// - the 8 `Gate` yields bind `state_out[i]` to `sha256_rounds_state_out_addr_i`, with the
+    ///   multiplicity column.
+    ///
+    /// Run-mode rows always have canonical limbs and run mode does not balance the lookups, so a
+    /// gate that checks one limb twice and skips another, or that pairs a word with the wrong
+    /// address, would pass every run-mode test; the bindings are therefore asserted on the built
+    /// AIR body.
+    #[test]
+    fn test_sha256_rounds_lookup_operands() {
+        let func = Sha256Rounds {};
+        let (_, entry) = AirFnRegistry::new(&func);
+        let checked_cols = range_checked_columns(&entry.air_body, &entry.state);
+
+        let words = ["state_in_3", "state_in_7", "w_0", "w_1", "w_2", "w_3"];
+        let expected: Vec<String> = words
+            .iter()
+            .flat_map(|word| (0..2).map(move |limb| format!("input_{word}_limb_{limb}_")))
+            .collect();
+        assert_eq!(checked_cols.len(), expected.len(), "{checked_cols:?}");
+        for (i, (col, prefix)) in checked_cols.iter().zip(&expected).enumerate() {
+            assert!(col.starts_with(prefix), "range check {i} is on {col}, expected {prefix}*");
+        }
+
+        let gate_terms = lookup_terms(&entry.air_body, &entry.state, "Gate");
+        let expected_gate_terms = (0..N_STATE_WORDS)
+            .map(|i| (UseOrYield::Use, "state_in", i))
+            .chain((0..K_ROUNDS).map(|r| (UseOrYield::Use, "w", r)))
+            .chain((0..N_STATE_WORDS).map(|i| (UseOrYield::Yield, "state_out", i)));
+        assert_eq!(gate_terms.len(), 2 * N_STATE_WORDS + K_ROUNDS);
+        for (term, (use_or_yield, name, i)) in gate_terms.iter().zip(expected_gate_terms) {
+            let word = format!("{name}_{i}");
+            assert_eq!(term.use_or_yield, use_or_yield, "the lookup of {word}");
+            let [addr_col, lo_col, hi_col] = term.operands.as_slice() else {
+                panic!("the lookup of {word} has operands {:?}", term.operands);
+            };
+            assert_eq!(
+                *addr_col,
+                format!("sha256_rounds_{name}_addr_{i}"),
+                "the address of {word}"
+            );
+            assert!(
+                lo_col.starts_with(&format!("input_{word}_limb_0_")),
+                "{lo_col} is not {word}.lo"
+            );
+            assert!(
+                hi_col.starts_with(&format!("input_{word}_limb_1_")),
+                "{hi_col} is not {word}.hi"
+            );
+            match use_or_yield {
+                UseOrYield::Use => {
+                    assert!(term.multiplicity.is_const(), "the multiplicity of {word}");
+                    assert_eq!(term.multiplicity.to_string(), const_expr!(1).to_string());
+                }
+                UseOrYield::Yield => assert_eq!(
+                    term.multiplicity.external_states(),
+                    BTreeSet::from(["sha256_rounds_multiplicity".to_string()]),
+                    "the multiplicity of {word}"
+                ),
+            }
+        }
+    }
+}

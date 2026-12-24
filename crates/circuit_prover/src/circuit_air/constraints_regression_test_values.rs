@@ -15,6 +15,9 @@ pub const RANGE_CHECK_15: Expect = expect![[r#"
 pub const RANGE_CHECK_16: Expect = expect![[r#"
     (468645923 + 825426857i) + (1414222341 + 1345490780i)u
 "#]];
+pub const SHA_256_ROUNDS: Expect = expect![[r#"
+    (1156605855 + 1450424064i) + (2038933227 + 12066604i)u
+"#]];
 pub const SHA_256_SCHEDULE: Expect = expect![[r#"
     (2003417700 + 450366013i) + (1113107543 + 1156704511i)u
 "#]];

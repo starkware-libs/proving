@@ -54,7 +54,7 @@ pub(crate) fn get_manual_cairo_constraints_components() -> Vec<String> {
 /// index constants do not cover these components' columns, so their generated Cairo code would not
 /// compile.
 pub(crate) fn get_components_without_cairo_circuit_verifier() -> Vec<String> {
-    vec!["u_32_add".into(), "sha_256_schedule".into()]
+    vec!["u_32_add".into(), "sha_256_schedule".into(), "sha_256_rounds".into()]
 }
 
 /// Returns the list of components whose circuit constraint evaluation code is manually written.

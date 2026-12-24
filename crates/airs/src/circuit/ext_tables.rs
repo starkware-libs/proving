@@ -6,6 +6,11 @@ use air_infra::core::variables::ExtTable;
 use air_infra::{const_bool_expr, const_expr};
 use stwo_cairo_common::preprocessed_columns::preprocessed_trace::PreProcessedColumn;
 
+#[cfg(test)]
+use super::sha256::consts::SHA256_K;
+#[cfg(test)]
+use super::sha256::rounds::K_ROUNDS;
+
 #[derive(Debug, Default, Clone)]
 pub struct BlakeGateEnabler {}
 impl ExtTable for BlakeGateEnabler {
@@ -664,4 +669,57 @@ ext_columns! {
     Sha256ScheduleOutAddr6: CasmAddress = "sha256_schedule_out_addr_6",
     Sha256ScheduleOutAddr7: CasmAddress = "sha256_schedule_out_addr_7",
     Sha256ScheduleMultiplicity: FeltExpr = "sha256_schedule_multiplicity",
+}
+
+ext_columns! {
+    Sha256RoundsStateInAddr0: CasmAddress = "sha256_rounds_state_in_addr_0",
+    Sha256RoundsStateInAddr1: CasmAddress = "sha256_rounds_state_in_addr_1",
+    Sha256RoundsStateInAddr2: CasmAddress = "sha256_rounds_state_in_addr_2",
+    Sha256RoundsStateInAddr3: CasmAddress = "sha256_rounds_state_in_addr_3",
+    Sha256RoundsStateInAddr4: CasmAddress = "sha256_rounds_state_in_addr_4",
+    Sha256RoundsStateInAddr5: CasmAddress = "sha256_rounds_state_in_addr_5",
+    Sha256RoundsStateInAddr6: CasmAddress = "sha256_rounds_state_in_addr_6",
+    Sha256RoundsStateInAddr7: CasmAddress = "sha256_rounds_state_in_addr_7",
+    Sha256RoundsWAddr0: CasmAddress = "sha256_rounds_w_addr_0",
+    Sha256RoundsWAddr1: CasmAddress = "sha256_rounds_w_addr_1",
+    Sha256RoundsWAddr2: CasmAddress = "sha256_rounds_w_addr_2",
+    Sha256RoundsWAddr3: CasmAddress = "sha256_rounds_w_addr_3",
+    Sha256RoundsStateOutAddr0: CasmAddress = "sha256_rounds_state_out_addr_0",
+    Sha256RoundsStateOutAddr1: CasmAddress = "sha256_rounds_state_out_addr_1",
+    Sha256RoundsStateOutAddr2: CasmAddress = "sha256_rounds_state_out_addr_2",
+    Sha256RoundsStateOutAddr3: CasmAddress = "sha256_rounds_state_out_addr_3",
+    Sha256RoundsStateOutAddr4: CasmAddress = "sha256_rounds_state_out_addr_4",
+    Sha256RoundsStateOutAddr5: CasmAddress = "sha256_rounds_state_out_addr_5",
+    Sha256RoundsStateOutAddr6: CasmAddress = "sha256_rounds_state_out_addr_6",
+    Sha256RoundsStateOutAddr7: CasmAddress = "sha256_rounds_state_out_addr_7",
+    Sha256RoundsMultiplicity: FeltExpr = "sha256_rounds_multiplicity",
+}
+
+/// Reads the round-constant limb column `E` (`sha256_rounds_k_{lo,hi}_{round}`): an ordinary
+/// preprocessed column, filled from the gate's `group` by `circuit_common`. In `run_air` tests, its
+/// value is the low (`high = false`) or high 16-bit limb of `SHA256_K[K_ROUNDS·group + round]`,
+/// where the test passes the gate's `group` as the row number.
+fn sha256_rounds_k_limb<E: ExtTable<T = FeltExpr>>(
+    _air_builder: &AirBuilder,
+    _round: usize,
+    _high: bool,
+) -> FeltExpr {
+    #[cfg(test)]
+    if _air_builder.is_run_mode() {
+        let group = _air_builder.row_number().expect("Row number not set");
+        let k = SHA256_K[K_ROUNDS * group + _round];
+        return const_expr!(if _high { k >> 16 } else { k & 0xffff });
+    }
+    E::new()
+}
+
+ext_columns! {
+    Sha256RoundsKLo0: FeltExpr = "sha256_rounds_k_lo_0" => sha256_rounds_k_limb(0, false),
+    Sha256RoundsKLo1: FeltExpr = "sha256_rounds_k_lo_1" => sha256_rounds_k_limb(1, false),
+    Sha256RoundsKLo2: FeltExpr = "sha256_rounds_k_lo_2" => sha256_rounds_k_limb(2, false),
+    Sha256RoundsKLo3: FeltExpr = "sha256_rounds_k_lo_3" => sha256_rounds_k_limb(3, false),
+    Sha256RoundsKHi0: FeltExpr = "sha256_rounds_k_hi_0" => sha256_rounds_k_limb(0, true),
+    Sha256RoundsKHi1: FeltExpr = "sha256_rounds_k_hi_1" => sha256_rounds_k_limb(1, true),
+    Sha256RoundsKHi2: FeltExpr = "sha256_rounds_k_hi_2" => sha256_rounds_k_limb(2, true),
+    Sha256RoundsKHi3: FeltExpr = "sha256_rounds_k_hi_3" => sha256_rounds_k_limb(3, true),
 }
