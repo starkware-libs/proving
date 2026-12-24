@@ -5,10 +5,9 @@
 //! and asserts the result equals the original.
 
 use circuit_prover::prover::CircuitProver;
-use circuit_verifier::statement::{all_circuit_components, circuit_component_log_sizes};
 use circuits::context::Context;
 use circuits::hash::HashValue;
-use circuits::ivalue::{NoValue, qm31_from_u32s};
+use circuits::ivalue::qm31_from_u32s;
 use circuits::ops::guess;
 use circuits::wrappers::U32Wrapper;
 use num_traits::{One, Zero};
@@ -109,13 +108,10 @@ where
     // (FriProof / MerkleDecommitmentLifted don't implement `PartialEq`), so we compare
     // re-serialized felts — if the deserializer is the inverse of the serializer, the
     // two byte streams must match.
-    let preprocessed_column_log_sizes =
-        prover.preprocessed_circuit().preprocessed_trace.log_sizes();
-    let component_log_sizes = circuit_component_log_sizes(
-        &all_circuit_components::<NoValue>(),
-        &preprocessed_column_log_sizes,
+    let felts = prepare_circuit_proof_for_cairo_verifier(
+        circuit_proof,
+        &prover.circuit_config().component_log_sizes,
     );
-    let felts = prepare_circuit_proof_for_cairo_verifier(circuit_proof, &component_log_sizes);
     let mut iter = felts.iter();
     // The format carries no PCS config; see [`CairoStarkProof`].
     let deserialized: CairoCircuitProof<MC::H> = CairoCircuitProof::deserialize(&mut iter);

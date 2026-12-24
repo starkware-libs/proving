@@ -3,14 +3,11 @@ use circuits::context::{Context, FinalizedContext, Var};
 use circuits::hash::HashValue;
 use circuits::ivalue::{IValue, NoValue};
 use circuits::ops::Guess;
-use circuits_stark_verifier::order_hash_map::OrderedHashMap;
 use circuits_stark_verifier::proof::{Proof, ProofConfig, empty_proof};
 use circuits_stark_verifier::verify::verify;
 use itertools::chain;
-use stwo::core::pcs::PcsConfig;
-use stwo_constraint_framework::preprocessed_columns::PreProcessedColumnId;
 
-use crate::statement::{CircuitStatement, circuit_verifier_proof_config};
+use crate::statement::CircuitStatement;
 use crate::verify::CircuitConfig;
 
 /// A circuit proof together with metadata needed to build the [`CircuitStatement`] against which
@@ -29,11 +26,23 @@ pub struct CircuitVerifierInput<Value: IValue> {
 }
 
 /// Configurations shared by the circuits being verified by the multiverifier and their proofs.
-/// These values are static and fixed in advance.
+/// These values are static and fixed in advance: the circuits' [`CircuitConfig`] and the
+/// [`ProofConfig`] derived from it, kept because every verified proof needs it.
 pub struct SharedConfig {
-    pub pcs_config: PcsConfig,
-    pub proof_config: ProofConfig,
-    pub preprocessed_column_log_sizes: OrderedHashMap<PreProcessedColumnId, u32>,
+    circuit_config: CircuitConfig,
+    proof_config: ProofConfig,
+}
+impl SharedConfig {
+    /// The config of the verified circuits.
+    pub fn circuit_config(&self) -> &CircuitConfig {
+        &self.circuit_config
+    }
+
+    /// The config of the verified proofs: [`CircuitConfig::proof_config`] of
+    /// [`Self::circuit_config`].
+    pub fn proof_config(&self) -> &ProofConfig {
+        &self.proof_config
+    }
 }
 
 /// Builds a circuit that verifies `k` circuit proofs (a `k`-to-1 fold node).
@@ -99,28 +108,25 @@ pub fn verify_child<Value: IValue>(
 ) -> (HashValue<Var>, HashValue<Var>) {
     let CircuitVerifierInput { proof, preprocessed_root, output_digest } = input;
 
-    let circuit_config = CircuitConfig {
-        config: shared_config.pcs_config,
-        preprocessed_column_log_sizes: shared_config.preprocessed_column_log_sizes.clone(),
-    };
     let output_digest = output_digest.guess(context);
     let preprocessed_root = preprocessed_root.guess(context);
-    let statement =
-        CircuitStatement::new(context, &circuit_config, preprocessed_root, output_digest);
+    let statement = CircuitStatement::new(
+        context,
+        shared_config.circuit_config(),
+        preprocessed_root,
+        output_digest,
+    );
     let proof_vars = proof.guess(context);
 
-    verify(context, &proof_vars, &shared_config.proof_config, &statement);
+    verify(context, &proof_vars, shared_config.proof_config(), &statement);
     (statement.circuit_hash, statement.output_digest)
 }
 
-/// The [`SharedConfig`] for verifying proofs of a circuit with the given preprocessed-trace
-/// layout — everything a multiverifier needs to know about the circuits it verifies.
-pub fn shared_config(
-    preprocessed_column_log_sizes: OrderedHashMap<PreProcessedColumnId, u32>,
-    pcs_config: PcsConfig,
-) -> SharedConfig {
-    let proof_config = circuit_verifier_proof_config(&preprocessed_column_log_sizes, &pcs_config);
-    SharedConfig { pcs_config, proof_config, preprocessed_column_log_sizes }
+/// The [`SharedConfig`] for verifying proofs of a circuit with the given config — everything a
+/// multiverifier needs to know about the circuits it verifies.
+pub fn shared_config(circuit_config: CircuitConfig) -> SharedConfig {
+    let proof_config = circuit_config.proof_config();
+    SharedConfig { circuit_config, proof_config }
 }
 
 /// Builds the multiverifier circuit topology that verifies two proofs described by `shared_config`.
@@ -128,7 +134,7 @@ pub fn build_multiverifier_context_from_shared_config(
     shared_config: &SharedConfig,
 ) -> FinalizedContext<NoValue> {
     let empty_input = || CircuitVerifierInput {
-        proof: empty_proof(&shared_config.proof_config),
+        proof: empty_proof(shared_config.proof_config()),
         preprocessed_root: HashValue::no_value(),
         output_digest: HashValue::no_value(),
     };

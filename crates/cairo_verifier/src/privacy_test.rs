@@ -7,7 +7,6 @@ use circuit_common::preprocessed::PreprocessedCircuit;
 use circuit_prover::prover::{CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 use circuit_serialize::serialize::CircuitSerialize;
 use circuit_verifier::circuit_proof::CircuitProof;
-use circuit_verifier::statement::circuit_verifier_proof_config;
 use circuit_verifier::verify::{CircuitConfig, verify_circuit};
 use circuits::context::FinalizedContext;
 use circuits::hash::HashValue;
@@ -30,10 +29,10 @@ fn verify_circuit_proof(
     circuit_proof: CircuitProof<Blake2sMerkleHasher>,
     preprocessed_root: HashValue<QM31>,
 ) -> FinalizedContext<QM31> {
-    let circuit_config = CircuitConfig {
-        config: circuit_proof.pcs_config,
-        preprocessed_column_log_sizes: preprocessed_circuit.preprocessed_trace.log_sizes(),
-    };
+    let circuit_config = CircuitConfig::padded_to(
+        circuit_proof.pcs_config.fri_params,
+        &preprocessed_circuit.component_sizes,
+    );
     let (proof, public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
     verify_circuit(circuit_config, preprocessed_root, proof, public_data).unwrap()
 }
@@ -115,10 +114,7 @@ fn test_verify_privacy_with_recursion() {
     // Serialize the recursion proof with the same raw `CircuitSerialize` format that
     // proving-utils' `privacy_recursive_prove` emits, before its version prefix and zstd
     // compression are applied. Assert it matches the committed fixture.
-    let circuit_config = CircuitConfig {
-        config: circuit_proof.pcs_config,
-        preprocessed_column_log_sizes: prover.preprocessed_circuit().preprocessed_trace.log_sizes(),
-    };
+    let circuit_config = prover.circuit_config().clone();
     let (proof, public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
     let mut proof_bytes = Vec::new();
     proof.serialize(&mut proof_bytes);
@@ -200,25 +196,21 @@ fn test_privacy_proof_info() {
 
     let log_blowup_factor = 2;
     let lifting_log_size = preprocessed_circuit.trace_log_size() + log_blowup_factor;
-    let pcs_config = PcsConfig::from_fri_and_lifting_size(
-        FriParams {
-            pow_bits: 26,
-            log_blowup_factor,
-            log_last_layer_degree_bound: 0,
-            n_queries: 43,
-            fold_step: 4,
-            fold_pow_bits: 24,
-        },
-        lifting_log_size,
-    );
-    let circuit_config = CircuitConfig {
-        config: pcs_config,
-        preprocessed_column_log_sizes: preprocessed_circuit.preprocessed_trace.log_sizes(),
+    let fri_params = FriParams {
+        pow_bits: 26,
+        log_blowup_factor,
+        log_last_layer_degree_bound: 0,
+        n_queries: 43,
+        fold_step: 4,
+        fold_pow_bits: 24,
     };
-    let proof_config = circuit_verifier_proof_config(
-        &circuit_config.preprocessed_column_log_sizes,
-        &circuit_config.config,
+    let circuit_config =
+        CircuitConfig::padded_to(fri_params, &preprocessed_circuit.component_sizes);
+    assert_eq!(
+        circuit_config.pcs_config(),
+        PcsConfig::from_fri_and_lifting_size(fri_params, lifting_log_size)
     );
+    let proof_config = circuit_config.proof_config();
     let proof_info = ProofInfo::from_config(&proof_config);
     println!("{proof_info}");
     // Assert the total size in bytes.

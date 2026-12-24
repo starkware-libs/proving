@@ -1,3 +1,5 @@
+use stwo::core::fields::qm31::QM31;
+
 use super::*;
 use crate::relations::RELATION_NAMES;
 

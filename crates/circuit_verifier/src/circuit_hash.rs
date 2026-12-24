@@ -8,7 +8,8 @@ use circuits::wrappers::U32Wrapper;
 use itertools::{Itertools, chain};
 use stwo::core::fields::qm31::QM31;
 
-use crate::circuit_components::{N_COMPONENTS, PerComponent};
+use crate::circuit_components::{ComponentId, N_COMPONENTS};
+use crate::component_log_sizes::ComponentLogSizes;
 
 #[cfg(test)]
 #[path = "circuit_hash_test.rs"]
@@ -29,12 +30,16 @@ const CONFIG_N_WORDS: usize = CONFIG_N_BYTES / 4;
 /// little-endian u32 words.
 pub fn config_words(
     log_blowup_factor: u32,
-    component_log_sizes: &PerComponent<u32>,
+    component_log_sizes: &ComponentLogSizes,
 ) -> [u32; CONFIG_N_WORDS] {
     let log_blowup_factor =
         u8::try_from(log_blowup_factor).expect("log_blowup_factor does not fit in a byte");
+    assert!(
+        component_log_sizes.ids().eq(ComponentId::ALL),
+        "every component must be present, in canonical order"
+    );
     // Sizes in declaration (i.e. `COMPONENT_NAMES`) order, one byte each after the blowup byte.
-    let sizes = component_log_sizes.into_array();
+    let sizes = component_log_sizes.log_sizes().collect_vec();
     let config_bytes: [u8; CONFIG_N_BYTES] = std::array::from_fn(|i| {
         if i == 0 {
             return log_blowup_factor;
@@ -49,7 +54,7 @@ pub fn config_words(
 /// preprocessed_root)`
 pub fn compute_circuit_hash<Value: IValue>(
     context: &mut Context<Value>,
-    component_log_sizes: &PerComponent<u32>,
+    component_log_sizes: &ComponentLogSizes,
     log_blowup_factor: u32,
     preprocessed_root: &HashValue<Var>,
 ) -> HashValue<Var> {

@@ -1,4 +1,5 @@
 use circuits::blake::blake_g_gate;
+use circuits::circuit::Circuit;
 use circuits::context::{Context, FinalizedContext};
 use circuits::eval;
 use circuits::ivalue::IValue;
@@ -75,7 +76,7 @@ pub fn pad_to_targets(context: &mut FinalizedContext<impl IValue>, targets: &Com
 }
 
 /// Helper struct containing the sizes of the AIR components of a circuit.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ComponentSizes {
     pub eq: usize,
     pub qm31_ops: usize,
@@ -137,7 +138,11 @@ impl std::fmt::Display for ComponentSizes {
 /// The raw (non-padded) row count of each AIR component, i.e. [`compute_padded_sizes`] before its
 /// power-of-two rounding.
 pub fn raw_component_sizes(context: &FinalizedContext<impl IValue>) -> ComponentSizes {
-    let circuit = &context.context.circuit;
+    circuit_component_sizes(&context.context.circuit)
+}
+
+/// The row count of each AIR component of `circuit`; the padded sizes once `circuit` is padded.
+pub fn circuit_component_sizes(circuit: &Circuit) -> ComponentSizes {
     ComponentSizes {
         eq: circuit.eq.len(),
         qm31_ops: circuit.n_qm31_ops_rows(),

@@ -11,8 +11,8 @@ use stwo::core::fields::qm31::QM31;
 use stwo_constraint_framework::Relation;
 
 use crate::circuit_components::PerComponent;
+use crate::component_log_sizes::ComponentLogSizes;
 use crate::relations::{CommonLookupElements, GATE_RELATION_ID};
-use crate::statement::all_circuit_components;
 
 pub type ComponentLogSize = u32;
 pub type ClaimedSum = QM31;
@@ -32,13 +32,13 @@ impl CircuitClaim {
 }
 
 /// Returns `[trace_log_sizes, interaction_log_sizes]` for `tree[1]` and `tree[2]`,
-/// in `ComponentId` order. Each component contributes its `log_size` repeated
+/// in `ComponentId` order. Each present component contributes its `log_size` repeated
 /// by its number of trace and interaction columns respectively.
-pub fn column_log_sizes_per_tree(log_sizes: &PerComponent<u32>) -> [Vec<u32>; 2] {
-    let components = all_circuit_components::<NoValue>();
+pub fn column_log_sizes_per_tree(component_log_sizes: &ComponentLogSizes) -> [Vec<u32>; 2] {
     let mut trace = Vec::new();
     let mut interaction = Vec::new();
-    for (component, log_size) in components.zip(*log_sizes).into_array() {
+    for (id, log_size) in component_log_sizes.iter() {
+        let component = id.evaluator::<NoValue>();
         trace.extend(repeat_n(log_size, component.trace_columns()));
         interaction.extend(repeat_n(log_size, component.interaction_columns()));
     }

@@ -1,4 +1,4 @@
-use circuit_prover::test_utils::{PCS_CONFIG, multiverifier_preprocessed_column_log_sizes};
+use circuit_prover::test_utils::multiverifier_circuit_config;
 use circuit_verifier::multiverifier::{SharedConfig, shared_config};
 use circuits::hash::HashValue;
 use circuits_unpacker::tree::BinaryTree;
@@ -9,7 +9,7 @@ use stwo::core::fields::qm31::QM31;
 use super::{UnpackingCircuitParams, build_applicative_unpacking_verifier_context};
 
 fn test_shared_config() -> SharedConfig {
-    shared_config(multiverifier_preprocessed_column_log_sizes(), PCS_CONFIG)
+    shared_config(multiverifier_circuit_config())
 }
 
 fn hash(value: u32) -> HashValue<QM31> {
@@ -70,7 +70,7 @@ fn circuit_is_fixed_across_tree_shapes() {
 
     let circuit_for = |tree: &BinaryTree<Node<NoValue>, HashValue<NoValue>>| {
         let empty_input = CircuitVerifierInput {
-            proof: empty_proof(&shared_config.proof_config),
+            proof: empty_proof(shared_config.proof_config()),
             preprocessed_root: HashValue::no_value(),
             output_digest: HashValue::no_value(),
         };

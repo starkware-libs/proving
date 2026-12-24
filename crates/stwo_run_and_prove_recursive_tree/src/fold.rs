@@ -3,14 +3,12 @@
 
 use circuit_cairo_serialize::prepare_circuit_proof_for_cairo_verifier;
 use circuit_common::finalize::pad_to_targets;
-use circuit_common::preprocessed::PreprocessedCircuit;
 use circuit_prover::prover::{CircuitProver, prepare_circuit_proof_for_circuit_verifier};
 use circuit_serialize::deserialize::deserialize_proof_with_config;
 use circuit_verifier::circuit_proof::CircuitProof;
+use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use circuit_verifier::multiverifier::{CircuitVerifierInput, build_multiverifier_circuit};
-use circuit_verifier::statement::{all_circuit_components, circuit_component_log_sizes};
 use circuits::hash::HashValue;
-use circuits::ivalue::NoValue;
 use circuits_stark_verifier::proof::{Proof, ProofConfig};
 use leaf_proof_format::{DigestHex, PackedNode};
 use starknet_types_core::felt::Felt as FieldElement252;
@@ -202,7 +200,10 @@ fn reduce(
                     got: circuit_hash,
                 });
             }
-            let json = cairo_verifier_proof_json(circuit_proof, prover.preprocessed_circuit())?;
+            let json = cairo_verifier_proof_json(
+                circuit_proof,
+                &prover.circuit_config().component_log_sizes,
+            )?;
             (NodeProof::PoseidonCairoVerifierJson(json), extracted)
         }
         None | Some(ProofFormat::ApplicativeCircuit) => {
@@ -258,16 +259,12 @@ where
 /// [`prepare_circuit_proof_for_cairo_verifier`] for the stream's layout.
 fn cairo_verifier_proof_json<H: MerkleHasherLifted>(
     circuit_proof: CircuitProof<H>,
-    preprocessed_multiverifier: &PreprocessedCircuit,
+    component_log_sizes: &ComponentLogSizes,
 ) -> Result<String, RecursiveTreeError>
 where
     H::Hash: CairoSerialize + CairoDeserialize,
 {
-    let component_log_sizes = circuit_component_log_sizes(
-        &all_circuit_components::<NoValue>(),
-        &preprocessed_multiverifier.preprocessed_trace.log_sizes(),
-    );
-    let felts = prepare_circuit_proof_for_cairo_verifier(circuit_proof, &component_log_sizes);
+    let felts = prepare_circuit_proof_for_cairo_verifier(circuit_proof, component_log_sizes);
     let proof_hex: Vec<String> = felts.iter().map(|felt| format!("0x{felt:x}")).collect();
     Ok(serde_json::to_string_pretty(&proof_hex)?)
 }

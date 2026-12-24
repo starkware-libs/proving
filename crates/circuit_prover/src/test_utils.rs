@@ -4,13 +4,12 @@ use circuit_common::preprocessed::PreprocessedCircuit;
 use circuit_verifier::multiverifier::{
     SharedConfig, build_multiverifier_context_from_shared_config, shared_config,
 };
-use circuit_verifier::statement::{all_circuit_components, circuit_component_log_sizes};
 pub use circuit_verifier::test_utils::native_blake_u32s;
+use circuit_verifier::verify::CircuitConfig;
 use circuits::context::FinalizedContext;
 use circuits::ivalue::NoValue;
 use circuits::utils::le_u32s_from_bytes;
 use circuits_stark_verifier::order_hash_map::OrderedHashMap;
-use stwo::core::fields::qm31::QM31;
 use stwo::core::pcs::PcsConfig;
 use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
@@ -55,18 +54,22 @@ pub const MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH: &str =
 ///
 /// Returns the hash as a 32-bit word array as it is more convenient at the call sites.
 pub fn leaf_circuit_hash(preprocessed_root: Blake2sHash, shared_config: &SharedConfig) -> [u32; 8] {
-    let component_log_sizes = circuit_component_log_sizes(
-        &all_circuit_components::<QM31>(),
-        &shared_config.preprocessed_column_log_sizes,
-    );
+    let circuit_config = shared_config.circuit_config();
     let hash = compute_circuit_hash::<Blake2sMerkleHasher>(
-        &component_log_sizes,
-        shared_config.pcs_config.fri_params.log_blowup_factor,
+        &circuit_config.component_log_sizes,
+        circuit_config.fri_params.log_blowup_factor,
         preprocessed_root,
     );
     le_u32s_from_bytes(hash.0)
 }
 
+/// The config of the circuits the multiverifier test fixtures verify: [`PCS_CONFIG`]'s FRI params
+/// over circuits padded to [`TARGET_PADDING_SIZES`].
+pub fn multiverifier_circuit_config() -> CircuitConfig {
+    CircuitConfig::padded_to(PCS_CONFIG.fri_params, &TARGET_PADDING_SIZES)
+}
+
+/// The preprocessed layout of [`multiverifier_circuit_config`], spelled out.
 pub fn multiverifier_preprocessed_column_log_sizes() -> OrderedHashMap<PreProcessedColumnId, u32> {
     [
         ("bitwise_xor_4_0", 8),
@@ -130,7 +133,16 @@ fn build_multiverifier_context(
         preprocessed_leaf.trace_log_size() + pcs_config.fri_params.log_blowup_factor,
         "`pcs_config` must be the config of the proofs of the verified circuit"
     );
-    let shared_config = shared_config(preprocessed_leaf.preprocessed_trace.log_sizes(), pcs_config);
+    let shared_config = shared_config(CircuitConfig::padded_to(
+        pcs_config.fri_params,
+        &preprocessed_leaf.component_sizes,
+    ));
+    let circuit_config = shared_config.circuit_config();
+    assert_eq!(circuit_config.pcs_config(), pcs_config);
+    assert_eq!(
+        circuit_config.preprocessed_column_log_sizes(),
+        preprocessed_leaf.preprocessed_trace.log_sizes()
+    );
     build_multiverifier_context_from_shared_config(&shared_config)
 }
 
@@ -149,4 +161,24 @@ pub fn get_preprocessed_multiverifier_from_circuit(
     let preprocessed_multiverifier_circuit =
         PreprocessedCircuit::preprocess_circuit(&mut multiverifier_context);
     (preprocessed_multiverifier_circuit, multiverifier_context)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The derived config of the multiverifier fixtures is the one they were produced with.
+    #[test]
+    fn test_multiverifier_circuit_config() {
+        let circuit_config = multiverifier_circuit_config();
+        assert_eq!(circuit_config.pcs_config(), PCS_CONFIG);
+        assert_eq!(
+            circuit_config.preprocessed_column_log_sizes(),
+            multiverifier_preprocessed_column_log_sizes()
+        );
+        assert_eq!(
+            circuit_config.preprocessed_column_log_sizes().len(),
+            CIRCUIT_N_PREPROCESSED_COLUMNS
+        );
+    }
 }

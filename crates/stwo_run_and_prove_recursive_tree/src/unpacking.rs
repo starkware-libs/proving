@@ -204,14 +204,14 @@ pub(crate) fn prove_unpacking_verifier(
 
     let prover = CircuitProver::<Blake2sMerkleChannel>::with_caches(
         &mut context,
-        canonical.shared_config.pcs_config.fri_params,
+        canonical.shared_config.circuit_config().fri_params,
         canonical.prover.caches().clone(),
     );
     // Holds by the padding above. Without the check, another config would show only in the circuit
     // hash, after the proof is made.
     assert_eq!(
-        prover.pcs_config(),
-        canonical.shared_config.pcs_config,
+        prover.circuit_config(),
+        canonical.shared_config.circuit_config(),
         "The unpacking verifier, padded to the canonical sizes, must prove under the shared config"
     );
     let circuit_proof = prover

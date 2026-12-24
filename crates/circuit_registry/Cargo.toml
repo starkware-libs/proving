@@ -12,6 +12,7 @@ starknet-types-core.workspace = true
 thiserror.workspace = true
 
 circuit-common.workspace = true
+circuit-verifier.workspace = true
 leaf-proof-format.workspace = true
 stwo.workspace = true
 stwo_cairo_common.workspace = true

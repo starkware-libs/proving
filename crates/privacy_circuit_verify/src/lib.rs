@@ -1,15 +1,10 @@
 use std::error::Error;
 
 use anyhow::Result;
-use circuit_common::preprocessed::layout_from_component_sizes;
 use circuit_registry::CircuitProofConfig;
 use circuit_serialize::deserialize::deserialize_proof_with_config;
-use circuit_verifier::statement::{
-    all_circuit_components, circuit_component_log_sizes, circuit_verifier_proof_config,
-};
 use circuit_verifier::verify::{CircuitConfig, CircuitPublicData, verify_circuit};
 use circuits::hash::HashValue;
-use circuits::ivalue::NoValue;
 use circuits::utils::le_u32s_from_bytes;
 use circuits_stark_verifier::proof::ProofConfig;
 use privacy_common::consts::MAX_RECURSIVE_PROOF_UNCOMPRESSED_BYTES;
@@ -21,8 +16,6 @@ use privacy_common::{
     get_small_proofs_circuit_registry,
 };
 use stwo::core::fields::qm31::QM31;
-use stwo::core::fri::FriConfig;
-use stwo::core::pcs::PcsConfig;
 use tracing::{Level, info, span};
 
 #[cfg(test)]
@@ -89,35 +82,11 @@ pub fn verify_recursive_circuit(proof_output: &PrivacyProofOutput) -> Result<(),
 pub fn get_recursive_circuit_config(
     preprocessed_root: &[u32; 8],
 ) -> Result<CircuitConfig, Box<dyn Error>> {
-    Ok(circuit_config_from_circuit_proof_config(&leaf_verifier_config(preprocessed_root)?))
+    Ok(leaf_verifier_config(preprocessed_root)?.circuit_config())
 }
 
 pub fn get_proof_config(circuit_config: &CircuitConfig) -> ProofConfig {
-    circuit_verifier_proof_config(
-        &circuit_config.preprocessed_column_log_sizes,
-        &circuit_config.config,
-    )
-}
-
-fn circuit_config_from_circuit_proof_config(
-    circuit_proof_config: &CircuitProofConfig,
-) -> CircuitConfig {
-    // Compute the trace size
-    let preprocessed_column_log_sizes = layout_from_component_sizes(
-        &(circuit_proof_config.component_log_sizes).to_component_sizes(),
-    );
-    let component_sizes = circuit_component_log_sizes(
-        &all_circuit_components::<NoValue>(),
-        &preprocessed_column_log_sizes,
-    )
-    .into_array();
-    let trace_size = component_sizes.iter().max().unwrap();
-
-    let config = PcsConfig::from_fri_config(FriConfig {
-        params: circuit_proof_config.fri_params,
-        trace_log_size: *trace_size,
-    });
-    CircuitConfig { config, preprocessed_column_log_sizes }
+    circuit_config.proof_config()
 }
 
 // The config used to prove the leaf verifier with the given preprocessed root.

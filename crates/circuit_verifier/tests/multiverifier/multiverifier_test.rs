@@ -13,10 +13,9 @@ use circuit_prover::prover::{CircuitProver, prepare_circuit_proof_for_circuit_ve
 use circuit_serialize::deserialize::deserialize_proof_with_config;
 use circuit_serialize::serialize::CircuitSerialize;
 use circuit_verifier::multiverifier::{
-    CircuitVerifierInput, SharedConfig, build_multiverifier_circuit,
+    CircuitVerifierInput, build_multiverifier_circuit, shared_config,
 };
-use circuit_verifier::statement::circuit_verifier_proof_config;
-use circuit_verifier::verify::{CircuitConfig, CircuitPublicData, verify_circuit};
+use circuit_verifier::verify::{CircuitPublicData, verify_circuit};
 use circuits::context::{FinalizedContext, OUTPUT_START};
 use circuits::hash::{DIGEST_N_WORDS, HashValue};
 use circuits::ivalue::NoValue;
@@ -32,7 +31,7 @@ use crate::multiverifier_test_utils::{
     CIRCUIT_N_PREPROCESSED_COLUMNS, LOG_BLOWUP_FACTOR, MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH,
     MULTIVERIFIER_PREPROCESSED_ROOT, PCS_CONFIG, PRIVACY_CAIRO_VERIFIER_OUTPUT_DIGEST,
     PRIVACY_CAIRO_VERIFIER_PREPROCESSED_ROOT, TARGET_PADDING_SIZES,
-    get_preprocessed_multiverifier_from_circuit, leaf_circuit_hash,
+    get_preprocessed_multiverifier_from_circuit, leaf_circuit_hash, multiverifier_circuit_config,
     multiverifier_preprocessed_column_log_sizes, native_blake_u32s,
 };
 
@@ -42,7 +41,7 @@ const PRIVACY_CAIRO_VERIFIER_PROOF_PATH: &str =
 
 /// Builds the `ProofConfig` for the proofs of the inner verifiers.
 fn inner_verifier_proof_config() -> ProofConfig {
-    circuit_verifier_proof_config(&multiverifier_preprocessed_column_log_sizes(), &PCS_CONFIG)
+    multiverifier_circuit_config().proof_config()
 }
 
 /// Builds a `NoValue` Cairo verifier circuit (with configs of privacy) and preprocesses it.
@@ -227,14 +226,10 @@ fn test_cairo_proof_regression() {
 /// [`MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH`] as a fixture for downstream tests.
 #[test]
 fn test_prove_multiverifier_of_two_cairo_subcircuits() {
-    let shared_config = SharedConfig {
-        pcs_config: PCS_CONFIG,
-        proof_config: inner_verifier_proof_config(),
-        preprocessed_column_log_sizes: multiverifier_preprocessed_column_log_sizes(),
-    };
+    let shared_config = shared_config(multiverifier_circuit_config());
     let bytes = std::fs::read(PRIVACY_CAIRO_VERIFIER_PROOF_PATH).unwrap();
     let proof =
-        deserialize_proof_with_config(&mut bytes.as_slice(), &shared_config.proof_config).unwrap();
+        deserialize_proof_with_config(&mut bytes.as_slice(), shared_config.proof_config()).unwrap();
     let mut multiverifier_context = build_multiverifier_circuit::<QM31>(
         vec![build_cairo_input(&proof), build_cairo_input(&proof)],
         &shared_config,
@@ -261,16 +256,12 @@ fn test_prove_multiverifier_of_two_cairo_subcircuits() {
 #[test]
 fn test_verify_cairo_proof_and_multiverifier_proof() {
     // Build common config.
-    let shared_config = SharedConfig {
-        pcs_config: PCS_CONFIG,
-        proof_config: inner_verifier_proof_config(),
-        preprocessed_column_log_sizes: multiverifier_preprocessed_column_log_sizes(),
-    };
+    let shared_config = shared_config(multiverifier_circuit_config());
 
     // Read the multiverifier proof of (the verification of) two cairo proofs.
     let bytes = std::fs::read(MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH).unwrap();
     let multiverifier_proof =
-        deserialize_proof_with_config(&mut bytes.as_slice(), &shared_config.proof_config).unwrap();
+        deserialize_proof_with_config(&mut bytes.as_slice(), shared_config.proof_config()).unwrap();
     // Mirror the in-circuit preimage `build_multiverifier_circuit` hashes for each verified input:
     // the eight full 32-bit words of the circuit hash `blake2s(config_words || preprocessed_root)`,
     // followed by the eight raw output words.
@@ -294,7 +285,7 @@ fn test_verify_cairo_proof_and_multiverifier_proof() {
     // Read the cairo verifier proof.
     let bytes = std::fs::read(PRIVACY_CAIRO_VERIFIER_PROOF_PATH).unwrap();
     let proof =
-        deserialize_proof_with_config(&mut bytes.as_slice(), &shared_config.proof_config).unwrap();
+        deserialize_proof_with_config(&mut bytes.as_slice(), shared_config.proof_config()).unwrap();
 
     // Build the multiverifier circuit that verifies a proof of itself and a proof of the cairo
     // verifier.
@@ -326,10 +317,7 @@ fn test_verify_circuit_single_input_output_digest() {
     let bytes = std::fs::read(PRIVACY_CAIRO_VERIFIER_PROOF_PATH).unwrap();
     let proof = deserialize_proof_with_config(&mut bytes.as_slice(), &proof_config).unwrap();
 
-    let circuit_config = CircuitConfig {
-        config: PCS_CONFIG,
-        preprocessed_column_log_sizes: multiverifier_preprocessed_column_log_sizes(),
-    };
+    let circuit_config = multiverifier_circuit_config();
     let context = verify_circuit(
         circuit_config,
         PRIVACY_CAIRO_VERIFIER_PREPROCESSED_ROOT.into(),
@@ -340,11 +328,7 @@ fn test_verify_circuit_single_input_output_digest() {
 
     // Mirror the single-child preimage `build_multiverifier_circuit` hashes: the eight 32-bit
     // words of the leaf circuit hash followed by the eight output words.
-    let shared_config = SharedConfig {
-        pcs_config: PCS_CONFIG,
-        proof_config,
-        preprocessed_column_log_sizes: multiverifier_preprocessed_column_log_sizes(),
-    };
+    let shared_config = shared_config(multiverifier_circuit_config());
     let payload_words: Vec<u32> =
         leaf_circuit_hash(PRIVACY_CAIRO_VERIFIER_PREPROCESSED_ROOT.into(), &shared_config)
             .into_iter()

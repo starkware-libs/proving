@@ -8,16 +8,14 @@ use circuits::wrappers::{M31Wrapper, U32Wrapper};
 use circuits_stark_verifier::constraint_eval::CircuitEval;
 use circuits_stark_verifier::logup::logup_use_term;
 use circuits_stark_verifier::order_hash_map::OrderedHashMap;
-use circuits_stark_verifier::proof::ProofConfig;
 use circuits_stark_verifier::proof_from_stark_proof::pack_into_qm31s;
 use circuits_stark_verifier::statement::Statement;
 use itertools::{Itertools, chain, zip_eq};
-use stwo::core::fields::qm31::QM31;
-use stwo::core::pcs::PcsConfig;
 use stwo_constraint_framework::preprocessed_columns::PreProcessedColumnId;
 
 use crate::circuit_components::{ComponentId, N_COMPONENTS, PerComponent};
 use crate::circuit_hash::compute_circuit_hash;
+use crate::component_log_sizes::ComponentLogSizes;
 use crate::relations::GATE_RELATION_ID;
 use crate::verify::CircuitConfig;
 
@@ -29,12 +27,13 @@ mod test;
 pub const INTERACTION_POW_BITS: u32 = 20;
 
 pub struct CircuitStatement<Value: IValue> {
-    pub components: PerComponent<Box<dyn CircuitEval<Value>>>,
+    /// The evaluators of the present components, in canonical order.
+    pub components: Vec<Box<dyn CircuitEval<Value>>>,
     /// The verified circuit's output digest, held at the output gates, excluding the wire of `u`
     /// (index 2).
     pub output_digest: HashValue<Var>,
-    /// Per-component trace log sizes.
-    pub component_log_sizes: PerComponent<u32>,
+    /// The present components with their trace log sizes, as declared by the circuit's config.
+    pub component_log_sizes: ComponentLogSizes,
     /// Maps preprocessed column ids to their log sizes.
     /// The order of the keys is the same as the order of the columns in the prover's preprocessed
     /// trace.
@@ -51,24 +50,33 @@ impl<Value: IValue> CircuitStatement<Value> {
         preprocessed_root: HashValue<Var>,
         output_digest: HashValue<Var>,
     ) -> Self {
-        let CircuitConfig { config, preprocessed_column_log_sizes } = circuit_config;
+        let CircuitConfig { fri_params, component_log_sizes } = circuit_config;
+        let preprocessed_column_log_sizes = circuit_config.preprocessed_column_log_sizes();
 
-        let components = all_circuit_components::<Value>();
-        let component_log_sizes =
-            circuit_component_log_sizes(&components, preprocessed_column_log_sizes);
+        let components = component_log_sizes.ids().map(|id| id.evaluator::<Value>()).collect_vec();
+        // The layout is derived from the declared sizes; check that each component reads its
+        // declared size back from it.
+        for ((id, log_size), component) in zip_eq(component_log_sizes.iter(), &components) {
+            assert_eq!(
+                component.log_size(&preprocessed_column_log_sizes),
+                Some(log_size),
+                "the layout disagrees with the declared log size of component {}",
+                id.name()
+            );
+        }
 
         let circuit_hash = compute_circuit_hash(
             context,
-            &component_log_sizes,
-            config.fri_params.log_blowup_factor,
+            component_log_sizes,
+            fri_params.log_blowup_factor,
             &preprocessed_root,
         );
 
         Self {
             components,
             output_digest,
-            component_log_sizes,
-            preprocessed_column_log_sizes: preprocessed_column_log_sizes.clone(),
+            component_log_sizes: component_log_sizes.clone(),
+            preprocessed_column_log_sizes,
             preprocessed_root,
             circuit_hash,
         }
@@ -83,13 +91,13 @@ impl<Value: IValue> Statement<Value> for CircuitStatement<Value> {
     }
 
     fn get_components(&self) -> Vec<&dyn CircuitEval<Value>> {
-        to_component_array(&self.components).to_vec()
+        self.components.iter().map(Box::as_ref).collect()
     }
 
     fn pack_component_log_sizes(&self, context: &mut Context<Value>) -> Simd {
-        let log_sizes = self.component_log_sizes.into_array();
-        let packed_log_sizes = pack_into_qm31s(log_sizes.into_iter()).constant(context);
-        Simd::from_packed(packed_log_sizes, N_COMPONENTS)
+        let packed_log_sizes =
+            pack_into_qm31s(self.component_log_sizes.log_sizes()).constant(context);
+        Simd::from_packed(packed_log_sizes, self.component_log_sizes.len())
     }
 
     fn public_logup_sum(
@@ -167,30 +175,4 @@ pub fn to_component_array<Value: IValue>(
     components: &PerComponent<Box<dyn CircuitEval<Value>>>,
 ) -> [&dyn CircuitEval<Value>; N_COMPONENTS] {
     components.as_ref().into_array().map(Box::as_ref)
-}
-
-/// Resolves the (static) log size of every circuit component.
-pub fn circuit_component_log_sizes<Value: IValue>(
-    components: &PerComponent<Box<dyn CircuitEval<Value>>>,
-    preprocessed_column_log_sizes: &OrderedHashMap<PreProcessedColumnId, u32>,
-) -> PerComponent<u32> {
-    components.as_ref().map(|component| {
-        component
-            .log_size(preprocessed_column_log_sizes)
-            .expect("The circuit components can't have a dynamic log_size.")
-    })
-}
-
-/// Builds the [`ProofConfig`] for the circuit verifier circuit, with the components in the order
-/// of [`CircuitStatement`]'s [`Statement::get_components`].
-pub fn circuit_verifier_proof_config(
-    preprocessed_column_log_sizes: &OrderedHashMap<PreProcessedColumnId, u32>,
-    pcs_config: &PcsConfig,
-) -> ProofConfig {
-    ProofConfig::new(
-        &to_component_array(&all_circuit_components::<QM31>()),
-        preprocessed_column_log_sizes.len(),
-        pcs_config,
-        INTERACTION_POW_BITS,
-    )
 }

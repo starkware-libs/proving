@@ -5,9 +5,9 @@ use circuit_common::preprocessed::PreprocessedCircuit;
 use circuit_verifier::circuit_claim::{CircuitInteractionElements, logup_sum};
 use circuit_verifier::circuit_proof::CircuitProof;
 use circuit_verifier::statement::{
-    INTERACTION_POW_BITS, all_circuit_components, circuit_component_log_sizes, to_component_array,
+    INTERACTION_POW_BITS, all_circuit_components, to_component_array,
 };
-use circuit_verifier::verify::CircuitPublicData;
+use circuit_verifier::verify::{CircuitConfig, CircuitPublicData};
 use circuits::context::FinalizedContext;
 use circuits::hash::DIGEST_N_WORDS;
 use circuits::ivalue::IValue;
@@ -16,7 +16,7 @@ use circuits_stark_verifier::proof_from_stark_proof::proof_from_stark_proof;
 use num_traits::Zero;
 use stwo::core::channel::{Channel, MerkleChannel};
 use stwo::core::fields::qm31::QM31;
-use stwo::core::fri::{FriConfig, FriParams};
+use stwo::core::fri::FriParams;
 use stwo::core::pcs::PcsConfig;
 use stwo::core::proof_of_work::GrindOps;
 use stwo::core::utils::MaybeOwned;
@@ -51,7 +51,7 @@ where
     SimdBackend: BackendForChannel<MC>,
 {
     preprocessed_circuit: PreprocessedCircuit,
-    pcs_config: PcsConfig,
+    circuit_config: CircuitConfig,
     caches: Arc<ProverCaches<SimdBackend>>,
     preprocessed_tree: OnceLock<CommitmentTreeProver<SimdBackend, MC>>,
 }
@@ -75,11 +75,9 @@ where
         caches: Arc<ProverCaches<SimdBackend>>,
     ) -> Self {
         let preprocessed_circuit = PreprocessedCircuit::preprocess_circuit(context);
-        let pcs_config = PcsConfig::from_fri_config(FriConfig {
-            params: fri_params,
-            trace_log_size: preprocessed_circuit.trace_log_size(),
-        });
-        Self { preprocessed_circuit, pcs_config, caches, preprocessed_tree: OnceLock::new() }
+        let circuit_config =
+            CircuitConfig::padded_to(fri_params, &preprocessed_circuit.component_sizes);
+        Self { preprocessed_circuit, circuit_config, caches, preprocessed_tree: OnceLock::new() }
     }
 
     /// The caches this prover uses, to hand to [`Self::with_caches`] of another prover.
@@ -91,8 +89,16 @@ where
         &self.preprocessed_circuit
     }
 
+    /// The config this circuit is proven with: the FRI parameters and the circuit's component
+    /// set with each component's log size.
+    pub fn circuit_config(&self) -> &CircuitConfig {
+        &self.circuit_config
+    }
+
+    /// The PCS config every proof of this circuit is made with, derived from
+    /// [`Self::circuit_config`].
     pub fn pcs_config(&self) -> PcsConfig {
-        self.pcs_config
+        self.circuit_config.pcs_config()
     }
 
     /// The root of the preprocessed tree every proof of this circuit commits to.
@@ -103,13 +109,9 @@ where
     /// The hash every proof of this circuit mixes into its channel: the circuit's identity under
     /// `pcs_config`, see [`compute_circuit_hash`].
     pub fn circuit_hash(&self) -> <MC::H as Hasher>::Hash {
-        let component_log_sizes = circuit_component_log_sizes(
-            &all_circuit_components::<QM31>(),
-            &self.preprocessed_circuit.preprocessed_trace.log_sizes(),
-        );
         compute_circuit_hash::<MC::H>(
-            &component_log_sizes,
-            self.pcs_config.fri_params.log_blowup_factor,
+            &self.circuit_config.component_log_sizes,
+            self.circuit_config.fri_params.log_blowup_factor,
             self.preprocessed_root(),
         )
     }
@@ -122,7 +124,7 @@ where
             .twiddles
             .get(
                 self.preprocessed_circuit.trace_log_size()
-                    + self.pcs_config.fri_params.log_blowup_factor,
+                    + self.circuit_config.fri_params.log_blowup_factor,
             )
             .expect("The circuit's evaluation domain is larger than any canonic coset")
     }
@@ -132,30 +134,35 @@ where
             let preprocessed_trace =
                 self.preprocessed_circuit.preprocessed_trace.get_trace::<SimdBackend>();
             let twiddles = self.twiddles();
+            let pcs_config = self.pcs_config();
             let preprocessed_trace_polys =
                 SimdBackend::interpolate_columns(preprocessed_trace, &twiddles);
             let store_polynomials_coefficients = true;
             CommitmentTreeProver::<SimdBackend, MC>::new(
                 preprocessed_trace_polys,
-                self.pcs_config.fri_params.log_blowup_factor,
+                pcs_config.fri_params.log_blowup_factor,
                 &twiddles,
                 store_polynomials_coefficients,
-                self.pcs_config.preprocessed_lifting_log_size,
+                pcs_config.preprocessed_lifting_log_size,
                 &self.caches.base_column_pool,
             )
         })
     }
 
     pub fn prove_circuit(&self, values: &[QM31]) -> Result<CircuitProof<MC::H>, ProvingError> {
-        let PreprocessedCircuit { preprocessed_trace, first_permutation_row, n_outputs } =
-            &self.preprocessed_circuit;
+        let PreprocessedCircuit {
+            preprocessed_trace,
+            first_permutation_row,
+            n_outputs,
+            component_sizes: _,
+        } = &self.preprocessed_circuit;
         assert_eq!(*n_outputs, DIGEST_N_WORDS, "The circuit must output a 256-bit digest.");
         let trace_generator = TraceGenerator {
             qm31_ops_trace_generator: Qm31OpsTraceGenerator {
                 first_permutation_row: *first_permutation_row,
             },
         };
-        let pcs_config = self.pcs_config;
+        let pcs_config = self.pcs_config();
 
         // Setup protocol.
         let channel = &mut MC::C::default();
@@ -173,14 +180,8 @@ where
 
         commitment_scheme.set_store_polynomials_coefficients();
 
-        let preprocessed_tree = self.preprocessed_tree();
-
-        // Grab the preprocessed root for the circuit hash before it is consumed by `commit_tree`
-        // below.
-        let preprocessed_root = preprocessed_tree.commitment.root();
-
         // Preprocessed trace.
-        commitment_scheme.commit_tree(MaybeOwned::Borrowed(preprocessed_tree), channel);
+        commitment_scheme.commit_tree(MaybeOwned::Borrowed(self.preprocessed_tree()), channel);
 
         // Base trace.
         let mut tree_builder = commitment_scheme.tree_builder();
@@ -192,11 +193,15 @@ where
             &twiddles,
         );
 
-        let circuit_hash = compute_circuit_hash::<MC::H>(
-            &component_log_sizes,
-            pcs_config.fri_params.log_blowup_factor,
-            preprocessed_root,
+        // The trace's component sizes are the declared ones.
+        assert!(
+            self.circuit_config
+                .component_log_sizes
+                .log_sizes()
+                .eq(component_log_sizes.into_array()),
+            "the trace's component log sizes differ from the circuit's config"
         );
+        let circuit_hash = self.circuit_hash();
         MC::mix_hash(channel, circuit_hash);
         claim.mix_into(channel);
         tree_builder.commit(channel);
@@ -225,7 +230,7 @@ where
         let circuit_components = CircuitComponents::new(
             &interaction_elements,
             &interaction_claim,
-            &component_log_sizes,
+            &self.circuit_config.component_log_sizes,
             &preprocessed_trace.ids(),
         );
         let components = circuit_components.component_provers();

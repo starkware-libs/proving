@@ -2,6 +2,7 @@ pub mod circuit_claim;
 pub mod circuit_components;
 pub mod circuit_hash;
 pub mod circuit_proof;
+pub mod component_log_sizes;
 pub mod components;
 pub mod multiverifier;
 pub mod relations;

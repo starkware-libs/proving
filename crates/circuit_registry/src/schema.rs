@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use circuit_common::finalize::ComponentSizes;
+use circuit_verifier::verify::CircuitConfig;
 use leaf_proof_format::DigestHex;
 use serde::{Deserialize, Serialize};
 use starknet_types_core::felt::Felt as FieldElement252;
@@ -69,6 +70,17 @@ impl CircuitProofConfig {
     /// The shared padding target every circuit proven under this config is padded to.
     pub fn target_sizes(&self) -> ComponentSizes {
         self.component_log_sizes.to_component_sizes()
+    }
+
+    /// The [`CircuitConfig`] of circuits proven under this config.
+    pub fn circuit_config(&self) -> CircuitConfig {
+        CircuitConfig::padded_to(self.fri_params, &self.target_sizes())
+    }
+}
+
+impl From<&CircuitConfig> for CircuitProofConfig {
+    fn from(circuit_config: &CircuitConfig) -> Self {
+        Self::new(circuit_config.fri_params, &circuit_config.component_log_sizes.to_padded_sizes())
     }
 }
 
@@ -158,4 +170,35 @@ pub struct CircuitRegistry {
     /// Present only in registries of the applicative flow; the privacy registry has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unpacking_verifiers: Vec<UnpackingVerifier>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A registry config converts to a [`CircuitConfig`] and back unchanged.
+    #[test]
+    fn test_circuit_config_round_trip() {
+        let config = CircuitProofConfig {
+            fri_params: FriParams {
+                log_blowup_factor: 3,
+                log_last_layer_degree_bound: 0,
+                n_queries: 27,
+                fold_step: 4,
+                pow_bits: 27,
+                fold_pow_bits: 25,
+            },
+            component_log_sizes: LogSizes {
+                eq: 18,
+                qm31_ops: 21,
+                m31_to_u32: 18,
+                triple_xor: 17,
+                blake_g_gate: 21,
+            },
+        };
+        let circuit_config = config.circuit_config();
+        assert_eq!(circuit_config.fri_params, config.fri_params);
+        assert_eq!(circuit_config.component_log_sizes.to_padded_sizes(), config.target_sizes());
+        assert_eq!(CircuitProofConfig::from(&circuit_config), config);
+    }
 }

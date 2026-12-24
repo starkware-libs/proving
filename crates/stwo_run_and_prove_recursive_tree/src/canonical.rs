@@ -8,7 +8,6 @@
 //! homogeneous and lets an unpaired entry be carried up to a higher layer unchanged.
 
 use circuit_common::finalize::{ComponentSizes, pad_to_targets};
-use circuit_common::preprocessed::layout_and_pcs_config;
 use circuit_prover::prover::CircuitProver;
 use circuit_registry::{CircuitRegistry, DigestHex};
 use circuit_verifier::multiverifier::{
@@ -74,11 +73,8 @@ impl CanonicalCircuit {
         // 1. The shared config for verifying a child circuit proof — a proof the multiverifier
         //    verifies, a leaf proof at layer 1 and a multiverifier proof above: the layout every
         //    circuit in the registry has, derived from the shared target.
-        let (preprocessed_column_log_sizes, circuit_pcs_config) =
-            layout_and_pcs_config(&target_sizes, circuit_proof_config.fri_params);
-        let trace_log_size =
-            *preprocessed_column_log_sizes.values().max().expect("the layout is non-empty");
-        let shared_config = shared_config(preprocessed_column_log_sizes, circuit_pcs_config);
+        let shared_config = shared_config(circuit_proof_config.circuit_config());
+        let trace_log_size = shared_config.circuit_config().component_log_sizes.max_log_size();
 
         // 2. The multiverifier circuit shape, padded to the registry's target.
         let mut multiverifier_context =
@@ -93,9 +89,9 @@ impl CanonicalCircuit {
         //    built to verify — otherwise one `proof_config` / `preprocessed_column_log_sizes`
         //    cannot verify BOTH a leaf child proof (layer 1) and a multiverifier child proof (every
         //    layer above).
-        if prover.preprocessed_circuit().preprocessed_trace.log_sizes()
-            != shared_config.preprocessed_column_log_sizes
-            || prover.pcs_config() != shared_config.pcs_config
+        if prover.circuit_config() != shared_config.circuit_config()
+            || prover.preprocessed_circuit().preprocessed_trace.log_sizes()
+                != shared_config.circuit_config().preprocessed_column_log_sizes()
         {
             return Err(RecursiveTreeError::PaddingParity);
         }

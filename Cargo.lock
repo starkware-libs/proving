@@ -1660,6 +1660,7 @@ name = "circuit-registry"
 version = "2.4.0"
 dependencies = [
  "circuit-common",
+ "circuit-verifier",
  "leaf-proof-format",
  "serde",
  "serde_json",
@@ -3618,7 +3619,6 @@ version = "2.4.0"
 dependencies = [
  "anyhow",
  "cairo-vm",
- "circuit-common",
  "circuit-params",
  "circuit-registry",
  "circuit-serialize",

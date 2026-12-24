@@ -211,7 +211,7 @@ pub fn stwo_run_and_prove_recursive_tree(
     }
 
     let canonical = CanonicalCircuit::build(registry, root_proof_format)?;
-    let proof_config = &canonical.shared_config.proof_config;
+    let proof_config = canonical.shared_config.proof_config();
     let current_layer: Vec<LayerEntry> = leaves
         .into_iter()
         .map(|leaf| LayerEntry::from_leaf(leaf, proof_config))

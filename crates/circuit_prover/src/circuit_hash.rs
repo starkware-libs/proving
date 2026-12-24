@@ -1,12 +1,8 @@
 use circuit_common::preprocessed::PreprocessedCircuit;
-use circuit_verifier::circuit_components::PerComponent;
 use circuit_verifier::circuit_hash::config_words;
-use circuit_verifier::statement::{all_circuit_components, circuit_component_log_sizes};
+use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use stwo::core::channel::MerkleChannel;
-use stwo::core::fields::qm31::QM31;
-use stwo::core::vcs::blake2_hash::Blake2sHash;
 use stwo::core::vcs_lifted::Hasher;
-use stwo::core::vcs_lifted::blake2_merkle::{Blake2sMerkleChannel, Blake2sMerkleHasher};
 use stwo::prover::backend::BackendForChannel;
 use stwo::prover::backend::simd::SimdBackend;
 
@@ -17,7 +13,7 @@ use stwo::prover::backend::simd::SimdBackend;
 /// This is the non-circuit version of [`circuit_verifier::circuit_hash::compute_circuit_hash`],
 /// used by the prover to mix the circuit hash into the channel.
 pub fn compute_circuit_hash<H: Hasher>(
-    component_log_sizes: &PerComponent<u32>,
+    component_log_sizes: &ComponentLogSizes,
     log_blowup_factor: u32,
     preprocessed_root: H::Hash,
 ) -> H::Hash {
@@ -35,40 +31,30 @@ pub fn preprocessed_circuit_hash<MC: MerkleChannel>(
 where
     SimdBackend: BackendForChannel<MC>,
 {
-    let component_log_sizes = circuit_component_log_sizes(
-        &all_circuit_components::<QM31>(),
-        &preprocessed_circuit.preprocessed_trace.log_sizes(),
-    );
-    compute_circuit_hash::<MC::H>(
-        &component_log_sizes,
-        log_blowup_factor,
-        preprocessed_circuit.preprocessed_root::<MC>(log_blowup_factor),
-    )
+    circuit_hash_and_preprocessed_root::<MC>(preprocessed_circuit, log_blowup_factor).0
 }
 
-/// Compute the Blake2s circuit hash and preprocessed root together.
+/// [`preprocessed_circuit_hash`] together with the preprocessed root it is computed over.
 ///
 /// More efficient than computing each one separately since computing the circuit
 /// hash requires computing the preprocessed root.
-pub fn circuit_hash_and_preprocessed_root(
+pub fn circuit_hash_and_preprocessed_root<MC: MerkleChannel>(
     circuit: &PreprocessedCircuit,
     log_blowup_factor: u32,
-) -> (Blake2sHash, Blake2sHash) {
-    let component_log_sizes = circuit_component_log_sizes(
-        &all_circuit_components::<QM31>(),
-        &circuit.preprocessed_trace.log_sizes(),
-    );
-    let preprocessed_root = circuit.preprocessed_root::<Blake2sMerkleChannel>(log_blowup_factor);
-    let circuit_hash = compute_circuit_hash::<Blake2sMerkleHasher>(
-        &component_log_sizes,
-        log_blowup_factor,
-        preprocessed_root,
-    );
+) -> (<MC::H as Hasher>::Hash, <MC::H as Hasher>::Hash)
+where
+    SimdBackend: BackendForChannel<MC>,
+{
+    let component_log_sizes = ComponentLogSizes::from_padded_sizes(&circuit.component_sizes);
+    let preprocessed_root = circuit.preprocessed_root::<MC>(log_blowup_factor);
+    let circuit_hash =
+        compute_circuit_hash::<MC::H>(&component_log_sizes, log_blowup_factor, preprocessed_root);
     (circuit_hash, preprocessed_root)
 }
 
 #[cfg(test)]
 mod tests {
+    use circuit_verifier::circuit_components::ComponentId;
     use circuit_verifier::circuit_hash::compute_circuit_hash as compute_circuit_hash_in_circuit;
     use circuits::context::TraceContext;
     use circuits::hash::{DIGEST_N_WORDS, HashValue};
@@ -77,6 +63,8 @@ mod tests {
     use circuits::utils::le_u32s_from_bytes;
     use expect_test::expect;
     use stwo::core::fields::qm31::QM31;
+    use stwo::core::vcs::blake2_hash::Blake2sHash;
+    use stwo::core::vcs_lifted::blake2_merkle::Blake2sMerkleHasher;
 
     use super::*;
 
@@ -85,19 +73,19 @@ mod tests {
     /// over the same config. A divergence would silently break the Fiat-Shamir transcript.
     #[test]
     fn host_matches_in_circuit() {
-        let component_log_sizes = PerComponent {
-            eq: 0,
-            qm_31_ops: 1,
-            triple_xor: 2,
-            m_31_to_u_32: 3,
-            blake_g_gate: 4,
-            verify_bitwise_xor_8: 5,
-            verify_bitwise_xor_12: 6,
-            verify_bitwise_xor_4: 7,
-            verify_bitwise_xor_7: 8,
-            verify_bitwise_xor_9: 9,
-            range_check_16: 10,
-        };
+        let component_log_sizes = ComponentLogSizes::new(vec![
+            (ComponentId::Eq, 0),
+            (ComponentId::Qm31Ops, 1),
+            (ComponentId::TripleXor, 2),
+            (ComponentId::M31ToU32, 3),
+            (ComponentId::BlakeGGate, 4),
+            (ComponentId::VerifyBitwiseXor8, 5),
+            (ComponentId::VerifyBitwiseXor12, 6),
+            (ComponentId::VerifyBitwiseXor4, 7),
+            (ComponentId::VerifyBitwiseXor7, 8),
+            (ComponentId::VerifyBitwiseXor9, 9),
+            (ComponentId::RangeCheck16, 10),
+        ]);
         let log_blowup_factor = 3;
         let preprocessed_root = Blake2sHash(std::array::from_fn(|i| i as u8));
 
@@ -132,19 +120,19 @@ mod tests {
         use stwo::core::vcs::poseidon252_hash::Poseidon252Hash;
         use stwo::core::vcs_lifted::poseidon252_merkle::Poseidon252MerkleHasher;
 
-        let component_log_sizes = PerComponent {
-            eq: 20,
-            qm_31_ops: 23,
-            triple_xor: 19,
-            m_31_to_u_32: 20,
-            blake_g_gate: 23,
-            verify_bitwise_xor_8: 16,
-            verify_bitwise_xor_12: 20,
-            verify_bitwise_xor_4: 8,
-            verify_bitwise_xor_7: 14,
-            verify_bitwise_xor_9: 18,
-            range_check_16: 16,
-        };
+        let component_log_sizes = ComponentLogSizes::new(vec![
+            (ComponentId::Eq, 20),
+            (ComponentId::Qm31Ops, 23),
+            (ComponentId::TripleXor, 19),
+            (ComponentId::M31ToU32, 20),
+            (ComponentId::BlakeGGate, 23),
+            (ComponentId::VerifyBitwiseXor8, 16),
+            (ComponentId::VerifyBitwiseXor12, 20),
+            (ComponentId::VerifyBitwiseXor4, 8),
+            (ComponentId::VerifyBitwiseXor7, 14),
+            (ComponentId::VerifyBitwiseXor9, 18),
+            (ComponentId::RangeCheck16, 16),
+        ]);
         let hash = compute_circuit_hash::<Poseidon252MerkleHasher>(
             &component_log_sizes,
             1,

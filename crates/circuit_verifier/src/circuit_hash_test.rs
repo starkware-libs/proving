@@ -2,24 +2,25 @@ use circuits::context::TraceContext;
 use circuits::ops::Guess;
 
 use super::*;
-use crate::circuit_components::PerComponent;
+use crate::circuit_components::ComponentId;
+use crate::component_log_sizes::ComponentLogSizes;
 
 /// Golden test for computing the circuit hash.
 #[test]
 fn compute_circuit_hash_matches_golden() {
-    let component_log_sizes = PerComponent {
-        eq: 17,
-        qm_31_ops: 21,
-        triple_xor: 17,
-        m_31_to_u_32: 18,
-        blake_g_gate: 20,
-        verify_bitwise_xor_8: 16,
-        verify_bitwise_xor_12: 20,
-        verify_bitwise_xor_4: 8,
-        verify_bitwise_xor_7: 14,
-        verify_bitwise_xor_9: 18,
-        range_check_16: 16,
-    };
+    let component_log_sizes = ComponentLogSizes::new(vec![
+        (ComponentId::Eq, 17),
+        (ComponentId::Qm31Ops, 21),
+        (ComponentId::TripleXor, 17),
+        (ComponentId::M31ToU32, 18),
+        (ComponentId::BlakeGGate, 20),
+        (ComponentId::VerifyBitwiseXor8, 16),
+        (ComponentId::VerifyBitwiseXor12, 20),
+        (ComponentId::VerifyBitwiseXor4, 8),
+        (ComponentId::VerifyBitwiseXor7, 14),
+        (ComponentId::VerifyBitwiseXor9, 18),
+        (ComponentId::RangeCheck16, 16),
+    ]);
 
     let log_blowup_factor = 3;
     let preprocessed_root: [u32; DIGEST_N_WORDS] = std::array::from_fn(|i| i as u32);

@@ -1,7 +1,7 @@
 use circuit_prover::test_utils::{
-    self, MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH, MULTIVERIFIER_PREPROCESSED_ROOT, PCS_CONFIG,
+    self, MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH, MULTIVERIFIER_PREPROCESSED_ROOT,
     PRIVACY_CAIRO_VERIFIER_OUTPUT_DIGEST, PRIVACY_CAIRO_VERIFIER_PREPROCESSED_ROOT,
-    multiverifier_preprocessed_column_log_sizes, native_blake_u32s,
+    multiverifier_circuit_config, native_blake_u32s,
 };
 use circuit_serialize::deserialize::deserialize_proof_with_config;
 use circuit_verifier::multiverifier::{
@@ -67,7 +67,7 @@ struct RootFixture {
 }
 
 fn root_fixture() -> RootFixture {
-    let shared_config = shared_config(multiverifier_preprocessed_column_log_sizes(), PCS_CONFIG);
+    let shared_config = shared_config(multiverifier_circuit_config());
     let leaf_circuit_hash = test_utils::leaf_circuit_hash(
         PRIVACY_CAIRO_VERIFIER_PREPROCESSED_ROOT.into(),
         &shared_config,
@@ -83,7 +83,7 @@ fn root_fixture() -> RootFixture {
 
     let bytes = std::fs::read(MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH).unwrap();
     let proof =
-        deserialize_proof_with_config(&mut bytes.as_slice(), &shared_config.proof_config).unwrap();
+        deserialize_proof_with_config(&mut bytes.as_slice(), shared_config.proof_config()).unwrap();
     RootFixture {
         shared_config,
         input: CircuitVerifierInput {

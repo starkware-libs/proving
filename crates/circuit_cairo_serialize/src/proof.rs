@@ -12,8 +12,8 @@
 
 use cairo_air::utils::sort_and_transpose_queried_values;
 use circuit_verifier::circuit_claim::column_log_sizes_per_tree;
-use circuit_verifier::circuit_components::PerComponent;
 use circuit_verifier::circuit_proof::CircuitProof;
+use circuit_verifier::component_log_sizes::ComponentLogSizes;
 use starknet_types_core::felt::Felt as FieldElement252;
 use stwo::core::ColumnVec;
 use stwo::core::fields::m31::M31;
@@ -74,7 +74,7 @@ where
 /// are hardcoded inside the Cairo verifier binary for a specific circuit topology.
 pub fn prepare_circuit_proof_for_cairo_verifier<H: MerkleHasherLifted>(
     circuit_proof: CircuitProof<H>,
-    component_log_sizes: &PerComponent<u32>,
+    component_log_sizes: &ComponentLogSizes,
 ) -> Vec<FieldElement252>
 where
     H::Hash: CairoSerialize + CairoDeserialize,

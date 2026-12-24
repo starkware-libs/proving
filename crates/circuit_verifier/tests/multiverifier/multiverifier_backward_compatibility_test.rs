@@ -1,18 +1,16 @@
 use circuit_common::finalize::pad_to_targets;
 use circuit_serialize::deserialize::deserialize_proof_with_config;
 use circuit_verifier::multiverifier::{
-    CircuitVerifierInput, SharedConfig, build_multiverifier_circuit,
+    CircuitVerifierInput, build_multiverifier_circuit, shared_config,
 };
-use circuit_verifier::statement::circuit_verifier_proof_config;
 use circuits::hash::DIGEST_N_WORDS;
 use itertools::chain;
 use stwo::core::fields::qm31::QM31;
 
 use crate::multiverifier_test_utils::{
-    MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH, MULTIVERIFIER_PREPROCESSED_ROOT, PCS_CONFIG,
+    MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH, MULTIVERIFIER_PREPROCESSED_ROOT,
     PRIVACY_CAIRO_VERIFIER_OUTPUT_DIGEST, PRIVACY_CAIRO_VERIFIER_PREPROCESSED_ROOT,
-    TARGET_PADDING_SIZES, leaf_circuit_hash, multiverifier_preprocessed_column_log_sizes,
-    native_blake_u32s,
+    TARGET_PADDING_SIZES, leaf_circuit_hash, multiverifier_circuit_config, native_blake_u32s,
 };
 
 /// The preprocessed root of the backward-compatibility Cairo verifier circuit.
@@ -35,19 +33,14 @@ const BACKWARD_COMPATIBILITY_CAIRO_PROOF_PATH: &str = concat!(
 /// in slot 0, and a multiverifier proof produced by the current version in slot 1.
 #[test]
 fn test_backward_compatibility() {
-    let preprocessed_column_log_sizes = multiverifier_preprocessed_column_log_sizes();
-    let shared_config = SharedConfig {
-        pcs_config: PCS_CONFIG,
-        proof_config: circuit_verifier_proof_config(&preprocessed_column_log_sizes, &PCS_CONFIG),
-        preprocessed_column_log_sizes,
-    };
+    let shared_config = shared_config(multiverifier_circuit_config());
 
     // Slot 0: the older Cairo verifier proof (backward-compatibility fixture), deserialized with
     // the current proof config.
     let old_bytes = std::fs::read(BACKWARD_COMPATIBILITY_CAIRO_PROOF_PATH).unwrap();
     let mut old_bytes = old_bytes.as_slice();
     let old_cairo_proof =
-        deserialize_proof_with_config(&mut old_bytes, &shared_config.proof_config).unwrap();
+        deserialize_proof_with_config(&mut old_bytes, shared_config.proof_config()).unwrap();
     assert!(old_bytes.is_empty(), "trailing bytes after the old Cairo verifier proof");
     let old_input = CircuitVerifierInput {
         proof: old_cairo_proof,
@@ -69,7 +62,7 @@ fn test_backward_compatibility() {
     let current_bytes = std::fs::read(MULTIVERIFIER_OF_TWO_CAIRO_PROOFS_PATH).unwrap();
     let mut current_bytes = current_bytes.as_slice();
     let current_proof =
-        deserialize_proof_with_config(&mut current_bytes, &shared_config.proof_config).unwrap();
+        deserialize_proof_with_config(&mut current_bytes, shared_config.proof_config()).unwrap();
     assert!(current_bytes.is_empty(), "trailing bytes after the multiverifier proof");
     let current_input = CircuitVerifierInput {
         proof: current_proof,

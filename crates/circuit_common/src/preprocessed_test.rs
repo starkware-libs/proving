@@ -125,7 +125,9 @@ fn test_layout_from_component_sizes_matches_preprocessed_trace() {
         triple_xor: circuit.triple_xor.len(),
         blake_g_gate: circuit.blake_g_gate.len(),
     };
-    let real = PreprocessedCircuit::from_finalized_circuit(&circuit).preprocessed_trace;
+    let preprocessed_circuit = PreprocessedCircuit::from_finalized_circuit(&circuit);
+    assert_eq!(preprocessed_circuit.component_sizes, sizes);
+    let real = preprocessed_circuit.preprocessed_trace;
     assert_eq!(real.log_sizes(), layout_from_component_sizes(&sizes));
 }
 

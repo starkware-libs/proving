@@ -20,9 +20,7 @@ use circuit_cairo_verifier::verify::{NON_QUERY_INFO_LEAK, build_cairo_verifier_c
 use circuit_common::finalize::{
     ComponentSizes, compute_padded_sizes, pad_to_targets, raw_component_sizes,
 };
-use circuit_common::preprocessed::{
-    PreprocessedCircuit, layout_and_pcs_config, layout_from_component_sizes,
-};
+use circuit_common::preprocessed::{PreprocessedCircuit, layout_from_component_sizes};
 use circuit_prover::circuit_hash::{circuit_hash_and_preprocessed_root, preprocessed_circuit_hash};
 use circuit_registry::{
     CairoVerifierRoot, CircuitProofConfig, CircuitRegistry, DigestHex, LeafVerifier, LogSizes,
@@ -188,10 +186,11 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
     let leaf_verifiers = (definition.min_trace_log_size..=definition.max_trace_log_size)
         .map(|trace_log_size| {
             let context = circuits_builder.build_leaf_context(trace_log_size);
-            let (circuit_hash, preprocessed_root) = circuit_hash_and_preprocessed_root(
-                &padded_preprocessed_circuit(context, &target_sizes),
-                circuit_log_blowup_factor,
-            );
+            let (circuit_hash, preprocessed_root) =
+                circuit_hash_and_preprocessed_root::<Blake2sMerkleChannel>(
+                    &padded_preprocessed_circuit(context, &target_sizes),
+                    circuit_log_blowup_factor,
+                );
             LeafVerifier {
                 config: CONFIG_ID.to_string(),
                 trace_log_size,
@@ -206,10 +205,11 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
     // `input_configs = [CONFIG_ID, CONFIG_ID]`.
     let multiverifiers = match preprocessed_multiverifier {
         Some(preprocessed_multiverifier) => {
-            let (mv_circuit_hash, mv_preprocessed_root) = circuit_hash_and_preprocessed_root(
-                &preprocessed_multiverifier,
-                circuit_log_blowup_factor,
-            );
+            let (mv_circuit_hash, mv_preprocessed_root) =
+                circuit_hash_and_preprocessed_root::<Blake2sMerkleChannel>(
+                    &preprocessed_multiverifier,
+                    circuit_log_blowup_factor,
+                );
             // The multiverifier's circuit hash when it's proven for the Cairo verifier, at the
             // root config's blowup, under Poseidon252. The `poseidon252_verifier` Cairo verifier
             // checks it.
@@ -256,10 +256,11 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
             target_sizes,
             "the unpacking verifier does not fit the shared target"
         );
-        let (circuit_hash, preprocessed_root) = circuit_hash_and_preprocessed_root(
-            &padded_preprocessed_circuit(unpacking_context, &target_sizes),
-            circuit_log_blowup_factor,
-        );
+        let (circuit_hash, preprocessed_root) =
+            circuit_hash_and_preprocessed_root::<Blake2sMerkleChannel>(
+                &padded_preprocessed_circuit(unpacking_context, &target_sizes),
+                circuit_log_blowup_factor,
+            );
         vec![UnpackingVerifier {
             config: CONFIG_ID.to_string(),
             input_config: CONFIG_ID.to_string(),
@@ -280,12 +281,9 @@ pub fn create_registry_from_definition(definition: &RegistryDefinition) -> Circu
     }
 }
 
-/// The config every circuit proven under `config` is built and verified against (see
-/// [`layout_and_pcs_config`]).
+/// The config every circuit proven under `config` is built and verified against.
 pub fn shared_config_from_circuit_config(config: &CircuitProofConfig) -> SharedConfig {
-    let (preprocessed_column_log_sizes, pcs_config) =
-        layout_and_pcs_config(&config.target_sizes(), config.fri_params);
-    shared_config(preprocessed_column_log_sizes, pcs_config)
+    shared_config(config.circuit_config())
 }
 
 /// The multiverifier that verifies proofs of circuits proven under `config`.

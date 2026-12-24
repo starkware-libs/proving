@@ -87,7 +87,7 @@ pub fn build_applicative_unpacking_verifier_context(
     params: &UnpackingCircuitParams<'_>,
 ) -> FinalizedContext<NoValue> {
     let empty_input = CircuitVerifierInput {
-        proof: empty_proof(&shared_config.proof_config),
+        proof: empty_proof(shared_config.proof_config()),
         preprocessed_root: HashValue::no_value(),
         output_digest: HashValue::no_value(),
     };

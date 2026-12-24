@@ -11,8 +11,6 @@ use itertools::{chain, zip_eq};
 use stwo::core::channel::MerkleChannel;
 #[cfg(feature = "prover")]
 use stwo::core::fields::m31::BaseField;
-use stwo::core::fri::{FriConfig, FriParams};
-use stwo::core::pcs::PcsConfig;
 #[cfg(feature = "prover")]
 use stwo::core::poly::circle::CanonicCoset;
 #[cfg(feature = "prover")]
@@ -37,7 +35,7 @@ use stwo_constraint_framework::preprocessed_columns::PreProcessedColumnId;
 #[cfg(feature = "prover")]
 use crate::N_LANES;
 use crate::Qm31OpsTraceGenerator;
-use crate::finalize::{ComponentSizes, pad_context};
+use crate::finalize::{ComponentSizes, circuit_component_sizes, pad_context};
 
 #[cfg(feature = "prover")]
 #[cfg(test)]
@@ -185,17 +183,6 @@ pub fn layout_from_component_sizes(
     // The same order as `PreProcessedTrace::sort_by_size` (stable, so ties keep insertion order).
     entries.sort_by_key(|(_, log_size)| *log_size);
     entries.into_iter().map(|(id, log_size)| (PreProcessedColumnId { id }, log_size)).collect()
-}
-
-/// The [`layout_from_component_sizes`] layout of circuits padded to `sizes`, and the PCS config
-/// they are proven with under `fri_params`: the one for that layout's largest column.
-pub fn layout_and_pcs_config(
-    sizes: &ComponentSizes,
-    fri_params: FriParams,
-) -> (OrderedHashMap<PreProcessedColumnId, u32>, PcsConfig) {
-    let layout = layout_from_component_sizes(sizes);
-    let trace_log_size = *layout.values().max().expect("the layout is non-empty");
-    (layout, PcsConfig::from_fri_config(FriConfig { params: fri_params, trace_log_size }))
 }
 
 #[derive(Copy, Clone, PartialEq)]
@@ -506,6 +493,11 @@ pub struct PreprocessedCircuit {
     pub first_permutation_row: usize,
     /// Number of public output values of the circuit (excluding the output gate of the `u` wire).
     pub n_outputs: usize,
+    /// The row count of each sized AIR component of the circuit it was built from: the padded
+    /// sizes when built by [`Self::preprocess_circuit`] (which pads first), the raw counts when
+    /// [`Self::from_finalized_circuit`] is called on an unpadded circuit. Only padded sizes
+    /// determine the preprocessed layout (see [`layout_from_component_sizes`]).
+    pub component_sizes: ComponentSizes,
 }
 
 impl PreprocessedCircuit {
@@ -601,6 +593,7 @@ impl PreprocessedCircuit {
             first_permutation_row: qm31_ops_trace_generator.first_permutation_row,
             // Discard the output gate of the `u` wire.
             n_outputs: output.len() - 1,
+            component_sizes: circuit_component_sizes(circuit),
         }
     }
 }

@@ -3,15 +3,14 @@ use circuit_common::preprocessed::PreprocessedCircuit;
 use circuit_verifier::circuit_claim::{
     CircuitInteractionElements, column_log_sizes_per_tree, logup_sum,
 };
-use circuit_verifier::statement::{
-    INTERACTION_POW_BITS, all_circuit_components, circuit_component_log_sizes,
-};
+use circuit_verifier::component_log_sizes::ComponentLogSizes;
+use circuit_verifier::statement::INTERACTION_POW_BITS;
 use circuit_verifier::verify::{CircuitConfig, verify_circuit};
 use circuits::blake::{blake_g_gate, blake2s, m31_to_u32, triple_xor};
 use circuits::context::{Context, FinalizedContext, Var};
 use circuits::eval;
 use circuits::hash::HashValue;
-use circuits::ivalue::{IValue, NoValue, qm31_from_u32s};
+use circuits::ivalue::{IValue, qm31_from_u32s};
 use circuits::ops::{Guess, guess, permute};
 use circuits::test_utils::guess_m31_from_u32;
 use circuits::utils::le_u32s_from_bytes;
@@ -217,11 +216,7 @@ fn stwo_verify<MC: MerkleChannel>(
         circuit_hash: _,
     } = circuit_proof;
 
-    let preprocessed_column_log_sizes = preprocessed_circuit.preprocessed_trace.log_sizes();
-    let log_sizes = circuit_component_log_sizes(
-        &all_circuit_components::<NoValue>(),
-        &preprocessed_column_log_sizes,
-    );
+    let log_sizes = ComponentLogSizes::from_padded_sizes(&preprocessed_circuit.component_sizes);
 
     let log_blowup_factor = pcs_config.fri_params.log_blowup_factor;
     let verifier_channel = &mut MC::C::default();
@@ -325,10 +320,15 @@ fn circuit_verify(
     preprocessed_circuit: &PreprocessedCircuit,
     preprocessed_root: [u32; 8],
 ) {
-    let circuit_config = CircuitConfig {
-        config: circuit_proof.pcs_config,
-        preprocessed_column_log_sizes: preprocessed_circuit.preprocessed_trace.log_sizes(),
-    };
+    let circuit_config = CircuitConfig::padded_to(
+        circuit_proof.pcs_config.fri_params,
+        &preprocessed_circuit.component_sizes,
+    );
+    assert_eq!(circuit_config.pcs_config(), circuit_proof.pcs_config);
+    assert_eq!(
+        circuit_config.preprocessed_column_log_sizes(),
+        preprocessed_circuit.preprocessed_trace.log_sizes()
+    );
     let (proof, public_data) = prepare_circuit_proof_for_circuit_verifier(circuit_proof);
     verify_circuit(circuit_config, preprocessed_root.into(), proof, public_data).unwrap();
 }
