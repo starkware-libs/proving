@@ -29,8 +29,14 @@ rand.workspace = true
 [dev-dependencies]
 circuit-prover = { path = ".", features = ["test-utils"] }
 circuits = { workspace = true, features = ["test-utils"] }
+circuits-stark-verifier = { workspace = true, features = ["test-utils"] }
+criterion.workspace = true
 expect-test.workspace = true
 starknet-types-core.workspace = true
+
+[[bench]]
+harness = false
+name = "sha256"
 
 [package.metadata.cargo-shear]
 # The self dev-dependency only turns `test-utils` on for this crate's own tests.

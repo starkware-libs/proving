@@ -7,6 +7,8 @@ pub mod circuit_hash;
 mod optional_component_test;
 pub mod prover;
 #[cfg(test)]
+mod sha256_cost_test;
+#[cfg(test)]
 mod sha256_negative_test;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod test_utils;
