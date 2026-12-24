@@ -196,5 +196,27 @@
     "rows_upper_bound": {},
     "max_instances_uses_limit": 268435455,
     "max_instances_rows_limit": 268435456
+  },
+  "u_32_add": {
+    "trace_type": "Gate",
+    "log_height": null,
+    "num_state_cols": 8,
+    "use_lookup_cols": {
+      "RangeCheck_16": 6,
+      "Gate": 2
+    },
+    "yield_lookup_cols": {
+      "Gate": 1
+    },
+    "exact_rows": {},
+    "padding_type": "Multiplicity",
+    "total_num_trace_cols": 28,
+    "trace_cells_upper_bound": 28,
+    "uses_upper_bound": {
+      "range_check_16": 6
+    },
+    "rows_upper_bound": {},
+    "max_instances_uses_limit": 357913941,
+    "max_instances_rows_limit": 268435456
   }
 }

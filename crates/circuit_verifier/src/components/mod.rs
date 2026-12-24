@@ -6,6 +6,7 @@ pub mod qm_31_ops;
 pub mod range_check_16;
 pub mod subroutines;
 pub mod triple_xor;
+pub mod u_32_add;
 pub mod verify_bitwise_xor_12;
 pub mod verify_bitwise_xor_4;
 pub mod verify_bitwise_xor_7;

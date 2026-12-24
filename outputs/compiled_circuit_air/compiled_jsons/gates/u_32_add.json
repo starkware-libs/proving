@@ -1,0 +1,1069 @@
+{
+  "name": "u_32_add",
+  "relation_names": [
+    "Gate"
+  ],
+  "relation_size": 6,
+  "log_height": null,
+  "description": "U 32 Add",
+  "instance_definition": "{}",
+  "type": "Gate",
+  "padding_type": "Multiplicity",
+  "prover_input": [
+    "u_32_add_input",
+    "[UInt32; 3]",
+    "[PackedUInt32; 3]"
+  ],
+  "verifier_input_limbs": [],
+  "input_const_columns": [],
+  "prover_output": [
+    {
+      "Tuple": []
+    },
+    "u_32_add_output",
+    "()",
+    "()"
+  ],
+  "verifier_output": [
+    {
+      "Array": []
+    },
+    []
+  ],
+  "state_names": [
+    "input_in0_limb_0_col0",
+    "input_in0_limb_1_col1",
+    "input_in1_limb_0_col2",
+    "input_in1_limb_1_col3",
+    "input_out_limb_0_col4",
+    "input_out_limb_1_col5",
+    "carry_lo_bit_col6",
+    "carry_hi_bit_col7"
+  ],
+  "constraint_lookups": [
+    [
+      "RangeCheck_16",
+      "Use"
+    ],
+    [
+      "RangeCheck_16",
+      "Use"
+    ],
+    [
+      "RangeCheck_16",
+      "Use"
+    ],
+    [
+      "RangeCheck_16",
+      "Use"
+    ],
+    [
+      "RangeCheck_16",
+      "Use"
+    ],
+    [
+      "RangeCheck_16",
+      "Use"
+    ],
+    [
+      "Gate",
+      "Use"
+    ],
+    [
+      "Gate",
+      "Use"
+    ],
+    [
+      "Gate",
+      "Yield"
+    ]
+  ],
+  "sub_components": {
+    "range_check_16": "Multiplicity"
+  },
+  "n_inputs_added_per_relation": {
+    "RangeCheck_16": [
+      "range_check_16",
+      0,
+      6
+    ]
+  },
+  "inline_calls": {},
+  "public_params": [],
+  "external_states": [
+    "u32_add_in0_addr",
+    "u32_add_in1_addr",
+    "u32_add_out_addr",
+    "u32_add_multiplicity"
+  ],
+  "constraints": [
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_in0_limb_0_col0"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_in0_limb_1_col1"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_in1_limb_0_col2"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_in1_limb_1_col3"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_out_limb_0_col4"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_out_limb_1_col5"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "Constraint": [
+        {
+          "BinaryOp": [
+            {
+              "State": "carry_lo_bit_col6"
+            },
+            "*",
+            {
+              "BinaryOp": [
+                {
+                  "State": "carry_lo_bit_col6"
+                },
+                "-",
+                {
+                  "Const": [
+                    "M31",
+                    "1"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "bit is 0 or 1"
+      ]
+    },
+    {
+      "Constraint": [
+        {
+          "BinaryOp": [
+            {
+              "BinaryOp": [
+                {
+                  "BinaryOp": [
+                    {
+                      "State": "input_in0_limb_0_col0"
+                    },
+                    "+",
+                    {
+                      "State": "input_in1_limb_0_col2"
+                    }
+                  ]
+                },
+                "-",
+                {
+                  "State": "input_out_limb_0_col4"
+                }
+              ]
+            },
+            "-",
+            {
+              "BinaryOp": [
+                {
+                  "Const": [
+                    "M31",
+                    "65536"
+                  ]
+                },
+                "*",
+                {
+                  "State": "carry_lo_bit_col6"
+                }
+              ]
+            }
+          ]
+        },
+        "sum low equation"
+      ]
+    },
+    {
+      "Constraint": [
+        {
+          "BinaryOp": [
+            {
+              "State": "carry_hi_bit_col7"
+            },
+            "*",
+            {
+              "BinaryOp": [
+                {
+                  "State": "carry_hi_bit_col7"
+                },
+                "-",
+                {
+                  "Const": [
+                    "M31",
+                    "1"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "bit is 0 or 1"
+      ]
+    },
+    {
+      "Constraint": [
+        {
+          "BinaryOp": [
+            {
+              "BinaryOp": [
+                {
+                  "BinaryOp": [
+                    {
+                      "BinaryOp": [
+                        {
+                          "State": "input_in0_limb_1_col1"
+                        },
+                        "+",
+                        {
+                          "State": "input_in1_limb_1_col3"
+                        }
+                      ]
+                    },
+                    "+",
+                    {
+                      "State": "carry_lo_bit_col6"
+                    }
+                  ]
+                },
+                "-",
+                {
+                  "State": "input_out_limb_1_col5"
+                }
+              ]
+            },
+            "-",
+            {
+              "BinaryOp": [
+                {
+                  "Const": [
+                    "M31",
+                    "65536"
+                  ]
+                },
+                "*",
+                {
+                  "State": "carry_hi_bit_col7"
+                }
+              ]
+            }
+          ]
+        },
+        "sum high equation"
+      ]
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "Gate",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "378353459",
+              "name": "GATE_RELATION_ID"
+            }
+          },
+          {
+            "ExternalState": "u32_add_in0_addr"
+          },
+          {
+            "State": "input_in0_limb_0_col0"
+          },
+          {
+            "State": "input_in0_limb_1_col1"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "Gate",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "378353459",
+              "name": "GATE_RELATION_ID"
+            }
+          },
+          {
+            "ExternalState": "u32_add_in1_addr"
+          },
+          {
+            "State": "input_in1_limb_0_col2"
+          },
+          {
+            "State": "input_in1_limb_1_col3"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "Gate",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "378353459",
+              "name": "GATE_RELATION_ID"
+            }
+          },
+          {
+            "ExternalState": "u32_add_out_addr"
+          },
+          {
+            "State": "input_out_limb_0_col4"
+          },
+          {
+            "State": "input_out_limb_1_col5"
+          }
+        ],
+        "use_or_yield": "Yield",
+        "multiplicity": {
+          "ExternalState": "u32_add_multiplicity"
+        }
+      }
+    }
+  ],
+  "deductions": [
+    {
+      "Deduction": {
+        "MethodCall": [
+          {
+            "MethodCall": [
+              {
+                "Var": [
+                  "UInt32",
+                  "u_32_add_input[0]"
+                ]
+              },
+              "low",
+              []
+            ]
+          },
+          "as_m31",
+          []
+        ]
+      }
+    },
+    {
+      "Deduction": {
+        "MethodCall": [
+          {
+            "MethodCall": [
+              {
+                "Var": [
+                  "UInt32",
+                  "u_32_add_input[0]"
+                ]
+              },
+              "high",
+              []
+            ]
+          },
+          "as_m31",
+          []
+        ]
+      }
+    },
+    {
+      "Deduction": {
+        "MethodCall": [
+          {
+            "MethodCall": [
+              {
+                "Var": [
+                  "UInt32",
+                  "u_32_add_input[1]"
+                ]
+              },
+              "low",
+              []
+            ]
+          },
+          "as_m31",
+          []
+        ]
+      }
+    },
+    {
+      "Deduction": {
+        "MethodCall": [
+          {
+            "MethodCall": [
+              {
+                "Var": [
+                  "UInt32",
+                  "u_32_add_input[1]"
+                ]
+              },
+              "high",
+              []
+            ]
+          },
+          "as_m31",
+          []
+        ]
+      }
+    },
+    {
+      "Deduction": {
+        "MethodCall": [
+          {
+            "MethodCall": [
+              {
+                "Var": [
+                  "UInt32",
+                  "u_32_add_input[2]"
+                ]
+              },
+              "low",
+              []
+            ]
+          },
+          "as_m31",
+          []
+        ]
+      }
+    },
+    {
+      "Deduction": {
+        "MethodCall": [
+          {
+            "MethodCall": [
+              {
+                "Var": [
+                  "UInt32",
+                  "u_32_add_input[2]"
+                ]
+              },
+              "high",
+              []
+            ]
+          },
+          "as_m31",
+          []
+        ]
+      }
+    },
+    {
+      "LookupAddInput": {
+        "relation_name": "RangeCheck_16",
+        "input": {
+          "Array": [
+            {
+              "State": "input_in0_limb_0_col0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_in0_limb_0_col0"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupAddInput": {
+        "relation_name": "RangeCheck_16",
+        "input": {
+          "Array": [
+            {
+              "State": "input_in0_limb_1_col1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_in0_limb_1_col1"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupAddInput": {
+        "relation_name": "RangeCheck_16",
+        "input": {
+          "Array": [
+            {
+              "State": "input_in1_limb_0_col2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_in1_limb_0_col2"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupAddInput": {
+        "relation_name": "RangeCheck_16",
+        "input": {
+          "Array": [
+            {
+              "State": "input_in1_limb_1_col3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_in1_limb_1_col3"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupAddInput": {
+        "relation_name": "RangeCheck_16",
+        "input": {
+          "Array": [
+            {
+              "State": "input_out_limb_0_col4"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_out_limb_0_col4"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupAddInput": {
+        "relation_name": "RangeCheck_16",
+        "input": {
+          "Array": [
+            {
+              "State": "input_out_limb_1_col5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "RangeCheck_16",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "1008385708",
+              "name": "RANGE_CHECK_16_RELATION_ID"
+            }
+          },
+          {
+            "State": "input_out_limb_1_col5"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "Intermediate": {
+        "name": "sum_lo_tmp_b3bdc_0",
+        "type": "UInt32",
+        "var": {
+          "StaticCall": [
+            "UInt32::from_m31",
+            [
+              {
+                "BinaryOp": [
+                  {
+                    "State": "input_in0_limb_0_col0"
+                  },
+                  "+",
+                  {
+                    "State": "input_in1_limb_0_col2"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "Intermediate": {
+        "name": "carry_lo_bit_tmp_b3bdc_1",
+        "type": "UInt16",
+        "var": {
+          "BinaryOp": [
+            {
+              "BinaryOp": [
+                {
+                  "MethodCall": [
+                    {
+                      "Var": [
+                        "UInt32",
+                        "sum_lo_tmp_b3bdc_0"
+                      ]
+                    },
+                    "high",
+                    []
+                  ]
+                },
+                ">>",
+                {
+                  "Const": [
+                    "UInt16",
+                    "0"
+                  ]
+                }
+              ]
+            },
+            "&",
+            {
+              "Const": [
+                "UInt16",
+                "1"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Deduction": {
+        "MethodCall": [
+          {
+            "Var": [
+              "UInt16",
+              "carry_lo_bit_tmp_b3bdc_1"
+            ]
+          },
+          "as_m31",
+          []
+        ]
+      }
+    },
+    {
+      "Intermediate": {
+        "name": "sum_hi_tmp_b3bdc_2",
+        "type": "UInt32",
+        "var": {
+          "StaticCall": [
+            "UInt32::from_m31",
+            [
+              {
+                "BinaryOp": [
+                  {
+                    "BinaryOp": [
+                      {
+                        "State": "input_in0_limb_1_col1"
+                      },
+                      "+",
+                      {
+                        "State": "input_in1_limb_1_col3"
+                      }
+                    ]
+                  },
+                  "+",
+                  {
+                    "State": "carry_lo_bit_col6"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "Intermediate": {
+        "name": "carry_hi_bit_tmp_b3bdc_3",
+        "type": "UInt16",
+        "var": {
+          "BinaryOp": [
+            {
+              "BinaryOp": [
+                {
+                  "MethodCall": [
+                    {
+                      "Var": [
+                        "UInt32",
+                        "sum_hi_tmp_b3bdc_2"
+                      ]
+                    },
+                    "high",
+                    []
+                  ]
+                },
+                ">>",
+                {
+                  "Const": [
+                    "UInt16",
+                    "0"
+                  ]
+                }
+              ]
+            },
+            "&",
+            {
+              "Const": [
+                "UInt16",
+                "1"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Deduction": {
+        "MethodCall": [
+          {
+            "Var": [
+              "UInt16",
+              "carry_hi_bit_tmp_b3bdc_3"
+            ]
+          },
+          "as_m31",
+          []
+        ]
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "Gate",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "378353459",
+              "name": "GATE_RELATION_ID"
+            }
+          },
+          {
+            "ExternalState": "u32_add_in0_addr"
+          },
+          {
+            "State": "input_in0_limb_0_col0"
+          },
+          {
+            "State": "input_in0_limb_1_col1"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "Gate",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "378353459",
+              "name": "GATE_RELATION_ID"
+            }
+          },
+          {
+            "ExternalState": "u32_add_in1_addr"
+          },
+          {
+            "State": "input_in1_limb_0_col2"
+          },
+          {
+            "State": "input_in1_limb_1_col3"
+          }
+        ],
+        "use_or_yield": "Use",
+        "multiplicity": {
+          "Const": [
+            "M31",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "LookupTerm": {
+        "relation_name": "Gate",
+        "felts": [
+          {
+            "NamedConst": {
+              "type": "M31",
+              "value": "378353459",
+              "name": "GATE_RELATION_ID"
+            }
+          },
+          {
+            "ExternalState": "u32_add_out_addr"
+          },
+          {
+            "State": "input_out_limb_0_col4"
+          },
+          {
+            "State": "input_out_limb_1_col5"
+          }
+        ],
+        "use_or_yield": "Yield",
+        "multiplicity": {
+          "ExternalState": "u32_add_multiplicity"
+        }
+      }
+    }
+  ]
+}

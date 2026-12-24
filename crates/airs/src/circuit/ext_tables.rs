@@ -603,3 +603,37 @@ impl ExtTable for M31ToU32Multiplicity {
         vec![]
     }
 }
+
+/// Declares external columns of a gate component: for each `Name: T = "column_id"`, a unit struct
+/// `Name` whose [`ExtTable`] reads the single column `column_id` as a `T`. A trailing
+/// `=> f(args)` makes `call_impl` return `f::<Name>(air_builder, args)` instead.
+macro_rules! ext_columns {
+    ($($name:ident: $t:ty = $id:literal $(=> $f:ident($($arg:expr),*))?),+ $(,)?) => {$(
+        #[derive(Debug, Default, Clone)]
+        pub struct $name {}
+        impl ExtTable for $name {
+            type T = $t;
+
+            fn column_ids() -> Vec<String> {
+                vec![$id.to_string()]
+            }
+
+            $(
+                fn call_impl(&self, air_builder: &mut AirBuilder) -> Self::T {
+                    $f::<Self>(air_builder, $($arg),*)
+                }
+            )?
+
+            fn preprocessed_columns() -> Vec<Box<dyn PreProcessedColumn>> {
+                vec![]
+            }
+        }
+    )+};
+}
+
+ext_columns! {
+    U32AddIn0Addr: CasmAddress = "u32_add_in0_addr",
+    U32AddIn1Addr: CasmAddress = "u32_add_in1_addr",
+    U32AddOutAddr: CasmAddress = "u32_add_out_addr",
+    U32AddMultiplicity: FeltExpr = "u32_add_multiplicity",
+}

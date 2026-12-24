@@ -21,6 +21,9 @@ pub const TRIPLE_XOR: Expect = expect![[r#"
 pub const TRIPLE_XOR_32: Expect = expect![[r#"
     (1152376846 + 753053024i) + (1408555470 + 1523324023i)u
 "#]];
+pub const U_32_ADD: Expect = expect![[r#"
+    (1650474614 + 2005903913i) + (1109278764 + 369707550i)u
+"#]];
 pub const VERIFY_BITWISE_XOR_4: Expect = expect![[r#"
     (1989442030 + 354737447i) + (1017224845 + 993909400i)u
 "#]];

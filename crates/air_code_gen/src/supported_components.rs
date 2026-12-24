@@ -46,6 +46,17 @@ pub(crate) fn get_manual_cairo_constraints_components() -> Vec<String> {
     vec!["verify_bitwise_xor_12".into()]
 }
 
+/// Returns the list of circuit components that the Cairo circuit verifier does not support, so
+/// the Cairo job generates neither their constraint evaluation code (nor its module declaration)
+/// nor their sample evaluation.
+///
+/// The Cairo circuit verifier is out of scope for the SHA-256 custom gates: its preprocessed-column
+/// index constants do not cover these components' columns, so their generated Cairo code would not
+/// compile.
+pub(crate) fn get_components_without_cairo_circuit_verifier() -> Vec<String> {
+    vec!["u_32_add".into()]
+}
+
 /// Returns the list of components whose circuit constraint evaluation code is manually written.
 /// The CI ensures that constraint evaluation code generation works for all components not
 /// listed here.
@@ -84,10 +95,34 @@ pub fn is_supported(job: &AutogenCodeFile) -> bool {
 
         AutogenCodeType::CAIRO => {
             !get_manual_cairo_constraints_components().contains(&job.air_fn_name)
+                && !get_components_without_cairo_circuit_verifier().contains(&job.air_fn_name)
         }
 
         AutogenCodeType::CIRCUIT => {
             !get_manual_circuit_constraints_components().contains(&job.air_fn_name)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(air_fn_name: &str, code_type: AutogenCodeType) -> AutogenCodeFile {
+        AutogenCodeFile {
+            air_fn_name: air_fn_name.into(),
+            source_path: PathBuf::new(),
+            dest_dir: PathBuf::new(),
+            code_type,
+        }
+    }
+
+    #[test]
+    fn test_components_without_cairo_circuit_verifier_are_skipped_for_cairo_only() {
+        for name in get_components_without_cairo_circuit_verifier() {
+            assert!(!is_supported(&job(&name, AutogenCodeType::CAIRO)), "{name}");
+            assert!(is_supported(&job(&name, AutogenCodeType::CIRCUIT)), "{name}");
+        }
+        assert!(is_supported(&job("blake_g_gate", AutogenCodeType::CAIRO)));
     }
 }
