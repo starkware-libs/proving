@@ -35,9 +35,9 @@ pub fn le_u32s_from_bytes<const N: usize, const M: usize>(bytes: [u8; M]) -> [u3
 
 /// Packs `bytes` into `u32` words, four little-endian bytes each.
 ///
-/// The last word is zero-padded with the canonical zero, which the arithmetic skips, so the
-/// padding costs no gate.
-pub fn words_from_bytes(
+/// The last word is zero-padded in its high bytes with the canonical zero, which the arithmetic
+/// skips, so the padding costs no gate.
+pub fn words_from_le_bytes(
     context: &mut Context<impl IValue>,
     bytes: &[U8Wrapper<Var>],
 ) -> Vec<U32Wrapper<Var>> {
@@ -48,7 +48,26 @@ pub fn words_from_bytes(
         .map(|chunk| {
             let mut word_bytes = [zero; U32_N_BYTES];
             word_bytes[..chunk.len()].copy_from_slice(chunk);
-            U32Wrapper::from_bytes(context, word_bytes)
+            U32Wrapper::from_le_bytes(context, word_bytes)
+        })
+        .collect()
+}
+
+/// Packs `bytes` into `u32` words, four big-endian bytes each.
+///
+/// The last word is zero-padded in its low bytes, as [`pack_be_u32s`] pads native bytes.
+pub fn words_from_be_bytes(
+    context: &mut Context<impl IValue>,
+    bytes: &[U8Wrapper<Var>],
+) -> Vec<U32Wrapper<Var>> {
+    // The constant zero is the canonical zero variable.
+    let zero = U8Wrapper::from(0).constant(context);
+    bytes
+        .chunks(U32_N_BYTES)
+        .map(|chunk| {
+            let mut word_bytes = [zero; U32_N_BYTES];
+            word_bytes[..chunk.len()].copy_from_slice(chunk);
+            U32Wrapper::from_be_bytes(context, word_bytes)
         })
         .collect()
 }

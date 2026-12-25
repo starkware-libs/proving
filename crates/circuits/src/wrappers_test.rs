@@ -195,7 +195,7 @@ fn test_u16_wrapper_from_bytes_is_little_endian() {
 }
 
 #[test]
-fn test_u32_wrapper_from_bytes_is_little_endian() {
+fn test_u32_wrapper_from_le_bytes() {
     let mut context = TraceContext::default();
     let [byte_1, byte_3] = [0xcd, 0x7f].map(U8Wrapper::from).guess(&mut context);
     let bytes = [
@@ -204,8 +204,23 @@ fn test_u32_wrapper_from_bytes_is_little_endian() {
         U8Wrapper::from(0x02).constant(&mut context),
         byte_3,
     ];
-    let word = U32Wrapper::from_bytes(&mut context, bytes);
+    let word = U32Wrapper::from_le_bytes(&mut context, bytes);
     assert_eq!(word.get_value(&context), QM31::pack_u32(0x7f02_cd01));
+    assert!(context.finalize(false).is_circuit_valid());
+}
+
+#[test]
+fn test_u32_wrapper_from_be_bytes() {
+    let mut context = TraceContext::default();
+    let [byte_1, byte_3] = [0xcd, 0x7f].map(U8Wrapper::from).guess(&mut context);
+    let bytes = [
+        U8Wrapper::from(0x01).constant(&mut context),
+        byte_1,
+        U8Wrapper::from(0x02).constant(&mut context),
+        byte_3,
+    ];
+    let word = U32Wrapper::from_be_bytes(&mut context, bytes);
+    assert_eq!(word.get_value(&context), QM31::pack_u32(0x01cd_027f));
     assert!(context.finalize(false).is_circuit_valid());
 }
 

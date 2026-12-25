@@ -344,13 +344,21 @@ impl U32Wrapper<Var> {
     }
 
     /// Returns the `u32` whose little-endian bytes are `bytes`.
-    pub fn from_bytes(
+    pub fn from_le_bytes(
         context: &mut Context<impl IValue>,
         [byte_0, byte_1, byte_2, byte_3]: [U8Wrapper<Var>; U32_N_BYTES],
     ) -> U32Wrapper<Var> {
         let low = U16Wrapper::from_bytes(context, [byte_0, byte_1]);
         let high = U16Wrapper::from_bytes(context, [byte_2, byte_3]);
         Self::from_limbs(context, low, high)
+    }
+
+    /// Returns the `u32` whose big-endian bytes are `bytes`.
+    pub fn from_be_bytes(
+        context: &mut Context<impl IValue>,
+        [byte_3, byte_2, byte_1, byte_0]: [U8Wrapper<Var>; U32_N_BYTES],
+    ) -> U32Wrapper<Var> {
+        Self::from_le_bytes(context, [byte_0, byte_1, byte_2, byte_3])
     }
 
     /// Packs little-endian `bits` into a `u32`, returning `Σ bits[i] * (1 << i)`.
