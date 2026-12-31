@@ -503,6 +503,7 @@ pub fn create_and_serialize_proof(
 
 #[cfg(test)]
 pub mod tests {
+    use std::path::PathBuf;
     use std::sync::Arc;
 
     use cairo_air::verifier::verify_cairo;
@@ -589,6 +590,50 @@ pub mod tests {
             run_and_adapt(&compiled_program, ProgramType::Json, LayoutName::all_cairo_stwo, None)
                 .unwrap();
         assert_cairo_constraints(input, Arc::new(PreProcessedTrace::canonical_small()));
+    }
+
+    /// Executables declare only the builtins they use, so `main` gets fewer than 11 segment
+    /// pointers. The public segments must follow the program's builtins, not the bootloader's full
+    /// list. The fixtures were compiled from the `.cairo` files next to them with Scarb 2.18.0.
+    #[test]
+    fn test_prove_verify_executables_with_subset_of_builtins() {
+        let test_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../test_data/test_prove_verify_subset_builtins");
+        for (program, has_bitwise_and_poseidon) in
+            [("fibonacci", false), ("bitwise_poseidon", true)]
+        {
+            let input = run_and_adapt(
+                &test_dir.join(program).with_extension("executable.json"),
+                ProgramType::Executable,
+                LayoutName::all_cairo_stwo,
+                Some(&test_dir.join("args.json")),
+            )
+            .unwrap();
+            let prover_params = ProverParameters {
+                channel_hash: ChannelHash::Blake2s,
+                fri_params: FriParams::test_params(),
+                preprocessed_trace_variant: PreProcessedTraceVariant::CanonicalSmall,
+                channel_salt: 0,
+                store_polynomials_coefficients: false,
+                include_all_preprocessed_columns: false,
+                opt_n_id_to_big_components: None,
+                lifting_size_policy: LiftingSizePolicy::Auto,
+            };
+            let cairo_proof = CairoProver::<Blake2sMerkleChannel>::default()
+                .prove_cairo(input, prover_params)
+                .unwrap_or_else(|e| panic!("{program}: proving failed: {e:?}"));
+
+            // Each segment is assigned to a builtin that the program declares.
+            let segments = &cairo_proof.claim.public_data.public_memory.public_segments;
+            assert!(segments.range_check_128.is_some());
+            assert_eq!(segments.bitwise.is_some(), has_bitwise_and_poseidon);
+            assert_eq!(segments.poseidon.is_some(), has_bitwise_and_poseidon);
+            assert!(segments.pedersen.is_none());
+            assert!(segments.ecdsa.is_none());
+
+            verify_cairo::<Blake2sMerkleChannel>(cairo_proof.into())
+                .unwrap_or_else(|e| panic!("{program}: verification failed: {e:?}"));
+        }
     }
 
     #[test]
